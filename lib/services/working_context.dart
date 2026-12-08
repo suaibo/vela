@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import '../models/vela_models.dart';
 
@@ -23,30 +24,84 @@ abstract final class WorkingContext {
 
     final keys = _terms(cue);
     if (keys.isEmpty || index < 0) return packet;
-    final matches = <({int index, int hits, Map<String, String> item})>[];
+    final deferredCue = _resumeDeferred.hasMatch(cue);
+    final matches = <({int index, Set<String> terms, bool deferred})>[];
+    final frequency = <String, int>{};
     for (var i = index; i >= 0; i--) {
       final item = _excerpt(history[i]);
       if (item == null) continue;
-      final hits = _terms(item['text']!).intersection(keys).length;
-      if (hits > 0) matches.add((index: i, hits: hits, item: item));
+      final hits = _terms(item['text']!).intersection(keys);
+      final deferred =
+          deferredCue && history[i].isUser && _defer.hasMatch(item['text']!);
+      if (hits.isEmpty && !deferred) continue;
+      for (final term in hits) {
+        frequency.update(term, (n) => n + 1, ifAbsent: () => 1);
+      }
+      matches.add((index: i, terms: hits, deferred: deferred));
     }
-    matches.sort((a, b) {
-      final order = b.hits.compareTo(a.hits);
+    final ranked = [
+      for (final m in matches)
+        (
+          index: m.index,
+          deferred: m.deferred,
+          score: m.terms.fold<double>(
+            0,
+            (s, term) => s + math.log(1 + (index + 1) / frequency[term]!),
+          ),
+        ),
+    ];
+    ranked.sort((a, b) {
+      if (a.deferred != b.deferred) return a.deferred ? -1 : 1;
+      final order = b.score.compareTo(a.score);
       return order == 0 ? b.index.compareTo(a.index) : order;
     });
-    final chosen = <int>[];
-    for (final match in matches) {
-      final cost = _size(match.item) + 1;
+    final chosen = <int>{};
+    var windows = 0;
+    for (final match in ranked) {
+      if (chosen.contains(match.index)) continue;
+      // Keep weak, unrelated anchors from displacing the selected exchange.
+      if (ranked.first.deferred && !match.deferred) break;
+      if (!match.deferred && match.score < ranked.first.score * .65) break;
+      final i = match.index;
+      final span = <int>[i];
+      if (_question(history[i]) &&
+          i < index &&
+          history[i + 1].isUser != history[i].isUser) {
+        span.add(i + 1);
+      } else if (i > 0 &&
+          history[i - 1].isUser != history[i].isUser &&
+          _question(history[i - 1])) {
+        span.add(i - 1);
+      }
+      final additions = span.where(
+        (j) => !chosen.contains(j) && _excerpt(history[j]) != null,
+      );
+      final cost = additions.fold<int>(
+        0,
+        (s, j) => s + _size(_excerpt(history[j])!) + 1,
+      );
       if (used + cost > maxBytes) continue;
-      chosen.add(match.index);
+      chosen.addAll(additions);
       used += cost;
-      if (chosen.length == 2) break;
+      if (++windows == 2) break;
     }
-    for (final i in chosen..sort()) {
+    for (final i in chosen.toList()..sort()) {
       earlier.add(_excerpt(history[i])!);
     }
     return packet;
   }
+
+  static bool _question(TranscriptTurn turn) =>
+      RegExp(r'[?？]').hasMatch(turn.text);
+
+  static final _defer = RegExp(
+    r"\b(?:park (?:that|this|it)|set .{0,20}aside|come back to .{0,40}later)\b|先.{0,5}(?:搁|放一放|放在一边)|稍后再聊",
+    caseSensitive: false,
+  );
+  static final _resumeDeferred = RegExp(
+    r"\b(?:set aside|parked|put (?:off|aside)|left unfinished)\b|放在一边|没聊完|搁置|先放一放|搁下",
+    caseSensitive: false,
+  );
 
   static int _size(Object data) => utf8.encode(jsonEncode(data)).length;
 
