@@ -58,6 +58,9 @@ def structured_answer(db, question, at):
             person = re.search(r"\bdoes (my [a-z]+|[A-Z][\w'’-]*) (?:currently )?live\b", question)
             if person:
                 key = fact_key(person[1], "home_city", None)
+    if re.search(r"database exam|数据库考试", question, re.I) and re.search(
+            r"\b(?:status|finished|over)\b|状态|考完", question, re.I) and re.search(r"\bmy\b|我的", question, re.I):
+        key = "user/database_exam"
     if key:
         if key == "user/practice_date" and re.search(r"\boriginal(?:ly)?\b|最初|原本", question, re.I):
             row = db.execute("SELECT source_session_id, fact_key, fact_value FROM vela.fact_event "

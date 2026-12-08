@@ -53,6 +53,9 @@ def suggested_terms(turns):
 
 
 def location_updates(sentence):
+    settled = re.search(r"(?:^|[，,])\s*我(?:现在|已经)?定居(?:在)?([\u4e00-\u9fff]{2,8}?)了?$", sentence)
+    if settled:
+        yield "user", "home_city", settled[1]
     for match in ADDRESS.finditer(sentence):
         who = match["who"]
         if who.casefold() in {"he", "she", "they", "we", "you"} or who in {"他", "她", "他们", "我们", "你"}:
@@ -63,7 +66,11 @@ def location_updates(sentence):
 
 def extract_updates(turns, day, propose, *, current_practice_date=None, practice_terms=()):
     """Return (subject, field, value) tuples; quotes exist only during this call."""
-    utterances = [t["text"] for t in turns if t["role"] == "user"]
+    # A correction can invalidate a preceding clause. When its scope or the
+    # corrected identity is ambiguous, defer this utterance in its entirety.
+    retracts = re.compile(r"(?:that(?:['’]s| was| is).{0,24}(?:example|fictional|made.up)|"
+                          r"sorry[,， ]+(?:that was|I meant)|刚才.{0,8}(?:举例|说错|听错))", re.I)
+    utterances = [t["text"] for t in turns if t["role"] == "user" and not retracts.search(t["text"])]
     proposed = propose(PROMPT, f"Session date: {day}\n" + "\n".join(utterances), PROPOSAL)["events"] if utterances else []
     changes = {}
 
@@ -120,7 +127,7 @@ def extract_updates(turns, day, propose, *, current_practice_date=None, practice
                 put("user", "feedback_timing", "after_chat")
                 continue
         if not question and re.search(r"数据库|database", sentence, re.I) and re.search(
-            r"考完|\bexam (?:is|was) (?:over|finished)\b", sentence, re.I
+            r"考完|\bexam (?:is|was) (?:over|finished)\b|\bI passed (?:my |the )?database exam\b", sentence, re.I
         ):
             put("user", "database_exam", "finished")
             continue

@@ -62,7 +62,7 @@ def evaluate():
                                      "correct": answer.strip().casefold() == expected.casefold(),
                                      "evidence": facts, "all_evidence_at_3": required <= supplied if keys else None})
                 print(qid, "finished", flush=True)
-    save("results-postgres-v2.json", {"extraction": extraction_metrics(rows, gold), "queries": outcomes})
+    save("results-postgres-transfer-fix.json", {"extraction": extraction_metrics(rows, gold), "queries": outcomes})
 
 
 if __name__ == "__main__":

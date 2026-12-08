@@ -1,0 +1,592 @@
+{
+  "extraction": {
+    "matched": 11,
+    "predicted": 11,
+    "gold": 11,
+    "extra": [],
+    "missing": []
+  },
+  "queries": [
+    {
+      "question": "q01",
+      "path": "extract_only",
+      "method": "vector",
+      "answer": "2026-12-05",
+      "correct": true,
+      "evidence": [
+        [
+          "s01",
+          "user",
+          "practice_date",
+          "2026-12-05"
+        ],
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ]
+      ],
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q01",
+      "path": "complete",
+      "method": "structured",
+      "answer": "2026-12-05",
+      "correct": true,
+      "evidence": [
+        [
+          "s01",
+          "user",
+          "practice_date",
+          "2026-12-05"
+        ]
+      ],
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q02",
+      "path": "extract_only",
+      "method": "vector",
+      "answer": "2026-12-09",
+      "correct": true,
+      "evidence": [
+        [
+          "s04",
+          "user",
+          "practice_date",
+          "2026-12-09"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ]
+      ],
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q02",
+      "path": "complete",
+      "method": "structured",
+      "answer": "2026-12-09",
+      "correct": true,
+      "evidence": [
+        [
+          "s04",
+          "user",
+          "practice_date",
+          "2026-12-09"
+        ]
+      ],
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q03",
+      "path": "extract_only",
+      "method": "vector",
+      "answer": "Chengdu",
+      "correct": false,
+      "evidence": [
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s02",
+          "mira",
+          "home_city",
+          "Chengdu"
+        ]
+      ],
+      "all_evidence_at_3": null
+    },
+    {
+      "question": "q03",
+      "path": "complete",
+      "method": "structured",
+      "answer": "unknown",
+      "correct": true,
+      "evidence": [
+        [
+          "s09",
+          "user",
+          "practice_date",
+          null
+        ]
+      ],
+      "all_evidence_at_3": null
+    },
+    {
+      "question": "q04",
+      "path": "extract_only",
+      "method": "vector",
+      "answer": "Mianyang",
+      "correct": true,
+      "evidence": [
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s02",
+          "mira",
+          "home_city",
+          "Chengdu"
+        ],
+        [
+          "s12",
+          "leo",
+          "home_city",
+          "Kunming"
+        ]
+      ],
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q04",
+      "path": "complete",
+      "method": "structured",
+      "answer": "Mianyang",
+      "correct": true,
+      "evidence": [
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ]
+      ],
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q05",
+      "path": "extract_only",
+      "method": "vector",
+      "answer": "Mianyang",
+      "correct": false,
+      "evidence": [
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s03",
+          "user",
+          "feedback_timing",
+          "after_chat"
+        ]
+      ],
+      "all_evidence_at_3": false
+    },
+    {
+      "question": "q05",
+      "path": "complete",
+      "method": "structured",
+      "answer": "Chengdu",
+      "correct": true,
+      "evidence": [
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s02",
+          "mira",
+          "home_city",
+          "Chengdu"
+        ]
+      ],
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q06",
+      "path": "extract_only",
+      "method": "vector",
+      "answer": "Kunming",
+      "correct": true,
+      "evidence": [
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s02",
+          "mira",
+          "home_city",
+          "Chengdu"
+        ],
+        [
+          "s12",
+          "leo",
+          "home_city",
+          "Kunming"
+        ]
+      ],
+      "all_evidence_at_3": false
+    },
+    {
+      "question": "q06",
+      "path": "complete",
+      "method": "structured",
+      "answer": "Kunming",
+      "correct": true,
+      "evidence": [
+        [
+          "s11",
+          "user",
+          "practice_partner",
+          "Leo"
+        ],
+        [
+          "s12",
+          "leo",
+          "home_city",
+          "Kunming"
+        ]
+      ],
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q07",
+      "path": "extract_only",
+      "method": "vector",
+      "answer": "after_chat",
+      "correct": true,
+      "evidence": [
+        [
+          "s06",
+          "user",
+          "used_expression",
+          "rain check"
+        ],
+        [
+          "s08",
+          "user",
+          "database_exam",
+          "finished"
+        ],
+        [
+          "s03",
+          "user",
+          "feedback_timing",
+          "after_chat"
+        ]
+      ],
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q07",
+      "path": "complete",
+      "method": "vector",
+      "answer": "after_chat",
+      "correct": true,
+      "evidence": [
+        [
+          "s06",
+          "user",
+          "used_expression",
+          "rain check"
+        ],
+        [
+          "s08",
+          "user",
+          "database_exam",
+          "finished"
+        ],
+        [
+          "s03",
+          "user",
+          "feedback_timing",
+          "after_chat"
+        ]
+      ],
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q08",
+      "path": "extract_only",
+      "method": "vector",
+      "answer": "unknown",
+      "correct": true,
+      "evidence": [
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s04",
+          "user",
+          "practice_date",
+          "2026-12-09"
+        ]
+      ],
+      "all_evidence_at_3": null
+    },
+    {
+      "question": "q08",
+      "path": "complete",
+      "method": "vector",
+      "answer": "unknown",
+      "correct": true,
+      "evidence": [
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s04",
+          "user",
+          "practice_date",
+          "2026-12-09"
+        ]
+      ],
+      "all_evidence_at_3": null
+    },
+    {
+      "question": "q09",
+      "path": "extract_only",
+      "method": "vector",
+      "answer": "rain check",
+      "correct": true,
+      "evidence": [
+        [
+          "s04",
+          "user",
+          "practice_date",
+          "2026-12-09"
+        ],
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s06",
+          "user",
+          "used_expression",
+          "rain check"
+        ]
+      ],
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q09",
+      "path": "complete",
+      "method": "vector",
+      "answer": "rain check",
+      "correct": true,
+      "evidence": [
+        [
+          "s04",
+          "user",
+          "practice_date",
+          "2026-12-09"
+        ],
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s06",
+          "user",
+          "used_expression",
+          "rain check"
+        ]
+      ],
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q10",
+      "path": "extract_only",
+      "method": "vector",
+      "answer": "unknown",
+      "correct": false,
+      "evidence": [
+        [
+          "s08",
+          "user",
+          "database_exam",
+          "finished"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ]
+      ],
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q10",
+      "path": "complete",
+      "method": "structured",
+      "answer": "finished",
+      "correct": true,
+      "evidence": [
+        [
+          "s08",
+          "user",
+          "database_exam",
+          "finished"
+        ]
+      ],
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q11",
+      "path": "extract_only",
+      "method": "vector",
+      "answer": "Mianyang",
+      "correct": false,
+      "evidence": [
+        [
+          "s02",
+          "mira",
+          "home_city",
+          "Chengdu"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s12",
+          "leo",
+          "home_city",
+          "Kunming"
+        ]
+      ],
+      "all_evidence_at_3": null
+    },
+    {
+      "question": "q11",
+      "path": "complete",
+      "method": "structured",
+      "answer": "unknown",
+      "correct": true,
+      "evidence": [],
+      "all_evidence_at_3": null
+    },
+    {
+      "question": "q12",
+      "path": "extract_only",
+      "method": "vector",
+      "answer": "Leo",
+      "correct": true,
+      "evidence": [
+        [
+          "s11",
+          "user",
+          "practice_partner",
+          "Leo"
+        ],
+        [
+          "s03",
+          "user",
+          "feedback_timing",
+          "after_chat"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ]
+      ],
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q12",
+      "path": "complete",
+      "method": "vector",
+      "answer": "Leo",
+      "correct": true,
+      "evidence": [
+        [
+          "s11",
+          "user",
+          "practice_partner",
+          "Leo"
+        ],
+        [
+          "s03",
+          "user",
+          "feedback_timing",
+          "after_chat"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ]
+      ],
+      "all_evidence_at_3": true
+    }
+  ]
+}

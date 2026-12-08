@@ -1,0 +1,147 @@
+[
+  {
+    "case": "new01",
+    "predicted": [
+      [
+        "user",
+        "home_city",
+        "Oxford"
+      ],
+      [
+        "Tessa",
+        "home_city",
+        "Bath"
+      ]
+    ],
+    "correct": true,
+    "matched": 2,
+    "gold": 2
+  },
+  {
+    "case": "new02",
+    "predicted": [
+      [
+        "user",
+        "home_city",
+        "杭州"
+      ]
+    ],
+    "correct": true,
+    "matched": 1,
+    "gold": 1
+  },
+  {
+    "case": "new03",
+    "predicted": [
+      [
+        "user",
+        "practice_partner",
+        "Felix"
+      ]
+    ],
+    "correct": true,
+    "matched": 1,
+    "gold": 1
+  },
+  {
+    "case": "new04",
+    "predicted": [
+      [
+        "user",
+        "practice_date",
+        "2027-04-14"
+      ]
+    ],
+    "correct": true,
+    "matched": 1,
+    "gold": 1
+  },
+  {
+    "case": "new05",
+    "predicted": [],
+    "correct": true,
+    "matched": 0,
+    "gold": 0
+  },
+  {
+    "case": "new06",
+    "predicted": [
+      [
+        "user",
+        "practice_date",
+        null
+      ]
+    ],
+    "correct": true,
+    "matched": 1,
+    "gold": 1
+  },
+  {
+    "case": "new07",
+    "predicted": [],
+    "correct": true,
+    "matched": 0,
+    "gold": 0
+  },
+  {
+    "case": "new08",
+    "predicted": [],
+    "correct": false,
+    "matched": 0,
+    "gold": 1
+  },
+  {
+    "case": "new09",
+    "predicted": [],
+    "correct": true,
+    "matched": 0,
+    "gold": 0
+  },
+  {
+    "case": "new10",
+    "predicted": [
+      [
+        "user",
+        "database_exam",
+        "finished"
+      ]
+    ],
+    "correct": true,
+    "matched": 1,
+    "gold": 1
+  },
+  {
+    "case": "new11",
+    "predicted": [
+      [
+        "user",
+        "home_city",
+        "广州"
+      ]
+    ],
+    "correct": true,
+    "matched": 1,
+    "gold": 1
+  },
+  {
+    "case": "new12",
+    "predicted": [],
+    "correct": true,
+    "matched": 0,
+    "gold": 0
+  },
+  {
+    "case": "new13",
+    "predicted": [],
+    "correct": true,
+    "matched": 0,
+    "gold": 0
+  },
+  {
+    "case": "new14",
+    "predicted": [],
+    "correct": false,
+    "matched": 0,
+    "gold": 1
+  }
+]
