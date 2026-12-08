@@ -1,0 +1,32 @@
+[
+  {
+    "old": "Marta",
+    "new": "Mara",
+    "city": "Lund",
+    "turn": "不好意思，我之前把住在 Lund 的朋友名字写成了 Marta，其实叫 Mara。",
+    "expected_after": [
+      "unknown",
+      "Lund"
+    ]
+  },
+  {
+    "old": "Tobin",
+    "new": "Toby",
+    "city": "Bonn",
+    "turn": "Oops, I made a typo. The person who lives in Bonn is Toby, not Tobin.",
+    "expected_after": [
+      "unknown",
+      "Bonn"
+    ]
+  },
+  {
+    "old": "Elise",
+    "new": "Elisa",
+    "city": "Tours",
+    "turn": "I'm sorry for the confusion. Elise lives in Tours, not Elisa. The name I used was incorrect.",
+    "expected_after": [
+      "Tours",
+      "unknown"
+    ]
+  }
+]
