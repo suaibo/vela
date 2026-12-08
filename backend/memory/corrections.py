@@ -23,17 +23,29 @@ CITY_REFERENCE = re.compile(
     rf"[,，: ]+(?i:I meant) (?P<en_name>{PERSON})|"
     rf"刚才说住在\s*(?P<zh_city>{CITY})\s*的那(?:个|位)人[，,：: ]*我指的是\s*(?P<zh_name>{ZH_NAME}))[.!。！]?"
 )
+CORRECTION_INTRO = r"(?:(?i:oops|sorry|correction)[,.! ]+)?(?:(?i:I (?:made a typo|got the name wrong|mixed up the names))[,.! ]+)?"
+RESIDENT = re.compile(
+    CORRECTION_INTRO + rf"(?i:the (?:person|friend) (?:who lives|living) in) (?P<city>{CITY}) "
+    rf"(?i:is|was) (?P<right>{PERSON}),? (?i:not) (?P<wrong>{PERSON})[.!]?"
+)
+WRITTEN_NAME = re.compile(
+    rf"(?:(?:不好意思|抱歉|更正一下)[，,。 ]*)?我(?:之前|先前|刚才)?把住在\s*(?P<city>{CITY})\s*的"
+    rf"(?:人|朋友|同事|同学)(?:的)?名字(?:写成|记成|说成)了?\s*(?P<wrong>{ZH_NAME})\s*[，,。]\s*"
+    rf"(?:其实叫|实际叫|应该是|正确的是)\s*(?P<right>{ZH_NAME})[。.!！]?"
+)
 
 
 def correction_updates(db, text, at, session_id):
     """None means ordinary input. [] means recognized but unsafe to apply."""
-    match = EN.fullmatch(text.strip()) or ZH.fullmatch(text.strip())
+    text = text.strip()
+    match = next((m for pattern in (EN, ZH, RESIDENT, WRITTEN_NAME)
+                  if (m := pattern.fullmatch(text))), None)
     if match:
         right, wrong, city = (match[k] for k in ("right", "wrong", "city"))
         if match.groupdict().get("reference") and match["reference"].casefold() != city.casefold():
             return []
     else:
-        reference = CITY_REFERENCE.fullmatch(text.strip())
+        reference = CITY_REFERENCE.fullmatch(text)
         if not reference:
             return None
         right = reference["en_name"] or reference["zh_name"]
