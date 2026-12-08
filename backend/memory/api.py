@@ -4,6 +4,7 @@ from functools import lru_cache
 import hashlib
 import hmac
 import os
+import re
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID, uuid5
@@ -75,11 +76,21 @@ def finish(session_id: UUID, body: Session):
         for index, turn in sorted(enumerate(body.turns), key=lambda pair: pair[1].at):
             piece = {"role": turn.role, "text": turn.text}
             if turn.role == "assistant":
-                terms.update(suggested_terms([piece]))
+                for term in suggested_terms([piece]):
+                    term = term.casefold()
+                    if not re.fullmatch(r"[a-z]+(?:['’-][a-z]+)*(?: [a-z]+(?:['’-][a-z]+)*){0,5}", term):
+                        continue
+                    db.execute("""INSERT INTO vela.taught_term VALUES (%s,%s,%s)
+                                  ON CONFLICT (term) DO UPDATE SET first_taught_at=excluded.first_taught_at,
+                                    source_session_id=excluded.source_session_id
+                                  WHERE excluded.first_taught_at < vela.taught_term.first_taught_at""",
+                               (term, turn.at, session_id))
                 continue
+            taught = db.execute("""SELECT term FROM vela.taught_term WHERE first_taught_at <= %s
+                                   AND strpos(lower(%s), term) > 0""", (turn.at, turn.text)).fetchall()
             plan = db.execute("SELECT fact_value FROM vela.latest_revision('user/practice_date',%s)",
                               (turn.at,)).fetchone()
-            updates = extract_updates([piece], turn.at.date().isoformat(), ask, practice_terms=terms,
+            updates = extract_updates([piece], turn.at.date().isoformat(), ask, practice_terms=terms.union(t[0] for t in taught),
                                       current_practice_date=plan[0] if plan else None)
             for who, field, value in updates:
                 key = fact_key(who, field, value)
@@ -101,19 +112,21 @@ def finish(session_id: UUID, body: Session):
 
 @app.post("/v1/recall")
 def recall(body: Recall):
-    at = datetime.now(timezone.utc)
     with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
-        episode = episode_for(db, body.question, at)
-        if episode is not None:
-            return episode
-        result = structured_answer(db, body.question, at)
-        if result is None:
-            ranked = hybrid(db, body.question, encoder().encode("query: " + body.question), at)
-            return {"status": "candidates" if ranked else "unknown", "answer": None,
-                    "evidence": [{k: row[k] for k in ("source_session", "key", "value", "effective_at")}
-                                 for row in ranked]}
-        else:
-            answer, rows = result
-            status = "unknown" if answer == "unknown" else "found"
+        return recall_at(db, body.question, datetime.now(timezone.utc))
+
+
+def recall_at(db, question, at):
+    episode = episode_for(db, question, at)
+    if episode is not None:
+        return episode
+    result = structured_answer(db, question, at)
+    if result is None:
+        ranked = hybrid(db, question, encoder().encode("query: " + question), at)
+        return {"status": "candidates" if ranked else "unknown", "answer": None,
+                "evidence": [{k: row[k] for k in ("source_session", "key", "value", "effective_at")}
+                             for row in ranked]}
+    answer, rows = result
+    status = "unknown" if answer == "unknown" else "found"
     return {"status": status, "answer": answer, "evidence": [
         {"source_session": str(source), "key": key, "value": value} for source, key, value in rows]}

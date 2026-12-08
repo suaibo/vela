@@ -49,6 +49,18 @@ def structured_answer(db, question, at):
     date_query = re.search(r"\b(?:date|which day|what day|when)\b|哪天|几号|哪一天", question, re.I)
     practice = re.search(r"speaking|practice|practise|口语|练习|搭档", question, re.I)
     key = None
+    used_phrase = re.search(r"\b(?:which|what) (?:English )?(?:phrase|expression) (?:have I|did I) (?:already |actually )?use[d]?\b|"
+                            r"我(?:自己|已经|独立|以前|曾经|亲自|实际|之前|曾|都)*(?:用对过|用过|用对了)"
+                            r"(?:哪个|哪一个|什么)(?:英语|英文)?(?:短语|表达)", question, re.I)
+    if used_phrase:
+        row = db.execute("""
+            SELECT source_session_id,fact_key,fact_value FROM (
+                SELECT DISTINCT ON (fact_key) * FROM vela.fact_event
+                WHERE starts_with(fact_key, 'user/used_expression/') AND effective_at <= %s
+                ORDER BY fact_key,effective_at DESC
+            ) current WHERE fact_value IS NOT NULL ORDER BY effective_at DESC,fact_key LIMIT 1
+        """, (at,)).fetchone()
+        return (row[2], [row]) if row else ("unknown", [])
     own_partner_name = re.search(
         r"\bwho (?:is my (?:current |new )?(?:(?:practice|speaking|conversation) )?partner|"
         r"practi[cs]es? (?:speaking |English )?with me)\b|我的(?:新|现任|现在的)?(?:口语)?搭档是谁|谁[跟和]我练口语",

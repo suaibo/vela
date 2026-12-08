@@ -61,7 +61,7 @@ def evaluate(db):
         assert not ranked
 
 
-def run():
+def run(evaluation=evaluate):
     base = "postgresql://postgres@127.0.0.1:56438/"
     name = "vela_rank_test_" + uuid4().hex
     with psycopg.connect(base + "postgres", autocommit=True) as admin:
@@ -70,7 +70,7 @@ def run():
             os.environ["VELA_DATABASE_URL"] = base + name
             migrate()
             with psycopg.connect(base + name) as db:
-                evaluate(db)
+                evaluation(db)
         finally:
             admin.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(name)))
 

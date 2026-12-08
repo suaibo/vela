@@ -71,7 +71,13 @@ def extract_updates(turns, day, propose, *, current_practice_date=None, practice
     retracts = re.compile(r"(?:that(?:['’]s| was| is).{0,24}(?:example|fictional|made.up)|"
                           r"sorry[,， ]+(?:that was|I meant)|刚才.{0,8}(?:举例|说错|听错))", re.I)
     utterances = [t["text"] for t in turns if t["role"] == "user" and not retracts.search(t["text"])]
-    proposed = propose(PROMPT, f"Session date: {day}\n" + "\n".join(utterances), PROPOSAL)["events"] if utterances else []
+    targets = {term.casefold() for term in practice_terms if term}
+    # Only four fields consume model proposals below. Dates and residences
+    # already have deterministic parsers; ordinary chatter needs no LLM call.
+    needs_proposal = any(PARTNER.search(u) or DEMONSTRATION.search(u) or
+                         re.search(r"数据库|database|纠错|correct|feedback", u, re.I) or
+                         any(term in u.casefold() for term in targets) for u in utterances)
+    proposed = propose(PROMPT, f"Session date: {day}\n" + "\n".join(utterances), PROPOSAL)["events"] if needs_proposal else []
     changes = {}
 
     def put(subject, field, value):
@@ -141,7 +147,9 @@ def extract_updates(turns, day, propose, *, current_practice_date=None, practice
             ) and not re.search(r"\b(?:old|former|previous|was)\b|前任|以前|曾经", sentence, re.I):
                 if value.casefold() in quote.casefold() and value.casefold() not in {"i", "me", "user", "she", "he"}:
                     put("user", field, value)
-            elif field == "used_expression" and value.casefold() in quote.casefold() and 1 < len(value.split()) <= 6:
+            elif (field == "used_expression" and value.casefold() in targets
+                  and not re.search(r"\b(?:mean|spell|pronounce)\b|怎么说|什么意思", sentence, re.I)
+                  and value.casefold() in quote.casefold() and 1 < len(value.split()) <= 6):
                 put("user", field, value)
             elif field == "feedback_timing" and re.search(r"纠错|correct|feedback", sentence, re.I):
                 if value in {"after_chat", "during_chat"}:
