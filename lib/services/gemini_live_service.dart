@@ -23,6 +23,12 @@ sealed class GeminiLiveEvent {
   const GeminiLiveEvent();
 }
 
+final class GeminiLiveToolEvent extends GeminiLiveEvent {
+  const GeminiLiveToolEvent(this.calls, this.cancelled);
+  final List<Map<String, dynamic>> calls;
+  final List<String> cancelled;
+}
+
 final class GeminiLiveConnectionEvent extends GeminiLiveEvent {
   const GeminiLiveConnectionEvent({
     required this.state,
@@ -130,6 +136,8 @@ class GeminiLiveService {
   bool _manualDisconnect = false;
   bool _setupComplete = false;
   bool _reconnectingFromGoAway = false;
+  Future<Map<String, dynamic>> Function(String)? _recall;
+  final _pendingTools = <String, Object>{};
   int _reconnectAttempt = 0;
   int _reconnectCount = 0;
 
@@ -159,6 +167,7 @@ class GeminiLiveService {
     required AppSettings settings,
     required String systemInstruction,
     String? sessionResumptionHandle,
+    bool memoryTools = false,
   }) {
     final rawModel = settings.liveModel.trim().isEmpty
         ? AppSettings.defaultLiveModel
@@ -188,6 +197,14 @@ class GeminiLiveService {
       'outputAudioTranscription': <String, dynamic>{},
     };
 
+    if (memoryTools) {
+      setup['tools'] = [
+        {'functionDeclarations': [
+          {'name': 'recall_memory', 'description': 'Look up previously stated personal facts relevant to the current conversation.',
+           'parameters': {'type': 'OBJECT', 'properties': {'question': {'type': 'STRING'}}, 'required': ['question']}}
+        ]}
+      ];
+    }
     if (settings.enableContextCompression) {
       setup['contextWindowCompression'] = <String, dynamic>{
         'slidingWindow': <String, dynamic>{},
@@ -233,6 +250,16 @@ class GeminiLiveService {
 
     if (decoded.containsKey('setupComplete')) {
       results.add(const GeminiLiveSetupCompleteEvent());
+    }
+    final tool = decoded['toolCall'];
+    final cancel = decoded['toolCallCancellation'];
+    if (tool is Map || cancel is Map) {
+      final calls = tool is Map ? tool['functionCalls'] : null;
+      final ids = cancel is Map ? cancel['ids'] : null;
+      results.add(GeminiLiveToolEvent(
+        calls is List ? calls.whereType<Map<String, dynamic>>().toList() : [],
+        ids is List ? ids.whereType<String>().toList() : [],
+      ));
     }
 
     final resumption = decoded['sessionResumptionUpdate'];
@@ -332,14 +359,16 @@ class GeminiLiveService {
     required AppSettings settings,
     required String systemInstruction,
     String? initialResumptionHandle,
+    Future<Map<String, dynamic>> Function(String)? recall,
   }) async {
+    _recall = recall;
     _manualDisconnect = false;
     _reconnectTimer?.cancel();
     _reconnectAttempt = 0;
     _reconnectCount = 0;
     _activeSettings = settings;
     _activeSystemInstruction = systemInstruction;
-    if (initialResumptionHandle != null && initialResumptionHandle.isNotEmpty) {
+    if (recall != null || (initialResumptionHandle != null && initialResumptionHandle.isNotEmpty)) {
       _resumptionHandle = initialResumptionHandle;
     }
 
@@ -389,6 +418,7 @@ class GeminiLiveService {
       final setupPayload = buildSetupPayload(
         settings: settings,
         systemInstruction: systemInstruction,
+        memoryTools: _recall != null,
         sessionResumptionHandle: settings.enableSessionResumption
             ? _resumptionHandle
             : null,
@@ -403,6 +433,15 @@ class GeminiLiveService {
   void _handleIncomingFrame(dynamic raw) {
     final parsedEvents = parseServerMessage(raw);
     for (final event in parsedEvents) {
+      if (event is GeminiLiveToolEvent) {
+        for (final id in event.cancelled) {
+          _pendingTools.remove(id);
+        }
+        for (final call in event.calls) {
+          unawaited(_answerTool(call));
+        }
+        continue;
+      }
       if (event is GeminiLiveSetupCompleteEvent) {
         _setupComplete = true;
         _reconnectAttempt = 0;
@@ -422,6 +461,34 @@ class GeminiLiveService {
         continue;
       }
       _emit(event);
+    }
+  }
+
+  Future<void> _answerTool(Map<String, dynamic> call) async {
+    final id = call['id'];
+    final name = call['name'];
+    final channel = _channel;
+    if (id is! String || name is! String || channel == null || _pendingTools.containsKey(id)) return;
+    final marker = Object();
+    _pendingTools[id] = marker;
+    Map<String, dynamic> result = {'status': 'unavailable'};
+    try {
+      final args = call['args'];
+      if (name == 'recall_memory' && args is Map && args['question'] is String && _recall != null) {
+        result = await _recall!(args['question'] as String);
+      }
+    } catch (_) {
+      // An unavailable personal backend must not interrupt the voice session.
+    }
+    if (!identical(_pendingTools[id], marker)) return;
+    _pendingTools.remove(id);
+    if (_channel != channel || _manualDisconnect) return;
+    try {
+      channel.sink.add(jsonEncode({'toolResponse': {'functionResponses': [
+        {'id': id, 'name': name, 'response': result}
+      ]}}));
+    } catch (_) {
+      // A closed socket is recovered by the regular reconnect path.
     }
   }
 
@@ -535,6 +602,7 @@ class GeminiLiveService {
   }
 
   Future<void> _closeSocketOnly() async {
+    _pendingTools.clear();
     final sub = _subscription;
     _subscription = null;
     await sub?.cancel();

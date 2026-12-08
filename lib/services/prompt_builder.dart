@@ -10,6 +10,7 @@ abstract final class PromptBuilder {
     required List<MemoryItem> memories,
     required List<VocabItem> vocab,
     required List<ConversationEpisode> recentEpisodes,
+    bool remoteMemory = false,
   }) {
     final companionName = settings.companionName.trim().isEmpty
         ? 'Vela'
@@ -60,7 +61,9 @@ abstract final class PromptBuilder {
 
     // 3. Episodic Recall
     buffer.writeln('[EPISODIC RECALL]');
-    if (episodes.isEmpty) {
+    if (remoteMemory) {
+      buffer.writeln('- Personal conversation history is available through memory lookup.');
+    } else if (episodes.isEmpty) {
       buffer.writeln('- (This is your first recorded conversation together.)');
     } else {
       for (final ep in episodes) {

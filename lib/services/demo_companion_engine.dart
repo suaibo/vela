@@ -456,6 +456,7 @@ class DemoCompanionEngine {
 
   /// Summarizes a completed Demo session into a [ConversationEpisode].
   ConversationEpisode buildDemoEpisode({
+    bool live = false,
     required String episodeId,
     required DemoScenario scenario,
     required List<TranscriptTurn> transcript,
@@ -475,10 +476,11 @@ class DemoCompanionEngine {
 
     return ConversationEpisode(
       id: episodeId,
-      title: scenario.titleEn,
+      title: live ? 'English conversation' : scenario.titleEn,
       summary:
+          live ? 'Completed a $userTurns-turn conversation.$vocabNote' :
           'Completed a $userTurns-turn ${scenario.titleEn.toLowerCase()} chat in Studio Demo mode.$vocabNote',
-      moodTag: scenario.moodTag,
+      moodTag: live ? 'Conversation' : scenario.moodTag,
       startedAt: startedAt,
       durationSeconds: durationSeconds,
       turnCount: userTurns,

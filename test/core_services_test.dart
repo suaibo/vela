@@ -11,6 +11,7 @@ import 'package:vela/services/audio_engine.dart';
 import 'package:vela/services/demo_companion_engine.dart';
 import 'package:vela/services/gemini_live_service.dart';
 import 'package:vela/services/gemini_rest_service.dart';
+import 'package:vela/services/memory_backend.dart';
 import 'package:vela/services/prompt_builder.dart';
 import 'package:vela/services/speech_synthesizer.dart';
 import 'package:vela/state/vela_controller.dart';
@@ -520,6 +521,65 @@ void main() {
   });
 
   group('GeminiLiveService auto-resume & GeminiRestService HTTP diagnostics', () {
+    test('personal memory saves once and resolves the current partner in a new call', () async {
+      const localUrl = String.fromEnvironment('VELA_TEST_MEMORY_URL');
+      final mockRequests = <http.Request>[];
+      final mockClient = MockClient((req) async {
+        mockRequests.add(req);
+        expect(req.headers['Authorization'], 'Bearer test');
+        if (req.method == 'PUT') {
+          expect(jsonDecode(req.body)['turns'].last['role'], 'user');
+          return http.Response('{"saved":2}', 200);
+        }
+        expect(jsonDecode(utf8.decode(req.bodyBytes))['question'], '我现在的口语搭档住哪儿？');
+        return http.Response('{"status":"found","answer":"Lima","evidence":[{},{}]}', 200);
+      });
+      final channels = <_FakeWebSocketChannel>[];
+      final controller = VelaController(
+        memoryBackend: localUrl.isEmpty
+            ? MemoryBackend(baseUrl: 'http://localhost', token: 'test', client: mockClient)
+            : MemoryBackend(baseUrl: localUrl, token: const String.fromEnvironment('VELA_TEST_MEMORY_TOKEN')),
+        storage: InMemoryVelaStorage(),
+        speechSynthesizer: _MockSpeechSynthesizer(),
+        audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()),
+        restService: GeminiRestService(client: MockClient((_) async => http.Response('', 503))),
+        liveService: GeminiLiveService(channelFactory: (_) {
+          final channel = _FakeWebSocketChannel();
+          channels.add(channel);
+          return channel;
+        }),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await controller.updateSettings(controller.settings.copyWith(apiKey: 'test', preferDemoMode: false));
+      await controller.startSession(voiceEnabled: false, playGreeting: false);
+      expect(channels.single.sentFrames.first, contains('recall_memory'));
+      channels.single.emitServerFrame('{"setupComplete":{}}');
+      await Future<void>.delayed(Duration.zero);
+      await controller.sendUserMessage('Mae is my new speaking partner. Mae lives in Lima.');
+      final closing = controller.endSession();
+      expect(identical(closing, controller.endSession()), isTrue);
+      final result = await closing;
+      expect(result!.episode.memoriesExtractedCount, 2);
+      await controller.startSession(voiceEnabled: false, playGreeting: false);
+      final channel = channels.last;
+      channel.emitServerFrame('{"setupComplete":{}}');
+      channel.emitServerFrame(jsonEncode({'toolCall': {'functionCalls': [
+        {'id': 'call-2', 'name': 'recall_memory', 'args': {'question': '我现在的口语搭档住哪儿？'}}
+      ]}}));
+      final deadline = DateTime.now().add(const Duration(seconds: 8));
+      while (!channel.sentFrames.any((frame) => frame.contains('"toolResponse"')) &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      final reply = jsonDecode(channel.sentFrames.last)['toolResponse']['functionResponses'].single;
+      expect(reply['id'], 'call-2');
+      expect(reply['response']['answer'], 'Lima');
+      expect(reply['response']['evidence'], hasLength(2));
+      if (localUrl.isEmpty) expect(mockRequests.map((r) => r.method), ['PUT', 'POST']);
+      await controller.endSession();
+    }, timeout: const Timeout(Duration(minutes: 2)));
+
     test('automatically reconnects with latest handle after sessionResumptionUpdate + goAway', () async {
       final createdChannels = <_FakeWebSocketChannel>[];
       final live = GeminiLiveService(
