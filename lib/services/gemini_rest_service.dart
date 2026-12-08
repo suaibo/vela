@@ -275,7 +275,9 @@ class GeminiRestService {
       final nativeWay = (map['nativeWay'] ?? '').toString().trim();
       final whyBetter = (map['whyBetter'] ?? '').toString().trim();
       if (youSaid.isEmpty || nativeWay.isEmpty ||
-          !examples.any((e) => e.text.contains(youSaid))) continue;
+          !examples.any((e) => e.text.contains(youSaid))) {
+        continue;
+      }
 
       cards.add(
         NativePolishCard(
