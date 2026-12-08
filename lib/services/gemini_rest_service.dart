@@ -236,12 +236,15 @@ class GeminiRestService {
     required AppSettings settings,
     required List<TranscriptTurn> transcript,
   }) async {
-    final userTurns = transcript
-        .where((t) => t.isUser && t.text.trim().isNotEmpty)
-        .toList();
-    if (userTurns.isEmpty) return const <NativePolishCard>[];
+    final eligible = transcript.where((turn) => turn.isUser &&
+        turn.text.trim().isNotEmpty && utf8.encode(turn.text).length <= 512).toList();
+    if (eligible.isEmpty) return const <NativePolishCard>[];
+    // Spread the eight complete quotes over the call, including its endpoints.
+    final examples = eligible.length <= 8 ? eligible : [
+      for (var i = 0; i < 8; i++) eligible[i * (eligible.length - 1) ~/ 7],
+    ];
 
-    final prompt = PromptBuilder.buildNativePolishPrompt(transcript);
+    final prompt = PromptBuilder.buildNativePolishPrompt(examples);
     final rawText = await _generateText(
       settings: settings,
       payload: <String, dynamic>{
@@ -271,7 +274,8 @@ class GeminiRestService {
       final youSaid = (map['youSaid'] ?? '').toString().trim();
       final nativeWay = (map['nativeWay'] ?? '').toString().trim();
       final whyBetter = (map['whyBetter'] ?? '').toString().trim();
-      if (youSaid.isEmpty || nativeWay.isEmpty) continue;
+      if (youSaid.isEmpty || nativeWay.isEmpty ||
+          !examples.any((e) => e.text.contains(youSaid))) continue;
 
       cards.add(
         NativePolishCard(

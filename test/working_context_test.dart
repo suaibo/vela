@@ -9,6 +9,67 @@ import 'package:vela/services/working_context.dart';
 
 void main() {
   test(
+    'post-call polish samples the whole call and saves only grounded user quotes',
+    () async {
+      final history = List.generate(
+        120,
+        (i) => TranscriptTurn(
+          id: 'u$i',
+          isUser: true,
+          timestamp: DateTime.utc(2026),
+          text: 'I said sentence $i.',
+        ),
+      );
+      history.add(
+        history.last.copyWith(isUser: false, text: 'Assistant-only claim.'),
+      );
+      final rest = GeminiRestService(
+        client: MockClient((req) async {
+          final prompt =
+              jsonDecode(
+                    utf8.decode(req.bodyBytes),
+                  )['contents'][0]['parts'][0]['text']
+                  as String;
+          expect('I said sentence'.allMatches(prompt), hasLength(8));
+          expect(prompt, contains('I said sentence 0.'));
+          expect(prompt, contains('I said sentence 119.'));
+          expect(prompt, isNot(contains('Assistant-only claim.')));
+          final result = jsonEncode([
+            {
+              'youSaid': 'I said sentence 119.',
+              'nativeWay': 'My last sentence.',
+            },
+            {
+              'youSaid': 'Assistant-only claim.',
+              'nativeWay': 'Should be discarded.',
+            },
+          ]);
+          return http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {'text': result},
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(rest.dispose);
+      final cards = await rest.generateNativePolish(
+        settings: const AppSettings(apiKey: 'test'),
+        transcript: history,
+      );
+      expect(cards.single.youSaid, 'I said sentence 119.');
+    },
+  );
+
+  test(
     'one simulated hour preserves the last reply and a relevant early turn',
     () async {
       final start = DateTime.utc(2026);
