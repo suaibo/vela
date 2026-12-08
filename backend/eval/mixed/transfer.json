@@ -1,0 +1,16 @@
+[
+["new01","I live in Oxford. Tessa lives in Bath.",[["user","home_city","Oxford"],["Tessa","home_city","Bath"]]],
+["new02","话说回来，我现在定居杭州了。",[["user","home_city","杭州"]]],
+["new03","Felix is my new speaking partner. 他比我早起。",[["user","practice_partner","Felix"]]],
+["new04","we uh moved our speaking practice to April 14",[["user","practice_date","2027-04-14"]]],
+["new05","We didn't cancel our speaking practice. Still on.",[]],
+["new06","我们把口语练习取消了。下次时间再说。",[["user","practice_date",null]]],
+["new07","Book example: I live in Venice. That's fictional.",[]],
+["new08","uh i live in cardiff and my name sounds wrong in the captions",[["user","home_city","Cardiff"]]],
+["new09","If I live in Seoul someday, 我想试试那边的咖啡。",[]],
+["new10","I passed the database exam yesterday!",[["user","database_exam","finished"]]],
+["new11","刚才那是说我哥。他住在成都。我自己住在广州。",[["user","home_city","广州"]]],
+["new12","They said the train was cancelled. Our speaking session is still going ahead.",[]],
+["new13","Nina lives in Paris. That's just a made-up example.",[]],
+["new14","Noel lives in Lyon. Sorry, that was Noelle.",[["Noelle","home_city","Lyon"]]]
+]
