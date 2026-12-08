@@ -39,6 +39,9 @@ def run():
                 actual = client.post("/v1/recall", json={"question": "Where does my speaking partner live?"}).json()
                 assert actual["answer"] == "Lima" and len(actual["evidence"]) == 2, actual
                 assert all(x["source_session"] == sid for x in actual["evidence"])
+                recap = client.post("/v1/recall", json={"question": "上次我们聊了什么？"}).json()
+                assert recap["status"] == "episode" and recap["episode"]["user_turns"] == 1
+                assert recap["episode"]["session"] == sid and len(recap["evidence"]) == 2
                 candidates = client.post("/v1/recall", json={"question": "Mae"}).json()
                 assert candidates["status"] == "candidates" and candidates["evidence"]
                 body["turns"][0]["text"] = "I might live in Seoul."
@@ -47,6 +50,15 @@ def run():
                 body["turns"][0]["at"] = (at + timedelta(hours=1)).isoformat()
                 assert client.put("/v1/sessions/" + str(uuid4()), json=body).is_success
                 assert client.post("/v1/recall", json={"question": "我现在的口语搭档住哪儿？"}).json()["status"] == "unknown"
+                # An earlier call arriving later must not become the "last" episode.
+                body["turns"][0].update(text="Hello there.", at=(at - timedelta(hours=1)).isoformat())
+                assert client.put("/v1/sessions/" + str(uuid4()), json=body).is_success
+                recap = client.post("/v1/recall", json={"question": "Recap our last chat"}).json()
+                assert [r["value"] for r in recap["evidence"]] == ["Niko"]
+                body["turns"][0]["at"] = (at + timedelta(hours=2)).isoformat()
+                assert client.put("/v1/sessions/" + str(uuid4()), json=body).is_success
+                recap = client.post("/v1/recall", json={"question": "上次我们聊了什么？"}).json()
+                assert recap["status"] == "episode" and not recap["evidence"]
                 with psycopg.connect(base + name) as db:
                     assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 3
             print("PASS: migrations, authorization, extraction, retry, conflict, temporal join, vector search, abstention")

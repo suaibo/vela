@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, Field
 
 from .extraction import extract_updates, suggested_terms
+from .episodes import episode_for
 from .inference import TextEncoder, ask
 from .postgres import fact_key, structured_answer, write_fact
 from .retrieval import hybrid
@@ -90,7 +91,11 @@ def finish(session_id: UUID, body: Session):
                 except psycopg.errors.UniqueViolation:
                     raise HTTPException(409, "Conflicting facts at the same instant") from None
                 saved += 1
-        db.execute("INSERT INTO vela.session_receipt VALUES (%s,%s,%s)", (session_id, signature, saved))
+        times = [turn.at for turn in body.turns]
+        db.execute("""INSERT INTO vela.session_receipt
+                   (session_id,request_hash,saved,started_at,ended_at,user_turns)
+                   VALUES (%s,%s,%s,%s,%s,%s)""",
+                   (session_id, signature, saved, min(times), max(times), sum(t.role == "user" for t in body.turns)))
     return {"saved": saved}
 
 
@@ -98,6 +103,9 @@ def finish(session_id: UUID, body: Session):
 def recall(body: Recall):
     at = datetime.now(timezone.utc)
     with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
+        episode = episode_for(db, body.question, at)
+        if episode is not None:
+            return episode
         result = structured_answer(db, body.question, at)
         if result is None:
             ranked = hybrid(db, body.question, encoder().encode("query: " + body.question), at)
