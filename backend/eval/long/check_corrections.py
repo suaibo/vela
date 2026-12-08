@@ -40,6 +40,17 @@ def check(db):
         assert put(6, "Iris lives in Delft.") == 1
         assert put(7, "It was Iris, not Ada, who lives in Naples.") == 0
         assert city(7, "Iris") == "Delft" and city(7, "Ada") == "Naples"
+        assert put(8, "About the person living in Delft, I meant Inez.") == 0
+        for day, lines, place, new_owner, expected in [
+            (9, ["Milo lives in Bath.", "About the person living in Bath, I meant Mila."], "Bath", "Mila", 3),
+            (10, ["Pia lives in Bern. Cleo lives in Bern.", "刚才说住在 Bern 的那个人，我指的是 Pat。"], "unknown", "Pat", 2),
+        ]:
+            body = {"turns": [{"role": "user", "at": (at + timedelta(days=day, minutes=i)).isoformat(), "text": line}
+                              for i, line in enumerate(lines)]}
+            resp = client.put(f"/v1/sessions/{uuid4()}", json=body)
+            resp.raise_for_status()
+            assert resp.json()["saved"] == expected and city(day + 1, new_owner) == place
+        assert city(11, "Milo") == "unknown" and city(11, "Cleo") == "Bern"
         print("PASS cross-session correction, historical state, retry, speaker, uncertainty, conflicting destination")
 
 

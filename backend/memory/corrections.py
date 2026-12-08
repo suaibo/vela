@@ -18,17 +18,36 @@ ZH = re.compile(
     rf"(?:(?:我)?(?:把名字说反了|把名字记反了|说错名字了|更正一下)[。！:：，, ]+)?"
     rf"住在\s*(?P<city>{CITY})\s*的是\s*(?P<right>{ZH_NAME})\s*[,，]\s*不是\s*(?P<wrong>{ZH_NAME})[。！.!]?"
 )
+CITY_REFERENCE = re.compile(
+    rf"(?:(?i:about (?:the person|who) (?:who lives in|living in|lives in) )(?P<en_city>{CITY})"
+    rf"[,，: ]+(?i:I meant) (?P<en_name>{PERSON})|"
+    rf"刚才说住在\s*(?P<zh_city>{CITY})\s*的那(?:个|位)人[，,：: ]*我指的是\s*(?P<zh_name>{ZH_NAME}))[.!。！]?"
+)
 
 
-def correction_updates(db, text, at):
+def correction_updates(db, text, at, session_id):
     """None means ordinary input. [] means recognized but unsafe to apply."""
     match = EN.fullmatch(text.strip()) or ZH.fullmatch(text.strip())
-    if not match:
-        return None
-    right, wrong, city = (match[k] for k in ("right", "wrong", "city"))
-    if right.casefold() == wrong.casefold() or (
-        match.groupdict().get("reference") and match["reference"].casefold() != city.casefold()
-    ):
+    if match:
+        right, wrong, city = (match[k] for k in ("right", "wrong", "city"))
+        if match.groupdict().get("reference") and match["reference"].casefold() != city.casefold():
+            return []
+    else:
+        reference = CITY_REFERENCE.fullmatch(text.strip())
+        if not reference:
+            return None
+        right = reference["en_name"] or reference["zh_name"]
+        city = reference["en_city"] or reference["zh_city"]
+        # An omitted name can refer only to a unique residence mentioned in
+        # this conversation. Older calls and same-city names are ambiguous.
+        owners = db.execute("""SELECT DISTINCT split_part(fact_key,'/',1) FROM vela.fact_event
+                               WHERE source_session_id=%s AND effective_at < %s
+                               AND split_part(fact_key,'/',2)='home_city' AND lower(fact_value)=lower(%s)
+                               LIMIT 2""", (session_id, at, city)).fetchall()
+        if len(owners) != 1:
+            return []
+        wrong = owners[0][0]
+    if right.casefold() == wrong.casefold():
         return []
     if any(n.casefold() in {"i", "she", "he", "they", "you", "user", "我们", "他们"} for n in (right, wrong)):
         return []
