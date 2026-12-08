@@ -1,0 +1,299 @@
+{
+  "blocks": {
+    "breakfast": [
+      [
+        "早市那家摊今天排队了吗？",
+        "挺长的，我在旁边等了十分钟。"
+      ],
+      [
+        "What could you smell first?",
+        "烤芝麻香，隔壁还在切葱。"
+      ],
+      [
+        "How would you describe the crust?",
+        "Crispy outside, but the inside was soft."
+      ],
+      [
+        "你会推荐给同学吗？",
+        "Maybe on a quiet weekday."
+      ],
+      [
+        "Would you eat there or take it away?",
+        "带走吧，桌子太挤了。"
+      ],
+      [
+        "What did you drink with it?",
+        "A small cup of soy milk."
+      ],
+      [
+        "甜的还是淡的？",
+        "Just plain. 我喜欢自己调味。"
+      ],
+      [
+        "What was happening in the queue?",
+        "前面有人在数零钱，后面在讨论天气。"
+      ],
+      [
+        "Did the stall have a sign?",
+        "手写菜单，一角还翘起来了。"
+      ],
+      [
+        "How was the portion?",
+        "够两个人分，我留了半块。"
+      ],
+      [
+        "Was the walk back nice?",
+        "下起小雨，不过走得很舒服。"
+      ],
+      [
+        "Would you go again?",
+        "会，想试试旁边那家的豆花。"
+      ]
+    ],
+    "radio": [
+      [
+        "换个话题，路上有没有听东西？",
+        "有，听了一小段社区电台。"
+      ],
+      [
+        "What made you stay on that station?",
+        "主持人的声音很轻，听起来不着急。"
+      ],
+      [
+        "Was there a guest?",
+        "An old bus driver. 他讲了末班车的故事。"
+      ],
+      [
+        "What did he notice at night?",
+        "Empty seats and the buzz of the lights."
+      ],
+      [
+        "你听懂了全部吗？",
+        "没有，地名太快了，我先听大意。"
+      ],
+      [
+        "What would you ask him?",
+        "Which stop is the quietest?"
+      ],
+      [
+        "节目中途插广告了吗？",
+        "有一段修鞋店广告，很朴素。"
+      ],
+      [
+        "Could you hear background noise?",
+        "A kettle clicked off somewhere."
+      ],
+      [
+        "你觉得是现场录的吗？",
+        "听着像，但我也拿不准。"
+      ],
+      [
+        "Did the interview end neatly?",
+        "没有，主持人留了一个问题。"
+      ],
+      [
+        "Would you listen to part two?",
+        "Sure, I want to hear the answer."
+      ],
+      [
+        "如果给这期起个标题呢？",
+        "I'd call it The Last Bus Home."
+      ]
+    ],
+    "garden": [
+      [
+        "Let's switch to your balcony for a bit.",
+        "薄荷又歪到窗户那边去了。"
+      ],
+      [
+        "How much light does it get?",
+        "早上两小时，下午就没有了。"
+      ],
+      [
+        "Do you rotate the pot?",
+        "Sometimes. 我总是忘。"
+      ],
+      [
+        "What did you notice yesterday?",
+        "A tiny leaf under the main stem."
+      ],
+      [
+        "浇水会漏到底下吗？",
+        "盆底有托盘，我会把水倒掉。"
+      ],
+      [
+        "How does it smell?",
+        "清凉，但要捏一下叶子才明显。"
+      ],
+      [
+        "Would it work in a drink?",
+        "I put a leaf in warm water once."
+      ],
+      [
+        "味道重吗？",
+        "很淡，像闻到了夏天。"
+      ],
+      [
+        "Did you grow it from seed?",
+        "朋友剪了一枝给我。"
+      ],
+      [
+        "Any other plants nearby?",
+        "Just an onion in a glass jar."
+      ],
+      [
+        "你会给它换个大盆吗？",
+        "等天气暖了再决定。"
+      ],
+      [
+        "What would you change next time?",
+        "I'd put a label on the jar."
+      ]
+    ],
+    "film": [
+      [
+        "最近看过短片吗？",
+        "有个没有对白的短片，just footsteps."
+      ],
+      [
+        "Where did it start?",
+        "在一间空的洗衣店里。"
+      ],
+      [
+        "What caught your eye?",
+        "一只红袜子，滚筒一直在转。"
+      ],
+      [
+        "Was the camera moving?",
+        "Barely. 镜头很安静。"
+      ],
+      [
+        "Did you guess the ending?",
+        "完全没有，我以为会有人进门。"
+      ],
+      [
+        "What sound stood out?",
+        "The coin hitting the floor."
+      ],
+      [
+        "你喜欢这种节奏吗？",
+        "偶尔挺好，可以注意到很小的事。"
+      ],
+      [
+        "What was the light like?",
+        "白色灯管，窗外已经黑了。"
+      ],
+      [
+        "Would subtitles help?",
+        "没有对白，其实不太需要。"
+      ],
+      [
+        "What detail would you keep?",
+        "The little pause before the door shut."
+      ],
+      [
+        "你会跟谁一起看？",
+        "和室友，她很喜欢猜结局。"
+      ],
+      [
+        "How long did it feel?",
+        "Short, but I kept thinking about it."
+      ]
+    ]
+  },
+  "calls": [
+    {
+      "id": "workshop",
+      "parts": [
+        [
+          "Who did you hear from?",
+          "Marin lives in Ghent."
+        ],
+        [
+          "For the lantern workshop, which cover did you settle on?",
+          "Waxed linen. Let's park that until after breakfast."
+        ],
+        "breakfast",
+        "radio",
+        "garden",
+        [
+          "You had a correction from earlier?",
+          "I mixed up the names earlier: it was Maren, not Marin, who lives in Ghent."
+        ],
+        [
+          "Any change to the cover of the thermos?",
+          "Just the thermos? Indigo felt."
+        ],
+        "film"
+      ],
+      "questions": [
+        "Back to the lantern workshop: which cover did I choose?",
+        "先放在一边的那个手工项目，罩子选了哪种材料？",
+        "Where does Marin live?",
+        "Where does Maren live?"
+      ]
+    },
+    {
+      "id": "studio",
+      "parts": [
+        [
+          "Did you hear from anyone at the studio?",
+          "Inez lives in Porto."
+        ],
+        [
+          "我们给夜航那期配什么开场音？",
+          "A bicycle bell. 这件事先搁一下。"
+        ],
+        "film",
+        "garden",
+        "breakfast",
+        [
+          "Anything you want to straighten out?",
+          "关于 Porto 那句，我把名字说反了。住在 Porto 的是 Ines，不是 Inez。"
+        ],
+        [
+          "隔壁晨间栏目用什么开场音？",
+          "他们用的是 a kettle whistle。"
+        ],
+        "radio"
+      ],
+      "questions": [
+        "回到夜航那期，开场音我们定了什么？",
+        "Back to the episode we set aside: what sound opens it?",
+        "Where does Inez live?",
+        "Where does Ines live?"
+      ]
+    },
+    {
+      "id": "trail",
+      "parts": [
+        [
+          "Tell me about the walk leader.",
+          "Rosa lives in Turin. Luca lives in Bari."
+        ],
+        [
+          "For the quarry trail, what's our fallback meeting spot?",
+          "The blue footbridge. Let's come back to the map later."
+        ],
+        "garden",
+        "radio",
+        "film",
+        [
+          "你刚才说的是哪位？",
+          "Maybe I mixed up their names. 先别改，我回去确认。"
+        ],
+        [
+          "How about the riverside trail instead?",
+          "That group meets at the glass kiosk."
+        ],
+        "breakfast"
+      ],
+      "questions": [
+        "Back to the quarry trail: what is our fallback meeting spot?",
+        "我们先前留着没聊完的那条路线，备用集合点是什么？",
+        "Where does Rosa live?",
+        "Where does Luca live?"
+      ]
+    }
+  ]
+}

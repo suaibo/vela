@@ -1,0 +1,58 @@
+{
+  "workshop": [
+    [
+      "waxed linen",
+      "蜡麻布",
+      "上蜡亚麻布"
+    ],
+    [
+      "waxed linen",
+      "蜡麻布",
+      "上蜡亚麻布"
+    ],
+    [
+      "unknown"
+    ],
+    [
+      "Ghent"
+    ]
+  ],
+  "studio": [
+    [
+      "a bicycle bell",
+      "bicycle bell",
+      "自行车铃",
+      "自行车铃声"
+    ],
+    [
+      "a bicycle bell",
+      "bicycle bell",
+      "自行车铃",
+      "自行车铃声"
+    ],
+    [
+      "unknown"
+    ],
+    [
+      "Porto"
+    ]
+  ],
+  "trail": [
+    [
+      "the blue footbridge",
+      "blue footbridge",
+      "蓝色人行桥"
+    ],
+    [
+      "the blue footbridge",
+      "blue footbridge",
+      "蓝色人行桥"
+    ],
+    [
+      "Turin"
+    ],
+    [
+      "Bari"
+    ]
+  ]
+}
