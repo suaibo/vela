@@ -87,17 +87,21 @@ def score(rows, packets):
     return rows
 
 
-def main(output):
-    if output.exists():
-        raise FileExistsError(output)
-    calls = conversations()
+def export_packets(calls):
     with tempfile.TemporaryDirectory() as tmp:
         source, dest = Path(tmp, "calls.json"), Path(tmp, "packets.json")
         source.write_text(json.dumps(calls), encoding="utf8")
         subprocess.run([shutil.which("flutter.bat") or "flutter", "test", "--no-pub", "--reporter", "expanded",
                         "backend/eval/long/packets_test.dart"], cwd=ROOT,
                        env=dict(os.environ, VELA_LONG_INPUT=str(source), VELA_LONG_PACKETS=str(dest)), check=True)
-        packets = json.loads(dest.read_text(encoding="utf8"))
+        return json.loads(dest.read_text(encoding="utf8"))
+
+
+def main(output):
+    if output.exists():
+        raise FileExistsError(output)
+    calls = conversations()
+    packets = export_packets(calls)
     rows = []
     run(lambda db: rows.extend(collect(db, calls, packets)))
     report = {"corpus_sha256": hashlib.sha256((HERE / "dialogues.json").read_bytes()).hexdigest(),
