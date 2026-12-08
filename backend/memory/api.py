@@ -17,7 +17,8 @@ from pydantic import AwareDatetime, BaseModel, Field
 
 from .extraction import extract_updates, suggested_terms
 from .inference import TextEncoder, ask
-from .postgres import fact_key, nearest, structured_answer, write_fact
+from .postgres import fact_key, structured_answer, write_fact
+from .retrieval import hybrid
 
 
 def owner(authorization: Annotated[str, Header()] = ""):
@@ -99,8 +100,10 @@ def recall(body: Recall):
     with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
         result = structured_answer(db, body.question, at)
         if result is None:
-            rows = nearest(db, encoder().encode("query: " + body.question), at)
-            answer, status = None, "candidates"
+            ranked = hybrid(db, body.question, encoder().encode("query: " + body.question), at)
+            return {"status": "candidates" if ranked else "unknown", "answer": None,
+                    "evidence": [{k: row[k] for k in ("source_session", "key", "value", "effective_at")}
+                                 for row in ranked]}
         else:
             answer, rows = result
             status = "unknown" if answer == "unknown" else "found"
