@@ -14,7 +14,51 @@
 
 首次与回归成绩分开保存在 [混聊实验目录](../backend/eval/mixed/)。新样例是模拟转录文本，没有测麦克风或识别引擎。
 
+| 步骤 | 证据与决定 |
+| --- | --- |
+| 6. 后端接口 | `9e6ecae`。会话结束时在内存里按人、时间和话轮提取事实。数据库保存事实、来源会话、向量及幂等回执。重复提交同一会话只生效一次，改动已提交内容会收到冲突。真实 PostgreSQL、Qwen 和 E5 已通过鉴权、两跳查询、向量检索和幂等检查；更换搭档后缺住址时返回未知。撤回本身由时态回归覆盖。 |
+| 7. 接入 Vela | `e6d62a5`。配置个人服务后，通话结束提交记忆，Gemini Live 可通过工具召回，REST 文字回退也使用同一服务。两场 Flutter 控制器会话通过真实 HTTP 连到临时库，第一场写入一次，第二场问「我现在的口语搭档住哪儿？」返回 Lima 和两条来源事实。Gemini WebSocket 使用模拟对端。Flutter 全量 33 项通过，静态分析通过。 |
+
+此前第 5 步的修复提交为 `a57011d`。目前服务在结束会话时同步提取，长通话后的等待时间、真实 Gemini 主动调工具的时机及网络断开时的体验尚未实测。服务离线时仍可聊天；如果结束通话时提交失败，界面报告未确认保存。长文逐字稿不加入磁盘重试队列。
+
+## 在 Windows 本机启停
+
+在仓库根目录使用 PowerShell。先准备 Python 3.11 的 `.bench-env` 和 Qwen、E5 三个模型文件，下载地址和校验值见[实验复跑说明](../backend/eval/mixed/README.md)。应用服务只需 `backend/requirements.txt` 中的 Python 依赖。以下使用本机 Docker 和具名数据卷。
+
+```powershell
+uv pip install --python .bench-env/Scripts/python.exe -r backend/requirements.txt
+# 首次建库。将两个随机值分别保存在自己的密码管理器，后续启动使用相同值。
+$env:POSTGRES_PASSWORD = [guid]::NewGuid().ToString('N')
+$env:VELA_MEMORY_TOKEN = [guid]::NewGuid().ToString('N')
+docker run -d --name vela-personal-db -e POSTGRES_PASSWORD -p 127.0.0.1:56438:5432 -v vela-personal-data:/var/lib/postgresql/data pgvector/pgvector@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+docker run -d --name vela-personal-model -p 127.0.0.1:56440:8080 --mount "type=bind,source=$PWD/.bench-env/qwen.gguf,target=/models/qwen.gguf,readonly" ghcr.io/ggml-org/llama.cpp@sha256:fd349ea1bebb5b2eb1e31987260d955261d6c9f2d72bf7768d7922e76f0dcb1a -m /models/qwen.gguf -t 6 -c 4096 -np 1 --host 0.0.0.0
+```
+
+再次使用时，恢复两个环境变量并执行 `docker start vela-personal-db vela-personal-model`。等数据库的 `docker exec vela-personal-db pg_isready -U postgres` 返回接受连接，再运行以下命令。个人调试配置写入当前 Windows 用户的临时目录。
+
+```powershell
+$env:VELA_DATABASE_URL = "postgresql://postgres:$($env:POSTGRES_PASSWORD)@127.0.0.1:56438/postgres"
+$env:VELA_MODELS = (Resolve-Path .bench-env).Path
+$env:PYTHONPATH = 'backend'
+@{VELA_MEMORY_URL='http://127.0.0.1:56441'; VELA_MEMORY_TOKEN=$env:VELA_MEMORY_TOKEN} | ConvertTo-Json | Set-Content -Encoding ascii (Join-Path $env:TEMP 'vela-personal.json')
+.bench-env/Scripts/python.exe -B -m memory.migrate
+.bench-env/Scripts/python.exe -B -m uvicorn memory.api:app --host 127.0.0.1 --port 56441 --no-access-log
+```
+
+另开 PowerShell，在仓库运行 `flutter run -d chrome --dart-define-from-file="$env:TEMP/vela-personal.json"`。Android USB 调试可先用 `adb reverse tcp:56441 tcp:56441`，然后把 Chrome 设备名换为 Android 设备 ID。该配置和编译产物含单人访问令牌，仅供本人使用。打开 Vela 后使用真实会话模式，Gemini 在客户端沿用原有配置。完成一次会话并等保存结束，再停 API（Ctrl+C），执行 `docker stop vela-personal-model vela-personal-db`。具名卷保留已提交的事实。
+
+## 重跑跨会话验证
+
+使用[实验复跑说明](../backend/eval/mixed/README.md)中的临时 PostgreSQL 和 llama.cpp 容器，占用端口 56438、56440。测试使用本机免密码临时数据库，和上面的个人库分开运行。安装服务依赖及测试依赖 `httpx` 后在项目根目录执行：
+
+```powershell
+.bench-env/Scripts/python.exe -B backend/eval/api_smoke.py
+.bench-env/Scripts/python.exe -B backend/eval/client_smoke.py
+flutter test --no-pub
+```
+
 ## 待用户决定
 
 - 真机跨设备常用的连接方式：Windows 主机开机时使用本地服务，或在需要时启动 GCP VM。先按零新增费用验证本机链路，公网部署等待决定。
 - 实际通话的 Android 真机与一小时续聊验证需要可用设备、本人网络和模型额度，在上述条件确定后进行。
+- 当前 Flutter 记忆页仍管理设备内旧记忆。个人后端已用于会话写入和召回。旧记忆中混有演示数据，是否迁入本人挑选的条目、是否需要跨端修改或删除，留待确认。
