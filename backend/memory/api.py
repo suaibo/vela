@@ -18,6 +18,7 @@ from pydantic import AwareDatetime, BaseModel, Field
 
 from .extraction import extract_updates, suggested_terms
 from .episodes import episode_for
+from .corrections import correction_updates
 from .inference import TextEncoder, ask
 from .postgres import fact_key, structured_answer, write_fact
 from .retrieval import hybrid
@@ -90,8 +91,10 @@ def finish(session_id: UUID, body: Session):
                                    AND strpos(lower(%s), term) > 0""", (turn.at, turn.text)).fetchall()
             plan = db.execute("SELECT fact_value FROM vela.latest_revision('user/practice_date',%s)",
                               (turn.at,)).fetchone()
-            updates = extract_updates([piece], turn.at.date().isoformat(), ask, practice_terms=terms.union(t[0] for t in taught),
-                                      current_practice_date=plan[0] if plan else None)
+            updates = correction_updates(db, turn.text, turn.at)
+            if updates is None:
+                updates = extract_updates([piece], turn.at.date().isoformat(), ask, practice_terms=terms.union(t[0] for t in taught),
+                                          current_practice_date=plan[0] if plan else None)
             for who, field, value in updates:
                 key = fact_key(who, field, value)
                 embedding = None if value is None else encoder().encode(
