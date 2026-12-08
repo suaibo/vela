@@ -1,0 +1,145 @@
+"""Ground proposed memory changes in the user's words before persistence."""
+
+import re
+
+from dateutil.parser import parse as parse_date
+
+
+FIELDS = ("practice_date", "practice_partner", "home_city", "feedback_timing",
+          "database_exam", "used_expression")
+PROPOSAL = {"type": "object", "properties": {"events": {"type": "array", "items": {
+    "type": "object", "properties": {"field": {"enum": list(FIELDS)}, "value": {"type": "string"},
+                                    "quote": {"type": "string"}},
+    "required": ["field", "value", "quote"], "additionalProperties": False}}},
+    "required": ["events"], "additionalProperties": False}
+PROMPT = """Extract only affirmed personal memory updates from these user turns.
+For each event quote one exact supporting clause, and give its value. Use an empty
+array for no new information. Exclude guesses, examples and negated propositions.
+Use names for practice_partner, ISO dates for practice_date, after_chat/during_chat
+for feedback_timing, finished/upcoming for database_exam. For used_expression
+give the idiomatic English expression the speaker personally used, not their whole
+sentence. Direct residence statements and cancellations are handled separately."""
+
+UNCERTAIN = re.compile(r"\b(?:if|might|maybe|hypothetically|example|textbook|pretend|would|could|"
+                       r"not|never|nope|\w+n['’]t)\b"
+                       r"|如果|假如|可能|也许|举例|课本|不住|不在|不再|没住|没取消|没有取消|不取消|别取消|不要取消|别当|并非|不是", re.I)
+PRACTICE = re.compile(r"speaking|practice|practise|练口语|口语练习|练习口语|口语搭档", re.I)
+CANCEL = re.compile(r"\b(?:cancel(?:led|ed)|called off|is off)\b|取消(?:了)?|作废", re.I)
+OWN_PLAN = re.compile(r"\b(?:I|we)\b|\b(?:our|my) (?:next |weekly )?(?:speaking|practice|session)\b|我|咱", re.I)
+IMPERSONAL_PLAN = re.compile(r"^(?:(?:the )?speaking practice|口语练习|练口语)", re.I)
+OTHER_PLAN = re.compile(r"\b(?:his|her|their|someone else's)\b|[她他]的|我(?:的)?(?:朋友|室友|姐姐|妹妹|哥哥|弟弟)"
+                        r"(?:自己|单独)?取消|\b(?:heard|said|told me)\b", re.I)
+DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|"
+                  r"May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|"
+                  r"Dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?\b", re.I)
+RESCHEDULE = re.compile(r"(?:\b(?:moved|rescheduled|rebooked|switched)\b.*?\b(?:to|for)\b|改到|改为|改成)(.*)$", re.I)
+PERSON = r"[A-Z][a-zA-Z'’-]*(?:\s+[A-Z][a-zA-Z'’-]*)*"
+CITY = r"(?:[A-Z][a-zA-Z'’-]*(?:\s+[A-Z][a-zA-Z'’-]*)*|[\u4e00-\u9fff]{2,10})"
+ADDRESS = re.compile(rf"(?:^|(?<=[,，:：]))\s*(?P<who>I|我(?:自己)?|{PERSON}|[\u4e00-\u9fff]{{1,4}}?)"
+                     rf"(?:,\s*[^,，.]+,)?\s*(?:(?i:lives? in)\s+|住在|居住在)\s*(?P<city>{CITY})"
+                     r"(?=\s*(?:[,，.!。！;；]|$))")
+PARTNER = re.compile(r"partner|搭档", re.I)
+NAMED_PARTNER = re.compile(rf"^(?P<name>{PERSON})\s+(?i:is my (?:new |current )?(?:speaking |practice )?partner)\b")
+SHARED_ACTIVITY = re.compile(rf"(?:我(?:和|跟|与)|(?i:\bwith)\s+)\s*({PERSON})(?![\w'-])", re.ASCII)
+PRONOUN_PARTNER = re.compile(r"^(?:she|he|they)(?:['’]s| is| are|['’]re) my (?:new |current )?(?:speaking |practice )?partner\b"
+                            r"|^[她他]是我的(?:口语)?搭档", re.I)
+TEACHING_TERM = re.compile(r"""(?:try saying|use the (?:phrase|expression)|用这个表达)\s*[:：]?\s*['‘“"]([^'’”"\n]{1,80})['’”"]""", re.I)
+DEMONSTRATION = re.compile(r"自己造.{0,3}句|我来造句|my (?:own )?(?:example|sentence)", re.I)
+
+
+def suggested_terms(turns):
+    """Teaching targets are vocabulary hints. They do not count as user usage."""
+    return {term.strip() for t in turns if t["role"] == "assistant" for term in TEACHING_TERM.findall(t["text"])}
+
+
+def location_updates(sentence):
+    for match in ADDRESS.finditer(sentence):
+        who = match["who"]
+        if who.casefold() in {"he", "she", "they", "we", "you"} or who in {"他", "她", "他们", "我们", "你"}:
+            continue
+        subject = "user" if who in {"I", "我", "我自己"} else who
+        yield subject, "home_city", match["city"].strip()
+
+
+def extract_updates(turns, day, propose, *, current_practice_date=None, practice_terms=()):
+    """Return (subject, field, value) tuples; quotes exist only during this call."""
+    utterances = [t["text"] for t in turns if t["role"] == "user"]
+    proposed = propose(PROMPT, f"Session date: {day}\n" + "\n".join(utterances), PROPOSAL)["events"] if utterances else []
+    changes = {}
+
+    def put(subject, field, value):
+        changes[subject.casefold(), field, value if field == "used_expression" else None] = (subject, field, value)
+
+    # Keep terminal questions distinct from declarative statements. A user may
+    # still demonstrate an English expression by asking a question.
+    pieces = [(u, match.group(1).strip(), match.group(2)) for u in utterances
+              for match in re.finditer(r"([^。！？.!?;；\n]+)([。！？.!?;；\n]*)", u)]
+    for utterance, sentence, ending in pieces:
+        if UNCERTAIN.search(sentence):
+            continue
+        question = "?" in ending or "？" in ending
+        if DEMONSTRATION.search(utterance) and not re.search(r"\b(?:mean|spell|pronounce)\b|怎么说|什么意思", sentence, re.I):
+            for term in sorted(practice_terms):
+                used = re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", sentence, re.I)
+                if used and len(re.findall(r"\b[a-z]+\b", sentence, re.I)) >= len(term.split()) + 2:
+                    put("user", "used_expression", term)
+        if not question:
+            for update in location_updates(sentence):
+                put(*update)
+        own_plan = (OWN_PLAN.search(sentence) or IMPERSONAL_PLAN.search(sentence)) and not OTHER_PLAN.search(sentence)
+        if PRACTICE.search(sentence) and own_plan and not question and not re.search(
+            r"原本|原来|originally|used to", sentence, re.I
+        ):
+            replacement = RESCHEDULE.search(sentence)
+            dates = []
+            for token in DATE.findall(replacement[1] if replacement else sentence):
+                try:
+                    when = parse_date(token, default=parse_date(day)).date()
+                except ValueError:
+                    continue
+                dates.append(when.isoformat())
+            if CANCEL.search(sentence) and not replacement:
+                if not dates or current_practice_date is None or current_practice_date in dates:
+                    put("user", "practice_date", None)
+                    current_practice_date = None
+            elif len(dates) == 1:
+                current_practice_date = dates[0]
+                put("user", "practice_date", current_practice_date)
+
+        named = NAMED_PARTNER.search(sentence)
+        if not question and named and named["name"] not in {"She", "He", "This", "That"}:
+            put("user", "practice_partner", named["name"])
+        if not question and PRONOUN_PARTNER.search(sentence):
+            prefix = utterance.partition(sentence)[0]
+            previous = re.split(r"[。.!?！？]", prefix.rstrip(" 。.!?！？"))[-1]
+            names = SHARED_ACTIVITY.findall(previous) if PRACTICE.search(previous) and not UNCERTAIN.search(previous) else []
+            if len(names) == 1 and not re.search(r"\band\b|以及|、", previous, re.I):
+                put("user", "practice_partner", names[0])
+        if not question and re.search(r"纠错|feedback|correction", sentence, re.I):
+            if re.search(r"聊完|结束后|after (?:our |the )?(?:chat|call|conversation)", sentence, re.I):
+                put("user", "feedback_timing", "after_chat")
+                continue
+        if not question and re.search(r"数据库|database", sentence, re.I) and re.search(
+            r"考完|\bexam (?:is|was) (?:over|finished)\b", sentence, re.I
+        ):
+            put("user", "database_exam", "finished")
+            continue
+        for event in proposed:
+            field, value = event["field"], event["value"].strip()
+            quote = event["quote"].strip().strip("。！？.!?;；")
+            if not quote or not value or quote.casefold() not in sentence.casefold() or (question and field != "used_expression"):
+                continue
+            if field == "practice_partner" and not named and PARTNER.search(sentence) and re.search(
+                r"\bmy\b|我的", sentence, re.I
+            ) and not re.search(r"\b(?:old|former|previous|was)\b|前任|以前|曾经", sentence, re.I):
+                if value.casefold() in quote.casefold() and value.casefold() not in {"i", "me", "user", "she", "he"}:
+                    put("user", field, value)
+            elif field == "used_expression" and value.casefold() in quote.casefold() and 1 < len(value.split()) <= 6:
+                put("user", field, value)
+            elif field == "feedback_timing" and re.search(r"纠错|correct|feedback", sentence, re.I):
+                if value in {"after_chat", "during_chat"}:
+                    put("user", field, value)
+            elif field == "database_exam" and re.search(r"数据库|database", sentence, re.I):
+                if value in {"finished", "upcoming"}:
+                    put("user", field, value)
+    return list(changes.values())

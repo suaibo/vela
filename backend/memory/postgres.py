@@ -1,0 +1,70 @@
+"""Single-user temporal fact storage and retrieval for Vela."""
+
+import json
+import re
+
+
+def fact_key(subject, field, value):
+    key = f"{subject.strip().lower()}/{field}"
+    return f"{key}/{value.casefold()}" if field == "used_expression" and value else key
+
+
+def write_fact(db, event_id, session_id, subject, field, value, at, embedding):
+    with db.transaction():
+        db.execute("SELECT vela.record_fact(%s,%s,%s,%s,%s)",
+                   (event_id, session_id, fact_key(subject, field, value), at, value))
+        if embedding is not None:
+            db.execute("INSERT INTO vela.fact_embedding VALUES (%s,%s::vector) ON CONFLICT DO NOTHING",
+                       (event_id, json.dumps(embedding)))
+
+
+def nearest(db, vector, at):
+    return db.execute("""
+        WITH current AS (
+            SELECT DISTINCT ON (fact_key) * FROM vela.fact_event
+            WHERE effective_at <= %s ORDER BY fact_key, effective_at DESC
+        )
+        SELECT e.source_session_id, e.fact_key, e.fact_value
+        FROM current e JOIN vela.fact_embedding v USING (event_id)
+        WHERE e.fact_value IS NOT NULL
+        ORDER BY v.embedding <=> %s::vector, e.event_id LIMIT 3
+    """, (at, json.dumps(vector))).fetchall()
+
+
+def structured_answer(db, question, at):
+    """Return (answer, evidence) for supported intents, None for semantic retrieval."""
+    city = re.search(r"\blive(?:s)?\b|home city|住|居住地|家在哪", question, re.I)
+    partner = re.search(r"\b(?:speaking|practice|conversation) partner\b|搭档|语伴", question, re.I)
+    foreign_partner = re.search(r"(?:\w+['’]s|his|her|their)\s+(?:speaking |practice )?partner|[她他]的.*搭档", question, re.I)
+    # Scope relationship traversal to the speaker's own partner.
+    if city and partner and not foreign_partner and re.search(r"\bmy\b|我的|我.{0,8}(?:搭档|语伴)", question, re.I):
+        row = db.execute("SELECT * FROM vela.partner_residence(%s,%s)", ("user", at)).fetchone()
+        if row is None:
+            return "unknown", []
+        name, partner_source, place, city_source = row
+        evidence = [(partner_source, "user/practice_partner", name)]
+        if city_source:
+            evidence.append((city_source, fact_key(name, "home_city", place), place))
+        return place or "unknown", evidence
+    date_query = re.search(r"\b(?:date|which day|what day|when)\b|哪天|几号|哪一天", question, re.I)
+    practice = re.search(r"speaking|practice|practise|口语|练习|搭档", question, re.I)
+    key = None
+    if date_query and practice and not city and not re.search(r"\b(?:his|her|their)\b|他[们的]|她[们的]", question, re.I):
+        key = "user/practice_date"
+    elif city and not partner:
+        if re.search(r"\bdo I (?:currently )?live\b|\bmy home city\b|我(?:自己|现在)?住", question, re.I):
+            key = "user/home_city"
+        else:
+            person = re.search(r"\bdoes (my [a-z]+|[A-Z][\w'’-]*) (?:currently )?live\b", question)
+            if person:
+                key = fact_key(person[1], "home_city", None)
+    if key:
+        if key == "user/practice_date" and re.search(r"\boriginal(?:ly)?\b|最初|原本", question, re.I):
+            row = db.execute("SELECT source_session_id, fact_key, fact_value FROM vela.fact_event "
+                             "WHERE fact_key=%s AND effective_at <= %s AND fact_value IS NOT NULL "
+                             "ORDER BY effective_at LIMIT 1", (key, at)).fetchone()
+        else:
+            row = db.execute("SELECT source_session_id, fact_key, fact_value FROM vela.latest_revision(%s,%s)",
+                             (key, at)).fetchone()
+        return (row[2] or "unknown", [row]) if row else ("unknown", [])
+    return None
