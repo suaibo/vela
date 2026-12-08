@@ -87,13 +87,14 @@ def score(rows, packets):
     return rows
 
 
-def export_packets(calls):
+def export_packets(calls, *, residence_requests=False):
     with tempfile.TemporaryDirectory() as tmp:
         source, dest = Path(tmp, "calls.json"), Path(tmp, "packets.json")
         source.write_text(json.dumps(calls), encoding="utf8")
         subprocess.run([shutil.which("flutter.bat") or "flutter", "test", "--no-pub", "--reporter", "expanded",
                         "backend/eval/long/packets_test.dart"], cwd=ROOT,
-                       env=dict(os.environ, VELA_LONG_INPUT=str(source), VELA_LONG_PACKETS=str(dest)), check=True)
+                       env=dict(os.environ, VELA_LONG_INPUT=str(source), VELA_LONG_PACKETS=str(dest),
+                                VELA_LONG_REQUESTS=str(int(residence_requests))), check=True)
         return json.loads(dest.read_text(encoding="utf8"))
 
 

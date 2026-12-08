@@ -531,7 +531,12 @@ void main() {
           expect(jsonDecode(req.body)['turns'].last['role'], 'user');
           return http.Response('{"saved":2}', 200);
         }
-        expect(jsonDecode(utf8.decode(req.bodyBytes))['question'], '我现在的口语搭档住哪儿？');
+        final data = jsonDecode(utf8.decode(req.bodyBytes));
+        if (data['question'] == 'Where does Mae live?') {
+          expect(data['current_residences'].single['text'], contains('Mae lives in Lima'));
+          return http.Response('{"status":"found","scope":"residence_lookup","answer":"Lima"}', 200);
+        }
+        expect(data['question'], '我现在的口语搭档住哪儿？');
         return http.Response('{"status":"found","answer":"Lima","evidence":[{},{}]}', 200);
       });
       final channels = <_FakeWebSocketChannel>[];
@@ -564,6 +569,16 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       final active = jsonDecode(channels.single.sentFrames.last)['toolResponse']['functionResponses'].single;
       expect(active['response']['recent'].last['text'], contains('Mae lives in Lima'));
+      channels.single.emitServerFrame(jsonEncode({'toolCall': {'functionCalls': [
+        {'id':'place', 'name':'recall_session_context', 'args':{'question':'Where does Mae live?'}}
+      ]}}));
+      final until = DateTime.now().add(const Duration(seconds: 5));
+      while (!channels.single.sentFrames.last.contains('"id":"place"') && DateTime.now().isBefore(until)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      final place = jsonDecode(channels.single.sentFrames.last)['toolResponse']['functionResponses'].single;
+      expect(place['response']['scope'], 'residence_lookup');
+      expect(place['response']['answer'], 'Lima');
       final closing = controller.endSession();
       expect(identical(closing, controller.endSession()), isTrue);
       final result = await closing;
@@ -584,7 +599,7 @@ void main() {
       expect(reply['id'], 'call-2');
       expect(reply['response']['answer'], 'Lima');
       expect(reply['response']['evidence'], hasLength(2));
-      if (localUrl.isEmpty) expect(mockRequests.map((r) => r.method), ['PUT', 'POST']);
+      if (localUrl.isEmpty) expect(mockRequests.map((r) => r.method), ['POST', 'PUT', 'POST']);
       await controller.endSession();
     }, timeout: const Timeout(Duration(minutes: 2)));
 

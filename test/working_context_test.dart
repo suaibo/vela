@@ -6,8 +6,39 @@ import 'package:http/testing.dart';
 import 'package:vela/models/vela_models.dart';
 import 'package:vela/services/gemini_rest_service.dart';
 import 'package:vela/services/working_context.dart';
+import 'package:vela/services/memory_backend.dart';
 
 void main() {
+  test(
+    'residence preview abstains on incomplete or oversized evidence',
+    () async {
+      final memory = MemoryBackend(
+        baseUrl: 'http://localhost',
+        token: 'test',
+        client: MockClient(
+          (_) async => throw StateError('Unexpected partial request'),
+        ),
+      );
+      addTearDown(memory.close);
+      final t = TranscriptTurn(
+        id: '1',
+        isUser: true,
+        text: 'Tara lives in Rennes.',
+        timestamp: DateTime.utc(2026),
+      );
+      for (final history in [
+        [t.copyWith(isStreaming: true)],
+        List.filled(33, t),
+        [t.copyWith(text: 'Tara lives in Rennes. ${'语' * 2200}')],
+      ]) {
+        final result = await memory.recall(
+          'Where does Tara live?',
+          history: history,
+        );
+        expect(result['status'], 'unavailable');
+      }
+    },
+  );
   test(
     'post-call polish samples the whole call and saves only grounded user quotes',
     () async {

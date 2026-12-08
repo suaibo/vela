@@ -46,9 +46,48 @@ class MemoryBackend {
     return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> recall(String question) async {
+  static final _namedCity = RegExp(
+    r"^(?:[Ww]here does [A-Z][\w'’-]*(?: [A-Z][\w'’-]*)* (?:currently )?live|(?:[A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*|(?![我你他她咱它])[\u3400-\u9fff]{2,4}?)(?:现在)?住(?:在哪儿|在哪里|在哪座城市|哪儿|哪里))[?？.。]?$",
+  );
+  static bool isNamedResidence(String question) =>
+      _namedCity.hasMatch(question.trim());
+
+  Future<Map<String, dynamic>> recall(
+    String question, {
+    List<TranscriptTurn>? history,
+  }) async {
+    final active = <Map<String, String>>[];
+    if (history != null && isNamedResidence(question)) {
+      final location = RegExp(
+        r'住|定居|\b(?:live|lives|living)\b',
+        caseSensitive: false,
+      );
+      for (final turn in history) {
+        if (!turn.isUser ||
+            !location.hasMatch(turn.text) ||
+            turn.text.trim() == question.trim()) {
+          continue;
+        }
+        active.add({
+          'role': 'user',
+          'at': _timestamp(turn.timestamp),
+          'text': turn.text,
+        });
+        if (turn.isStreaming ||
+            active.length > 32 ||
+            utf8.encode(jsonEncode(active)).length > 6400) {
+          return {
+            'status': 'unavailable',
+            'scope': 'residence_lookup',
+            'evidence': [],
+          };
+        }
+      }
+    }
     final result = await _request('POST', '/v1/recall', {
       'question': question,
+      if (history != null && isNamedResidence(question))
+        'current_residences': active,
     }, const Duration(seconds: 4));
     if (utf8.encode(jsonEncode(result)).length <= 4096) return result;
     // Never split a two-hop proof or truncate a value into a different fact.

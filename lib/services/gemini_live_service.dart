@@ -137,7 +137,7 @@ class GeminiLiveService {
   bool _setupComplete = false;
   bool _reconnectingFromGoAway = false;
   Future<Map<String, dynamic>> Function(String)? _recall;
-  Map<String, dynamic> Function(String)? _workingContext;
+  FutureOr<Map<String, dynamic>> Function(String)? _workingContext;
   final _pendingTools = <String, Object>{};
   int _reconnectAttempt = 0;
   int _reconnectCount = 0;
@@ -366,7 +366,7 @@ class GeminiLiveService {
     required String systemInstruction,
     String? initialResumptionHandle,
     Future<Map<String, dynamic>> Function(String)? recall,
-    Map<String, dynamic> Function(String)? workingContext,
+    FutureOr<Map<String, dynamic>> Function(String)? workingContext,
   }) async {
     _recall = recall;
     _workingContext = workingContext;
@@ -486,7 +486,7 @@ class GeminiLiveService {
       if (name == 'recall_memory' && args is Map && args['question'] is String && _recall != null) {
         result = await _recall!(args['question'] as String);
       } else if (name == 'recall_session_context' && args is Map && args['question'] is String && _workingContext != null) {
-        result = _workingContext!(args['question'] as String);
+        result = await _workingContext!(args['question'] as String);
       }
     } catch (_) {
       // An unavailable personal backend must not interrupt the voice session.

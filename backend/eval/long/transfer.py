@@ -46,6 +46,7 @@ def replay(db, fixtures):
         turns[77]["text"] = fixture["turn"]
         call["questions"] = [f"Where does {fixture[name]} live?" for name in ("old", "new")]
     packets = export_packets(calls)
+    requests = export_packets(calls, residence_requests=True)
     token = token_urlsafe()
     os.environ.update(VELA_MODELS=str(ROOT / ".bench-env"), VELA_MEMORY_TOKEN=token)
     rows = []
@@ -53,13 +54,26 @@ def replay(db, fixtures):
         for call, fixture in zip(calls, fixtures, strict=True):
             turns = call["turns"]
             session = uuid4()
+            before = db.execute("SELECT count(*) FROM vela.fact_event").fetchone()
+            receipts = db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()
+            previews = []
+            for body in requests[call["id"]]:
+                res = client.post("/v1/recall", json=body)
+                res.raise_for_status()
+                previews.append(res.json())
+            assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone() == before
+            assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone() == receipts
             client.put(f"/v1/sessions/{session}", json={"turns":turns}).raise_for_status()
             at = datetime.fromisoformat(turns[-1]["at"])
             items = []
-            for q,packet,gold in zip(call["questions"], packets[call["id"]], fixture["expected_after"], strict=True):
+            for q,packet,gold,preview in zip(call["questions"], packets[call["id"]], fixture["expected_after"], previews, strict=True):
                 live = read_answer(q, packet)
                 after = recall_at(db, q, at)["answer"]
+                assert preview["scope"] == "residence_lookup" and preview["answer"] == gold
+                preview_read = read_answer(q, preview)
                 items.append({"question": q, "prefix": recall_at(db, q, at - timedelta(seconds=25*30))["answer"],
+                              "preview_answer":preview["answer"], "preview_read":preview_read,
+                              "preview_read_correct":norm(preview_read)==norm(gold),
                               "working_answer": live, "working_correct":norm(live)==norm(gold),
                               "has_correction": any(t["text"] == fixture["turn"] for t in packet["earlier"]+packet["recent"]),
                               "stored_answer":after, "stored_correct":after == gold})

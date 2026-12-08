@@ -36,6 +36,21 @@ WRITTEN_NAME = re.compile(
 
 
 def correction_updates(db, text, at, session_id):
+    def owners(city):
+        rows = db.execute("""SELECT DISTINCT split_part(fact_key,'/',1) FROM vela.fact_event
+                             WHERE source_session_id=%s AND effective_at < %s
+                             AND split_part(fact_key,'/',2)='home_city' AND lower(fact_value)=lower(%s)
+                             LIMIT 2""", (session_id, at, city)).fetchall()
+        return [r[0] for r in rows]
+
+    def latest(who):
+        return db.execute("SELECT fact_value FROM vela.latest_revision(%s,%s)",
+                          (fact_key(who, "home_city", None), at)).fetchone()
+
+    return resolve_correction(text, latest, owners)
+
+
+def resolve_correction(text, latest, owners):
     """None means ordinary input. [] means recognized but unsafe to apply."""
     text = text.strip()
     match = next((m for pattern in (EN, ZH, RESIDENT, WRITTEN_NAME)
@@ -52,20 +67,14 @@ def correction_updates(db, text, at, session_id):
         city = reference["en_city"] or reference["zh_city"]
         # An omitted name can refer only to a unique residence mentioned in
         # this conversation. Older calls and same-city names are ambiguous.
-        owners = db.execute("""SELECT DISTINCT split_part(fact_key,'/',1) FROM vela.fact_event
-                               WHERE source_session_id=%s AND effective_at < %s
-                               AND split_part(fact_key,'/',2)='home_city' AND lower(fact_value)=lower(%s)
-                               LIMIT 2""", (session_id, at, city)).fetchall()
-        if len(owners) != 1:
+        matches = owners(city)
+        if len(matches) != 1:
             return []
-        wrong = owners[0][0]
+        wrong = next(iter(matches))
     if right.casefold() == wrong.casefold():
         return []
     if any(n.casefold() in {"i", "she", "he", "they", "you", "user", "我们", "他们"} for n in (right, wrong)):
         return []
-    def latest(who):
-        return db.execute("SELECT fact_value FROM vela.latest_revision(%s,%s)",
-                          (fact_key(who, "home_city", None), at)).fetchone()
     old, target = latest(wrong), latest(right)
     if not old or not old[0] or old[0].casefold() != city.casefold():
         return []

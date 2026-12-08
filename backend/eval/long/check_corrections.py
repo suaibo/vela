@@ -51,6 +51,18 @@ def check(db):
             resp.raise_for_status()
             assert resp.json()["saved"] == expected and city(day + 1, new_owner) == place
         assert city(11, "Milo") == "unknown" and city(11, "Cleo") == "Bern"
+        # Newer durable history wins over an old preview, and assistant speech
+        # cannot overwrite either source. A later user update is ephemeral.
+        def peek(day, role, text):
+            resp = client.post("/v1/recall", json={"question":"Iris现在住在哪儿？", "current_residences":[
+                {"at":(at+timedelta(days=day)).isoformat(), "role":role, "text":text}]})
+            resp.raise_for_status()
+            return resp.json()
+        assert peek(5, "user", "Iris lives in Nice.")["answer"] == "Delft"
+        assert peek(12, "assistant", "Iris lives in Nice.")["answer"] == "Delft"
+        live = peek(12, "user", "Iris lives in Nice.")
+        assert live["answer"] == "Nice" and live["evidence"][0]["source"] == "current_call"
+        assert city(13, "Iris") == "Delft"
         print("PASS cross-session correction, historical state, retry, speaker, uncertainty, conflicting destination")
 
 

@@ -22,6 +22,7 @@ from .corrections import correction_updates
 from .inference import TextEncoder, ask
 from .postgres import fact_key, structured_answer, write_fact
 from .retrieval import hybrid
+from .preview import residence_preview
 
 
 def owner(authorization: Annotated[str, Header()] = ""):
@@ -58,6 +59,7 @@ class Session(BaseModel):
 
 class Recall(BaseModel):
     question: str = Field(min_length=1, max_length=1500)
+    current_residences: list[Turn] | None = Field(default=None, max_length=32)
 
 
 @app.put("/v1/sessions/{session_id}")
@@ -116,7 +118,14 @@ def finish(session_id: UUID, body: Session):
 @app.post("/v1/recall")
 def recall(body: Recall):
     with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
-        return recall_at(db, body.question, datetime.now(timezone.utc))
+        now = datetime.now(timezone.utc)
+        if body.current_residences is not None:
+            if sum(len(t.text.encode()) for t in body.current_residences) > 6400:
+                raise HTTPException(422, "Current-call evidence too large")
+            resolved = residence_preview(db, body.question, body.current_residences, now)
+            if resolved is not None:
+                return resolved
+        return recall_at(db, body.question, now)
 
 
 def recall_at(db, question, at):
