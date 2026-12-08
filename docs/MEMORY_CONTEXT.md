@@ -6,7 +6,7 @@
 
 | 层 | 写入与保留 | 在哪里读取 |
 | --- | --- | --- |
-| 工作记忆 | 当前会话的分角色文字在 Flutter 内存中。按请求选取最近最多 16 条，并按关键词从较早轮次补最多两条。退出进程会丢失。 | Live 的 `recall_session_context` 工具、REST 每轮请求。中英文关键词和中文双字匹配用于找回早先提过的名字或话题。 |
+| 工作记忆 | 当前会话的分角色文字在 Flutter 内存中。按请求选取最近最多 16 条，从较早轮次补最多两段相关问答，保留角色和顺序。退出进程会丢失。 | Live 的 `recall_session_context` 工具、REST 每轮请求。具名住址问题可调用个人后端做通话中的只读查询。 |
 | 情景记忆 | 成功结束会话后，回执记录首末话轮时间、用户轮数和事实写入数。 | 明确问“上次我们聊了什么”时，取最近已结束会话和其中最多 4 条当时的事实更新。零事实也保留会话边界。尚不能概括自由讨论的主题。迁移前的回执缺少会话时间，未猜测补填。 |
 | 语义与学习记忆 | 按说话人和时间提取明确事实。当前支持住址、搭档、练习日期、纠错时机、数据库考试状态及已用表达六种字段。新字段要添加提取和验证规则。 | 查当前值、指定时点、原约定、搭档关系链或最近用过的目标表达。助手教过的短语另存教学线索，只有用户使用的证据可以形成“已用”记录。 |
 
@@ -53,4 +53,39 @@ flutter test --no-pub
 | `5e307c7` | 跨场教学线索、闲聊调用削减和真实写入复跑 |
 | `c77934f` | 会后润色的输入预算与引用校验 |
 
-下一次无需语音的验收应冻结一批自然文字长聊，增加分散多轮的改口、未解决的话题和容易混淆的人物。分别比较错写率、漏写率、当前事实正确率、找齐来源率和误召回率，再决定是否需要滚动摘要或学习式重排。当前会话仍在结束时同步写入，进程被杀会丢掉未提交的记忆。后台分段提取需处理跨段更正，同时遵守不把逐字稿落盘的约定。真机一小时续聊、Gemini 实际调用工具、音频质量与跨端管理旧记忆仍待后续验收。
+当前会话仍在结束时同步写入，进程被杀会丢掉未提交的记忆。后台分段提取需处理跨段更正，同时遵守不把逐字稿落盘的约定。真机一小时续聊、Gemini 实际调用工具、音频质量与跨端管理旧记忆仍待后续验收。
+
+## 中英长对话文字盲测与摘要决策（2026-12-09）
+
+**首版继续使用原话问答窗口。** 三场各 52 轮（104 条消息）。第一轮给出人物住址，隔 37 个完整问答后更正或表达不确定。其间聊早餐、电台、阳台和电影，再分别用点名话题、换语言指回搁置事项的方式追问。材料、问题与答案在改生产代码前冻结于 `2199931`。提取器、检索器、读答模型不接收答案表。首批是开发者编写的合成场景，三场复用部分支线对话；同批修复后的成绩属于回归。逐题输出见[长对话实验目录](../backend/eval/long/)。
+
+| 冻结题目与计分 | 首测 | 修复后 |
+| --- | --- | --- |
+| 住址逐题精确匹配，4 道更名题加 2 道应保留原值的对照 | 2/6，仅对照正确 | 6/6，更正前的历史查询仍能还原旧值 |
+| 回到旧话题时，交付给模型的原话包含正确细节 | 0/6 | 6/6 |
+| 同一台本地 Qwen 读这些原话，短答案匹配预先冻结的中英别名 | 0/6 | 首次复测 5/6，最终复跑 4/6。两次均拿齐 6/6 份证据；一次把 waxed linen 答成“罩子”，另一次还把 blue footbridge 答成“蓝脚桥” |
+
+修复将命中问题与相邻回答一起取回，对少见词加权，遇到明确指回搁置事项时优先返回当时的用户原话。具名住址更正需核对原人物的有效住址；新人物已有矛盾记录时放弃自动改写。两条修订在同一事务内生效，未修改历史事件。省略旧人名时，仅对当前会话有唯一地点线索的明确更正开放。同城多人、助手代说、假设句和重复提交均有独立检查。[首次复测](../backend/eval/long/replay.json) · [最终复跑](../backend/eval/long/replay-repeat.json)
+
+**滚动摘要对照。** 本地模型每 22 条旧消息更新一份摘要，每场 4 次，保留最近 16 条原话，与检索组共用 6,400 字节上限、问题、读答模型和精确评分。摘要生成不看问题和标签。单独使用摘要答对 3/6，摘要叠加原话窗口也为 3/6，单用改进后的原话窗口为 5/6。三场摘要额外耗时约 17–20 秒/场；首次无单条长度约束的摘要还碰到了输出截断。最终摘要中能看到更正前的 Marin 和 Inez。以上仅衡量这套小模型和压缩配置。[逐题对照与摘要内容](../backend/eval/long/summary-results.json)
+
+**独立措辞复核。** 让本地模型只看人名、地点和说话任务来改写，再人工检查文字并冻结目标答案。其中一句实际说“住在 Tours 的是 Elise，不是 Elisa”，因此按维持 Elise 的原归属计分。改写后的首次持久记忆只对 2/6；补充识别误写人名和地点前置语序，同批复测为 6/6。单靠原话读答仍只有 3/6；加强纠错指令后也只有 3/6。例子说明“查到了更正原句”和“回答时能排除错误人物”是两个验收点。[冻结的改写](../backend/eval/long/transfer-turns.json) · [首次结果](../backend/eval/long/transfer-first.json) · [持久记忆复测](../backend/eval/long/transfer-regression.json) · [读答指令试验](../backend/eval/long/reader-results.json)
+
+**通话中的只读查询。** 在个人后端已启用时，具名住址问题把当前通话中可能涉及住址的用户话轮传给 `/v1/recall`，按时间与数据库事实合并，在内存复用纠错规则。只向回答端交付查到的值或“未知”、生效时间和来源。输入超过 32 条或 6,400 字节、相关文字仍在流式转录中时返回暂不可用。会话结束仍走原有幂等写入。独立改写题在提交会话前查对 6/6，本地模型读取结构化结果也答对 6/6。实测前后事实和回执行数相同，旧通话片段不能覆盖另一场已经提交的更新。Flutter 全量 36 项通过，分析通过，真实回环 HTTP 与模拟 Gemini WebSocket 的控制器测试通过。[通话中逐题结果](../backend/eval/long/preview-results.json)
+
+### 调研依据与复跑
+
+- 参照 LongMemEval 分开检查知识更新、时间点和应答未知。这里的成绩来自 Vela 自建语料。[LongMemEval](https://github.com/xiaowu0162/LongMemEval)
+- 从 Graphiti 的关系失效与来源维护、memory-systems skill 的时间有效性设计中取用保留修订历史的做法，继续以 PostgreSQL 事务落地。[Graphiti 关系维护](https://github.com/getzep/graphiti/blob/main/graphiti_core/utils/maintenance/edge_operations.py) · [memory-systems skill](https://www.skills.sh/muratcankoylan/agent-skills-for-context-engineering/memory-systems)
+- 检索命中后扩取相邻原话参考 LlamaIndex 的句子窗口。滚动摘要参照 LangChain 的压缩与保留近期消息方案，并借鉴 context-compression skill 用具体问题检查信息损失的办法。两种策略均用本地模型实测。[LlamaIndex 句子窗口](https://github.com/run-llama/llama_index/blob/main/llama-index-core/llama_index/core/node_parser/text/sentence_window.py) · [LangChain Summarization](https://docs.langchain.com/oss/python/langchain/middleware/built-in#summarization) · [context-compression skill](https://www.skills.sh/muratcankoylan/agent-skills-for-context-engineering/context-compression)
+
+沿用前节的临时数据库、llama.cpp 和已有模型。以下命令使用尚不存在的输出文件，避免覆盖已冻结的记录：
+
+```powershell
+.bench-env/Scripts/python.exe -B backend/eval/long/bench.py .bench-env/long-replay.json
+.bench-env/Scripts/python.exe -B backend/eval/long/summary_ab.py .bench-env/rolling-replay.json
+.bench-env/Scripts/python.exe -B backend/eval/long/check_corrections.py
+.bench-env/Scripts/python.exe -B backend/eval/long/transfer.py replay .bench-env/name-replay.json
+```
+
+**下一项值得验证的边界**是用户只说“刚才那个名字错了”，而前文同时有两位候选人。当前规则能在部分明确纠正中更新，歧义时保留原值；尚未验证助手能否在合适的时机问一句澄清，再安全更新。开放域纠错、真实语音转录和 Gemini 自主调工具的成功率仍需独立证据。
