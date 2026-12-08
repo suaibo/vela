@@ -1,0 +1,108 @@
+"""Single-owner memory API. Conversation text is processed only in RAM."""
+from datetime import datetime, timezone
+from functools import lru_cache
+import hashlib
+import hmac
+import os
+from pathlib import Path
+from typing import Annotated, Literal
+from uuid import UUID, uuid5
+
+import psycopg
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import AwareDatetime, BaseModel, Field
+
+from .extraction import extract_updates, suggested_terms
+from .inference import TextEncoder, ask
+from .postgres import fact_key, nearest, structured_answer, write_fact
+
+
+def owner(authorization: Annotated[str, Header()] = ""):
+    token = os.environ["VELA_MEMORY_TOKEN"]
+    if not token or not hmac.compare_digest(authorization.encode(), ("Bearer " + token).encode()):
+        raise HTTPException(401, "Memory access denied")
+
+
+app = FastAPI(dependencies=[Depends(owner)], docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(?:localhost|127\.0\.0\.1)(?::\d+)?",
+                   allow_methods=["POST", "PUT"], allow_headers=["Authorization", "Content-Type"])
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, exc):
+    return JSONResponse(status_code=422, content={"detail": "Invalid memory request"})
+
+
+@lru_cache(maxsize=1)
+def encoder():
+    return TextEncoder(Path(os.environ["VELA_MODELS"]))
+
+
+class Turn(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str = Field(min_length=1, max_length=12000)
+    at: AwareDatetime
+
+
+class Session(BaseModel):
+    turns: list[Turn] = Field(min_length=1, max_length=1500)
+    practice_terms: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(default_factory=list, max_length=200)
+
+
+class Recall(BaseModel):
+    question: str = Field(min_length=1, max_length=1500)
+
+
+@app.put("/v1/sessions/{session_id}")
+def finish(session_id: UUID, body: Session):
+    signature = hashlib.sha256(body.model_dump_json().encode()).digest()
+    with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
+        # One personal timeline. Readers can continue using the last committed state.
+        db.execute("SELECT pg_advisory_xact_lock(731821)")
+        receipt = db.execute("SELECT request_hash,saved FROM vela.session_receipt WHERE session_id=%s",
+                             (session_id,)).fetchone()
+        if receipt:
+            if receipt[0] != signature:
+                raise HTTPException(409, "Session already submitted with different input")
+            return {"saved": receipt[1]}
+        terms = set(body.practice_terms)
+        saved = 0
+        for index, turn in sorted(enumerate(body.turns), key=lambda pair: pair[1].at):
+            piece = {"role": turn.role, "text": turn.text}
+            if turn.role == "assistant":
+                terms.update(suggested_terms([piece]))
+                continue
+            plan = db.execute("SELECT fact_value FROM vela.latest_revision('user/practice_date',%s)",
+                              (turn.at,)).fetchone()
+            updates = extract_updates([piece], turn.at.date().isoformat(), ask, practice_terms=terms,
+                                      current_practice_date=plan[0] if plan else None)
+            for who, field, value in updates:
+                key = fact_key(who, field, value)
+                embedding = None if value is None else encoder().encode(
+                    f"passage: {who} | {field.replace('_', ' ')} | {value}")
+                try:
+                    write_fact(db, uuid5(session_id, f"{index}/{key}"), session_id,
+                               who, field, value, turn.at, embedding)
+                except psycopg.errors.UniqueViolation:
+                    raise HTTPException(409, "Conflicting facts at the same instant") from None
+                saved += 1
+        db.execute("INSERT INTO vela.session_receipt VALUES (%s,%s,%s)", (session_id, signature, saved))
+    return {"saved": saved}
+
+
+@app.post("/v1/recall")
+def recall(body: Recall):
+    at = datetime.now(timezone.utc)
+    with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
+        result = structured_answer(db, body.question, at)
+        if result is None:
+            rows = nearest(db, encoder().encode("query: " + body.question), at)
+            answer, status = None, "candidates"
+        else:
+            answer, rows = result
+            status = "unknown" if answer == "unknown" else "found"
+    return {"status": status, "answer": answer, "evidence": [
+        {"source_session": str(source), "key": key, "value": value} for source, key, value in rows]}

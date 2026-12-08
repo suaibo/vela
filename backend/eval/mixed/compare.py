@@ -13,10 +13,7 @@ from uuid import uuid4
 os.environ["GRAPHITI_TELEMETRY_ENABLED"] = "false"
 os.environ["EMBEDDING_DIM"] = "384"
 
-import numpy as np
-import onnxruntime as ort
 import psycopg
-from tokenizers import Tokenizer
 from graphiti_core import Graphiti
 from graphiti_core.driver.falkordb_driver import FalkorDriver
 from graphiti_core.edges import EntityEdge
@@ -30,24 +27,10 @@ from graphiti_core.search.search_filters import ComparisonOperator as Op, DateFi
 from extract import ask, load, save
 
 
-class Encoder(EmbedderClient):
-    def __init__(self, directory):
-        self.tokenizer = Tokenizer.from_file(str(directory / "e5-tokenizer.json"))
-        self.tokenizer.enable_truncation(max_length=512)
-        opts = ort.SessionOptions()
-        opts.intra_op_num_threads = 2
-        self.model = ort.InferenceSession(str(directory / "e5.onnx"), opts,
-                                          providers=["CPUExecutionProvider"])
+from memory.inference import TextEncoder
 
-    def encode(self, text):
-        tokens = self.tokenizer.encode(text)
-        values = {"input_ids": tokens.ids, "attention_mask": tokens.attention_mask,
-                  "token_type_ids": tokens.type_ids}
-        inputs = {i.name: np.asarray([values[i.name]], dtype=np.int64) for i in self.model.get_inputs()}
-        hidden = self.model.run(None, inputs)[0][0]
-        pooled = hidden[np.array(tokens.attention_mask, dtype=bool)].mean(axis=0)
-        return (pooled / np.linalg.norm(pooled)).tolist()
 
+class Encoder(TextEncoder, EmbedderClient):
     async def create(self, input_data):
         text = input_data if isinstance(input_data, str) else input_data[0]
         return self.encode("passage: " + text)

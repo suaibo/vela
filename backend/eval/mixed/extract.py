@@ -2,10 +2,12 @@
 
 import json
 from pathlib import Path
-from urllib.request import ProxyHandler, build_opener, Request
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 HERE = Path(__file__).resolve().parent
-LOCAL = build_opener(ProxyHandler({}))
+
 FIELDS = ["practice_date", "practice_partner", "home_city", "feedback_timing",
           "database_exam", "used_expression"]
 INSTRUCTIONS = """Extract new or changed memories from the USER's utterances.
@@ -29,19 +31,8 @@ def save(name, obj):
 
 
 def ask(instructions, content, schema):
-    payload = {"messages": [{"role": "system", "content": instructions},
-                            {"role": "user", "content": content}],
-               "temperature": 0, "seed": 17, "max_tokens": 384,
-               "response_format": {"type": "json_schema", "json_schema": {
-                   "name": "response", "strict": True, "schema": schema}}}
-    req = Request("http://127.0.0.1:56440/v1/chat/completions",
-                  data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
-    with LOCAL.open(req, timeout=180) as response:
-        result = json.load(response)
-    choice = result["choices"][0]
-    if choice["finish_reason"] != "stop":
-        raise RuntimeError(f"Incomplete inference: {choice['finish_reason']}")
-    return json.loads(choice["message"]["content"])
+    from memory.inference import ask as infer
+    return infer(instructions, content, schema)
 
 
 def extract():

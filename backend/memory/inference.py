@@ -1,0 +1,43 @@
+"""Local inference for memory extraction and multilingual E5 search."""
+import json
+from urllib.request import ProxyHandler, build_opener, Request
+
+import numpy as np
+import onnxruntime as ort
+from tokenizers import Tokenizer
+
+LOCAL = build_opener(ProxyHandler({}))
+
+
+class TextEncoder:
+    def __init__(self, directory):
+        self.tokenizer = Tokenizer.from_file(str(directory / "e5-tokenizer.json"))
+        self.tokenizer.enable_truncation(max_length=512)
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 2
+        self.model = ort.InferenceSession(str(directory / "e5.onnx"), opts,
+                                          providers=["CPUExecutionProvider"])
+
+    def encode(self, text):
+        tokens = self.tokenizer.encode(text)
+        values = {"input_ids": tokens.ids, "attention_mask": tokens.attention_mask,
+                  "token_type_ids": tokens.type_ids}
+        inputs = {i.name: np.asarray([values[i.name]], dtype=np.int64) for i in self.model.get_inputs()}
+        hidden = self.model.run(None, inputs)[0][0]
+        pooled = hidden[np.array(tokens.attention_mask, dtype=bool)].mean(axis=0)
+        return (pooled / np.linalg.norm(pooled)).tolist()
+
+def ask(instructions, content, schema):
+    payload = {"messages": [{"role": "system", "content": instructions},
+                            {"role": "user", "content": content}],
+               "temperature": 0, "seed": 17, "max_tokens": 384,
+               "response_format": {"type": "json_schema", "json_schema": {
+                   "name": "response", "strict": True, "schema": schema}}}
+    req = Request("http://127.0.0.1:56440/v1/chat/completions",
+                  data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
+    with LOCAL.open(req, timeout=180) as response:
+        result = json.load(response)
+    choice = result["choices"][0]
+    if choice["finish_reason"] != "stop":
+        raise RuntimeError(f"Incomplete inference: {choice['finish_reason']}")
+    return json.loads(choice["message"]["content"])
