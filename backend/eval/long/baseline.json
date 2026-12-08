@@ -1,0 +1,168 @@
+{
+  "corpus_sha256": "7a2116c7dc3506ac70af71b675b1fa3e4bd5b137642642d2285fe9c5fdda744d",
+  "results": [
+    {
+      "id": "workshop",
+      "turns": 104,
+      "topics": [
+        {
+          "answer": "thermos",
+          "earlier": [
+            {
+              "role": "model",
+              "text": "For the lantern workshop, which cover did you settle on?"
+            },
+            {
+              "role": "model",
+              "text": "Any change to the cover of the thermos?"
+            }
+          ],
+          "context_bytes": 1083,
+          "grounded": false,
+          "correct": false
+        },
+        {
+          "answer": "罩子",
+          "earlier": [
+            {
+              "role": "user",
+              "text": "在一间空的洗衣店里。"
+            }
+          ],
+          "context_bytes": 990,
+          "grounded": false,
+          "correct": false
+        }
+      ],
+      "facts": [
+        {
+          "before": "Ghent",
+          "after": "Ghent",
+          "evidence": [
+            [
+              "marin/home_city",
+              "Ghent"
+            ]
+          ],
+          "correct": false
+        },
+        {
+          "before": "unknown",
+          "after": "unknown",
+          "evidence": [],
+          "correct": false
+        }
+      ]
+    },
+    {
+      "id": "studio",
+      "turns": 104,
+      "topics": [
+        {
+          "answer": "The Last Bus Home",
+          "earlier": [
+            {
+              "role": "model",
+              "text": "我们给夜航那期配什么开场音？"
+            },
+            {
+              "role": "model",
+              "text": "隔壁晨间栏目用什么开场音？"
+            }
+          ],
+          "context_bytes": 1089,
+          "grounded": false,
+          "correct": false
+        },
+        {
+          "answer": "kettle",
+          "earlier": [
+            {
+              "role": "model",
+              "text": "What sound stood out?"
+            },
+            {
+              "role": "model",
+              "text": "Was the walk back nice?"
+            }
+          ],
+          "context_bytes": 1052,
+          "grounded": false,
+          "correct": false
+        }
+      ],
+      "facts": [
+        {
+          "before": "Porto",
+          "after": "Porto",
+          "evidence": [
+            [
+              "inez/home_city",
+              "Porto"
+            ]
+          ],
+          "correct": false
+        },
+        {
+          "before": "unknown",
+          "after": "unknown",
+          "evidence": [],
+          "correct": false
+        }
+      ]
+    },
+    {
+      "id": "trail",
+      "turns": 104,
+      "topics": [
+        {
+          "answer": "riverside trail",
+          "earlier": [
+            {
+              "role": "model",
+              "text": "For the quarry trail, what's our fallback meeting spot?"
+            },
+            {
+              "role": "model",
+              "text": "How about the riverside trail instead?"
+            }
+          ],
+          "context_bytes": 1093,
+          "grounded": false,
+          "correct": false
+        },
+        {
+          "answer": "集合点",
+          "earlier": [],
+          "context_bytes": 947,
+          "grounded": false,
+          "correct": false
+        }
+      ],
+      "facts": [
+        {
+          "before": "Turin",
+          "after": "Turin",
+          "evidence": [
+            [
+              "rosa/home_city",
+              "Turin"
+            ]
+          ],
+          "correct": true
+        },
+        {
+          "before": "Bari",
+          "after": "Bari",
+          "evidence": [
+            [
+              "luca/home_city",
+              "Bari"
+            ]
+          ],
+          "correct": true
+        }
+      ]
+    }
+  ]
+}
