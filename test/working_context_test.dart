@@ -1,0 +1,92 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:vela/models/vela_models.dart';
+import 'package:vela/services/gemini_rest_service.dart';
+import 'package:vela/services/working_context.dart';
+
+void main() {
+  test(
+    'one simulated hour preserves the last reply and a relevant early turn',
+    () async {
+      final start = DateTime.utc(2026);
+      final history = List.generate(
+        240,
+        (i) => TranscriptTurn(
+          id: 'turn-$i',
+          isUser: i.isEven,
+          timestamp: start.add(Duration(seconds: 15 * i)),
+          text: switch (i) {
+            4 => 'Our lighthouse project is called 青禾。',
+            239 => 'What material did we pick yesterday?',
+            _ => 'ordinary unrelated conversation turn $i',
+          },
+        ),
+      );
+      const question = 'Back to the lighthouse 青禾, which material?';
+      final window = WorkingContext.select(history, question);
+      expect(
+        utf8.encode(jsonEncode(window)).length,
+        lessThanOrEqualTo(WorkingContext.maxBytes),
+      );
+      expect(window['earlier'].single['text'], contains('青禾'));
+      final rest = GeminiRestService(
+        client: MockClient((req) async {
+          final payload = jsonDecode(utf8.decode(req.bodyBytes));
+          final turns = payload['contents'] as List;
+          expect(
+            turns[turns.length - 2]['parts'][0]['text'],
+            history.last.text,
+          );
+          expect(turns.last['parts'].last['text'], question);
+          expect(turns.last['parts'].first['text'], contains('青禾'));
+          expect(
+            turns.last['parts'].first['text'],
+            contains('historical data'),
+          );
+          expect(
+            payload['system_instruction']['parts'][0]['text'],
+            'test instruction',
+          );
+          expect(jsonEncode(turns), isNot(contains('conversation turn 100')));
+          return http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {'text': 'OK'},
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(rest.dispose);
+      expect(
+        await rest.sendTextChat(
+          settings: const AppSettings(apiKey: 'test'),
+          systemInstruction: 'test instruction',
+          history: history,
+          userMessage: question,
+          personalMemory: {'value': 'historical data'},
+        ),
+        'OK',
+      );
+      final huge = history
+          .map((t) => t.copyWith(text: '换行\n🙂"' * 300))
+          .toList();
+      final bounded = WorkingContext.select(huge, '换行');
+      expect(
+        utf8.encode(jsonEncode(bounded)).length,
+        lessThanOrEqualTo(WorkingContext.maxBytes),
+      );
+      expect(bounded['recent'].last['text'], startsWith('…'));
+    },
+  );
+}

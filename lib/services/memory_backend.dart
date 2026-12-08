@@ -46,12 +46,14 @@ class MemoryBackend {
     return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> recall(String question) => _request(
-    'POST',
-    '/v1/recall',
-    {'question': question},
-    const Duration(seconds: 4),
-  );
+  Future<Map<String, dynamic>> recall(String question) async {
+    final result = await _request('POST', '/v1/recall', {
+      'question': question,
+    }, const Duration(seconds: 4));
+    if (utf8.encode(jsonEncode(result)).length <= 4096) return result;
+    // Never split a two-hop proof or truncate a value into a different fact.
+    return {'status': 'unavailable', 'evidence': <dynamic>[]};
+  }
 
   String _timestamp(DateTime time) {
     if (time.isUtc) return time.toIso8601String();

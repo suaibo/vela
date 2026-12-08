@@ -554,13 +554,21 @@ void main() {
       await controller.updateSettings(controller.settings.copyWith(apiKey: 'test', preferDemoMode: false));
       await controller.startSession(voiceEnabled: false, playGreeting: false);
       expect(channels.single.sentFrames.first, contains('recall_memory'));
+      expect(channels.single.sentFrames.first, contains('recall_session_context'));
       channels.single.emitServerFrame('{"setupComplete":{}}');
       await Future<void>.delayed(Duration.zero);
       await controller.sendUserMessage('Mae is my new speaking partner. Mae lives in Lima.');
+      channels.single.emitServerFrame(jsonEncode({'toolCall': {'functionCalls': [
+        {'id': 'active', 'name': 'recall_session_context', 'args': {'question': 'What did I just say?'}}
+      ]}}));
+      await Future<void>.delayed(Duration.zero);
+      final active = jsonDecode(channels.single.sentFrames.last)['toolResponse']['functionResponses'].single;
+      expect(active['response']['recent'].last['text'], contains('Mae lives in Lima'));
       final closing = controller.endSession();
       expect(identical(closing, controller.endSession()), isTrue);
       final result = await closing;
       expect(result!.episode.memoriesExtractedCount, 2);
+      expect(result.generatedPolishCards, isEmpty);
       await controller.startSession(voiceEnabled: false, playGreeting: false);
       final channel = channels.last;
       channel.emitServerFrame('{"setupComplete":{}}');

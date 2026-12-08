@@ -137,6 +137,7 @@ class GeminiLiveService {
   bool _setupComplete = false;
   bool _reconnectingFromGoAway = false;
   Future<Map<String, dynamic>> Function(String)? _recall;
+  Map<String, dynamic> Function(String)? _workingContext;
   final _pendingTools = <String, Object>{};
   int _reconnectAttempt = 0;
   int _reconnectCount = 0;
@@ -168,6 +169,7 @@ class GeminiLiveService {
     required String systemInstruction,
     String? sessionResumptionHandle,
     bool memoryTools = false,
+    bool workingMemoryTool = false,
   }) {
     final rawModel = settings.liveModel.trim().isEmpty
         ? AppSettings.defaultLiveModel
@@ -197,10 +199,14 @@ class GeminiLiveService {
       'outputAudioTranscription': <String, dynamic>{},
     };
 
-    if (memoryTools) {
+    if (memoryTools || workingMemoryTool) {
       setup['tools'] = [
         {'functionDeclarations': [
-          {'name': 'recall_memory', 'description': 'Look up previously stated personal facts relevant to the current conversation.',
+          if (memoryTools)
+          {'name': 'recall_memory', 'description': 'Look up personal facts or a recap of the last completed session.',
+           'parameters': {'type': 'OBJECT', 'properties': {'question': {'type': 'STRING'}}, 'required': ['question']}},
+          if (workingMemoryTool)
+          {'name': 'recall_session_context', 'description': 'Look up recent turns and relevant earlier excerpts from this same ongoing call.',
            'parameters': {'type': 'OBJECT', 'properties': {'question': {'type': 'STRING'}}, 'required': ['question']}}
         ]}
       ];
@@ -360,8 +366,10 @@ class GeminiLiveService {
     required String systemInstruction,
     String? initialResumptionHandle,
     Future<Map<String, dynamic>> Function(String)? recall,
+    Map<String, dynamic> Function(String)? workingContext,
   }) async {
     _recall = recall;
+    _workingContext = workingContext;
     _manualDisconnect = false;
     _reconnectTimer?.cancel();
     _reconnectAttempt = 0;
@@ -419,6 +427,7 @@ class GeminiLiveService {
         settings: settings,
         systemInstruction: systemInstruction,
         memoryTools: _recall != null,
+        workingMemoryTool: _workingContext != null,
         sessionResumptionHandle: settings.enableSessionResumption
             ? _resumptionHandle
             : null,
@@ -476,6 +485,8 @@ class GeminiLiveService {
       final args = call['args'];
       if (name == 'recall_memory' && args is Map && args['question'] is String && _recall != null) {
         result = await _recall!(args['question'] as String);
+      } else if (name == 'recall_session_context' && args is Map && args['question'] is String && _workingContext != null) {
+        result = _workingContext!(args['question'] as String);
       }
     } catch (_) {
       // An unavailable personal backend must not interrupt the voice session.

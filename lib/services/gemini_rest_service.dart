@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../models/vela_models.dart';
 import 'prompt_builder.dart';
+import 'working_context.dart';
 
 /// REST client for Gemini `generateContent` supporting custom proxy hosts,
 /// TLS toggle, real latency diagnostics, quiet text chat, structured memory
@@ -131,20 +132,23 @@ class GeminiRestService {
     required String systemInstruction,
     required List<TranscriptTurn> history,
     required String userMessage,
+    Map<String, dynamic>? personalMemory,
   }) async {
+    final window = WorkingContext.select(history, userMessage);
     final contents = <Map<String, dynamic>>[];
-    for (final turn in history.take(24)) {
-      if (turn.text.trim().isEmpty) continue;
+    for (final turn in window['recent'] as List<Map<String, String>>) {
       contents.add(<String, dynamic>{
-        'role': turn.isUser ? 'user' : 'model',
+        'role': turn['role'],
         'parts': <Map<String, dynamic>>[
-          <String, dynamic>{'text': turn.text},
+          <String, dynamic>{'text': turn['text']},
         ],
       });
     }
     contents.add(<String, dynamic>{
       'role': 'user',
       'parts': <Map<String, dynamic>>[
+        if ((window['earlier'] as List).isNotEmpty || personalMemory != null)
+          {'text': jsonEncode({'earlier_excerpts': window['earlier'], 'personal_memory': personalMemory})},
         <String, dynamic>{'text': userMessage.trim()},
       ],
     });
