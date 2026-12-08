@@ -1,0 +1,421 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vela/data/vela_storage.dart';
+import 'package:vela/main.dart';
+import 'package:vela/services/audio_engine.dart';
+import 'package:vela/services/demo_companion_engine.dart';
+import 'package:vela/state/vela_controller.dart';
+import 'package:vela/theme/vela_theme.dart';
+import 'package:vela/widgets/liquid_streaming_text.dart';
+
+void main() {
+  VelaController buildTestController() {
+    return VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()),
+      demoEngine: DemoCompanionEngine(chunkDelay: Duration.zero),
+      clock: () => DateTime(2026, 12, 8, 21, 30),
+    );
+  }
+
+  Future<void> pumpFrames(WidgetTester tester, {int count = 4}) async {
+    for (var i = 0; i < count; i++) {
+      await tester.pump(const Duration(milliseconds: 80));
+    }
+  }
+
+  void expectNoException(WidgetTester tester) {
+    final err = tester.takeException();
+    if (err != null) {
+      fail('Unexpected Flutter exception: $err');
+    }
+  }
+
+  group('VelaApp Full UI, Visual Polish & Regression Acceptance', () {
+    testWidgets(
+      'Mobile (390x844): full non-truncated pill dock, toast clearance, quick prompts, talk flow, theme lockstep, obsidian frames & AE Motion Lab',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final controller = buildTestController();
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(VelaApp(controller: controller));
+        await pumpFrames(tester, count: 6);
+        expectNoException(tester);
+        expect(find.text('Start Talking'), findsOneWidget);
+
+        // Regression Check #3B: Quick starter prompt pills render complete text
+        // without ellipsis truncation.
+        for (var i = 0; i < DemoScenario.postExamDebrief.suggestedPrompts.length; i++) {
+          final pillFinder = find.byKey(ValueKey<String>('quick_starter_$i'));
+          if (pillFinder.evaluate().isNotEmpty) {
+            final textWidget = tester.widget<Text>(
+              find.descendant(of: pillFinder, matching: find.byType(Text)),
+            );
+            expect(textWidget.overflow, TextOverflow.visible);
+            expect(textWidget.softWrap, isFalse);
+            expect(
+              textWidget.data,
+              DemoScenario.postExamDebrief.suggestedPrompts[i],
+            );
+          }
+        }
+
+        // 1. Start Demo Talk session and send an active-vocabulary utterance
+        await tester.tap(find.text('Start Talking'));
+        await pumpFrames(tester, count: 5);
+        expect(controller.isSessionActive, isTrue);
+        expectNoException(tester);
+
+        final composerFinder = find.byKey(
+          const ValueKey<String>('talk_composer_field'),
+        );
+        await tester.ensureVisible(composerFinder);
+        await tester.enterText(
+          composerFinder,
+          'I try not to procrastinate so I can stay resilient.',
+        );
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(
+          tester.widget<TextField>(composerFinder).controller!.text,
+          contains('procrastinate'),
+        );
+
+        final sendFinder = find.byKey(
+          const ValueKey<String>('talk_send_button'),
+        );
+        await tester.ensureVisible(sendFinder);
+        await tester.tap(sendFinder);
+        await pumpFrames(tester, count: 5);
+
+        expectNoException(tester);
+        expect(controller.currentTranscript.length, greaterThanOrEqualTo(3));
+        expect(
+          controller.vocab
+              .firstWhere((v) => v.word == 'procrastinate')
+              .spokenCount,
+          1,
+        );
+        expect(
+          controller.vocab.firstWhere((v) => v.word == 'resilient').spokenCount,
+          1,
+        );
+
+        // Regression Check #2: MemoryPulseToast clears the top telemetry bar (top >= 64px)
+        final toastFinder = find.byKey(
+          const ValueKey<String>('memory_pulse_toast_card'),
+        );
+        expect(toastFinder, findsOneWidget);
+        final toastRect = tester.getRect(toastFinder);
+        expect(toastRect.top, greaterThanOrEqualTo(64.0));
+
+        // 2. End session -> opens Session Reflection Sheet cleanly
+        await tester.tap(find.text('End & Reflect'));
+        await pumpFrames(tester, count: 6);
+        expectNoException(tester);
+        expect(find.text('SESSION REFLECTION'), findsOneWidget);
+
+        await tester.ensureVisible(find.text('Done · Keep Flowing'));
+        await tester.tap(find.text('Done · Keep Flowing'));
+        await pumpFrames(tester, count: 5);
+        expectNoException(tester);
+
+        // Regression Check #1: Switch through ALL 4 mobile bottom capsule tabs
+        // and verify active label ('Talk', 'Memory', 'Vocab', 'Studio') renders
+        // completely intact (TextOverflow.visible, softWrap: false, fits pill).
+        final tabSpecs = <(String, String)>[
+          ('nav_tab_memory', 'Memory'),
+          ('nav_tab_vocab', 'Vocab'),
+          ('nav_tab_studio', 'Studio'),
+          ('nav_tab_talk', 'Talk'),
+          ('nav_tab_memory', 'Memory'),
+        ];
+
+        for (final (keyName, expectedLabel) in tabSpecs) {
+          final tabFinder = find.byKey(ValueKey<String>(keyName));
+          await tester.tap(tabFinder);
+          await pumpFrames(tester, count: 4);
+          expectNoException(tester);
+
+          final labelFinder = find.descendant(
+            of: tabFinder,
+            matching: find.text(expectedLabel),
+          );
+          expect(labelFinder, findsOneWidget);
+          final labelWidget = tester.widget<Text>(labelFinder);
+          expect(labelWidget.overflow, TextOverflow.visible);
+          expect(labelWidget.softWrap, isFalse);
+
+          final tabRect = tester.getRect(tabFinder);
+          final labelRect = tester.getRect(labelFinder);
+          expect(labelRect.right, lessThanOrEqualTo(tabRect.right + 0.5));
+        }
+
+        // Navigate to Studio tab
+        await tester.tap(find.byKey(const ValueKey<String>('nav_tab_studio')));
+        await pumpFrames(tester, count: 4);
+        expect(find.text('AE Motion Lab'), findsOneWidget);
+        expectNoException(tester);
+
+        // Regression Check #4B: Dark -> Light -> Dark instant color lockstep on
+        // unselected voice chip ('Zephyr') — zero stale theme surface color!
+        Color voiceChipColor(String voice) {
+          final chip = tester.widget<Container>(
+            find.byKey(ValueKey<String>('voice_chip_$voice')),
+          );
+          return (chip.decoration! as BoxDecoration).color!;
+        }
+
+        expect(voiceChipColor('Zephyr'), VelaPalette.nocturne.surface2);
+
+        final lightThemeCard = find.text('Porcelain Editorial');
+        await tester.ensureVisible(lightThemeCard);
+        await tester.tap(lightThemeCard);
+        await tester.pump();
+        expect(controller.settings.darkMode, isFalse);
+        expect(voiceChipColor('Zephyr'), VelaPalette.porcelain.surface2);
+        expectNoException(tester);
+
+        // Regression Check #4A: In Porcelain Editorial light mode, BOTH AE Motion
+        // Lab viewport AND Memory Vault constellation medallion retain the dark
+        // obsidian jewel-box backdrop (#0B0E17).
+        final labViewport = tester.widget<Container>(
+          find.byKey(const ValueKey<String>('motion_lab_viewport')),
+        );
+        expect(
+          (labViewport.decoration! as BoxDecoration).color,
+          const Color(0xFF0B0E17),
+        );
+
+        await tester.tap(find.byKey(const ValueKey<String>('nav_tab_memory')));
+        await pumpFrames(tester, count: 4);
+        final medallion = tester.widget<Container>(
+          find.byKey(const ValueKey<String>('memory_constellation_medallion')),
+        );
+        expect(
+          (medallion.decoration! as BoxDecoration).color,
+          const Color(0xFF0B0E17),
+        );
+        expectNoException(tester);
+
+        // Switch back to Studio -> Dark mode -> verify immediate lockstep back
+        await tester.tap(find.byKey(const ValueKey<String>('nav_tab_studio')));
+        await pumpFrames(tester, count: 4);
+        final darkThemeCard = find.text('Nocturne Ceramic');
+        await tester.ensureVisible(darkThemeCard);
+        await tester.tap(darkThemeCard);
+        await tester.pump();
+        expect(controller.settings.darkMode, isTrue);
+        expect(voiceChipColor('Zephyr'), VelaPalette.nocturne.surface2);
+        expectNoException(tester);
+
+        // 5. Interact with AE Motion Lab (switch asset + speed + pause)
+        final memoryPulseChip = find.text('Memory Pulse');
+        await tester.ensureVisible(memoryPulseChip);
+        await tester.tap(memoryPulseChip);
+        await pumpFrames(tester, count: 4);
+        expectNoException(tester);
+
+        final speedChip = find.text('1.5×');
+        await tester.ensureVisible(speedChip);
+        await tester.tap(speedChip);
+        await pumpFrames(tester, count: 4);
+        expectNoException(tester);
+
+        final pauseBtn = find.text('Pause');
+        await tester.ensureVisible(pauseBtn);
+        await tester.tap(pauseBtn);
+        await pumpFrames(tester, count: 3);
+        expect(find.text('Play'), findsOneWidget);
+        expectNoException(tester);
+
+        // Unmount cleanly so active timers are cancelled before test teardown
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
+
+    testWidgets(
+      'Desktop viewport (1280x800): sidebar chrome, 4 tabs, Active Prompt sheet, How to say sheet, Dark/Light/Dark toggle — zero overflow',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final controller = buildTestController();
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(VelaApp(controller: controller));
+        await pumpFrames(tester, count: 6);
+        expectNoException(tester);
+
+        // Sidebar brand & navigation visible
+        expect(find.text('VELA'), findsOneWidget);
+        expect(find.text('Talk'), findsOneWidget);
+        expect(find.text('Memory'), findsOneWidget);
+        expect(find.text('Vocab'), findsOneWidget);
+        expect(find.text('Studio'), findsOneWidget);
+
+        // Open "How to say?" sheet and test offline bilingual lookup
+        await tester.tap(find.text('How to say?'));
+        await pumpFrames(tester, count: 5);
+        expect(find.text('这句怎么说'), findsOneWidget);
+        await tester.tap(find.text('脑子突然卡壳忘词了'));
+        await pumpFrames(tester, count: 4);
+        expect(find.text('Casual'), findsOneWidget);
+        expect(find.text('Polished'), findsOneWidget);
+        expectNoException(tester);
+
+        Navigator.of(tester.element(find.text('这句怎么说'))).pop();
+        await pumpFrames(tester, count: 4);
+
+        // Switch to Memory tab & open Inspect Active Prompt sheet
+        await tester.tap(find.byKey(const ValueKey<String>('nav_tab_memory')));
+        await pumpFrames(tester, count: 5);
+        expect(find.text('长期记忆'), findsOneWidget);
+        expect(find.text('Inspect Active Prompt'), findsOneWidget);
+        expectNoException(tester);
+
+        await tester.tap(find.text('Inspect Active Prompt'));
+        await pumpFrames(tester, count: 5);
+        expect(find.text('System Instruction'), findsOneWidget);
+        expectNoException(tester);
+
+        Navigator.of(tester.element(find.text('System Instruction'))).pop();
+        await pumpFrames(tester, count: 4);
+
+        // Switch to Vocab tab
+        await tester.tap(find.byKey(const ValueKey<String>('nav_tab_vocab')));
+        await pumpFrames(tester, count: 5);
+        expect(find.text('活跃词库'), findsOneWidget);
+        expect(find.text('地道表达'), findsOneWidget);
+        expectNoException(tester);
+
+        // Switch to Studio tab & toggle dark/light/dark theme from sidebar
+        await tester.tap(find.byKey(const ValueKey<String>('nav_tab_studio')));
+        await pumpFrames(tester, count: 5);
+        expect(find.text('AE Motion Lab'), findsOneWidget);
+        expectNoException(tester);
+
+        await tester.tap(find.byKey(const ValueKey<String>('sidebar_theme_toggle')));
+        await pumpFrames(tester, count: 4);
+        expect(controller.settings.darkMode, isFalse);
+        expectNoException(tester);
+
+        await tester.tap(find.byKey(const ValueKey<String>('sidebar_theme_toggle')));
+        await pumpFrames(tester, count: 4);
+        expect(controller.settings.darkMode, isTrue);
+        expectNoException(tester);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
+
+    testWidgets(
+      'LiquidStreamingText: multi-char WebSocket delta stagger, 60fps frames, auto-stop Ticker at 0% idle CPU & turnId reset',
+      (WidgetTester tester) async {
+        var text = 'Hey';
+        var turnId = 'turn_1';
+        var isStreaming = true;
+
+        late StateSetter rebuildHost;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: VelaTheme.dark(),
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  rebuildHost = setState;
+                  return Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: LiquidStreamingText(
+                      key: const ValueKey<String>('liquid_test_text'),
+                      text: text,
+                      turnId: turnId,
+                      isStreaming: isStreaming,
+                      highlightedWords: const <String>['momentum'],
+                      style: Theme.of(context).textTheme.bodyLarge!,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+
+        final state = tester.state<LiquidStreamingTextState>(
+          find.byKey(const ValueKey<String>('liquid_test_text')),
+        );
+        expect(state.isTickerActive, isTrue);
+
+        // Inject a 24-character burst (simulating a Gemini Live WebSocket delta)
+        rebuildHost(() {
+          text = 'Hey, keep that momentum going!';
+        });
+        for (var i = 0; i < 12; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expectNoException(tester);
+        expect(state.isTickerActive, isTrue);
+
+        // End streaming -> characters finish settling and Ticker auto-stops!
+        rebuildHost(() {
+          isStreaming = false;
+        });
+        for (var i = 0; i < 15; i++) {
+          await tester.pump(const Duration(milliseconds: 80));
+        }
+        expectNoException(tester);
+        expect(state.isTickerActive, isFalse);
+
+        // Switch to a brand new turnId -> cleanly restarts streaming animation
+        rebuildHost(() {
+          turnId = 'turn_2';
+          text = 'Fresh new reply.';
+          isStreaming = true;
+        });
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(state.isTickerActive, isTrue);
+        expectNoException(tester);
+
+        // Clean unmount with zero lingering timers/tickers
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        expectNoException(tester);
+      },
+    );
+  });
+}
+
+class _NoopPcmPlayer implements VelaPcmPlayer {
+  @override
+  Future<void> dispose() async {}
+
+  @override
+  Future<void> enqueuePcm24k(Uint8List pcmBytes) async {}
+
+  @override
+  Future<void> flush() async {}
+
+  @override
+  Future<void> interrupt() async {}
+
+  @override
+  Stream<double> get outputAmplitudeStream => const Stream<double>.empty();
+
+  @override
+  Future<void> unlock() async {}
+}

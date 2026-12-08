@@ -1,0 +1,572 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+import '../models/vela_models.dart';
+
+/// Factory signature allowing tests to inject mock WebSocket channels.
+typedef WebSocketChannelFactory = WebSocketChannel Function(Uri uri);
+
+/// Connection lifecycle states of [GeminiLiveService].
+enum GeminiLiveConnectionState {
+  disconnected,
+  connecting,
+  connected,
+  reconnecting,
+  failed,
+}
+
+/// Base class for all strongly typed events emitted by [GeminiLiveService].
+sealed class GeminiLiveEvent {
+  const GeminiLiveEvent();
+}
+
+final class GeminiLiveConnectionEvent extends GeminiLiveEvent {
+  const GeminiLiveConnectionEvent({
+    required this.state,
+    required this.reconnectCount,
+    this.detail,
+  });
+
+  final GeminiLiveConnectionState state;
+  final int reconnectCount;
+  final String? detail;
+}
+
+final class GeminiLiveSetupCompleteEvent extends GeminiLiveEvent {
+  const GeminiLiveSetupCompleteEvent();
+}
+
+final class GeminiLiveAudioChunkEvent extends GeminiLiveEvent {
+  const GeminiLiveAudioChunkEvent({
+    required this.pcmBytes,
+    required this.mimeType,
+  });
+
+  final Uint8List pcmBytes;
+  final String mimeType;
+}
+
+final class GeminiLiveTextPartEvent extends GeminiLiveEvent {
+  const GeminiLiveTextPartEvent(this.text);
+
+  final String text;
+}
+
+final class GeminiLiveInputTranscriptEvent extends GeminiLiveEvent {
+  const GeminiLiveInputTranscriptEvent(this.text);
+
+  final String text;
+}
+
+final class GeminiLiveOutputTranscriptEvent extends GeminiLiveEvent {
+  const GeminiLiveOutputTranscriptEvent(this.text);
+
+  final String text;
+}
+
+final class GeminiLiveTurnCompleteEvent extends GeminiLiveEvent {
+  const GeminiLiveTurnCompleteEvent();
+}
+
+final class GeminiLiveInterruptedEvent extends GeminiLiveEvent {
+  const GeminiLiveInterruptedEvent();
+}
+
+final class GeminiLiveSessionResumptionEvent extends GeminiLiveEvent {
+  const GeminiLiveSessionResumptionEvent({
+    required this.resumable,
+    this.newHandle,
+  });
+
+  final String? newHandle;
+  final bool resumable;
+}
+
+final class GeminiLiveGoAwayEvent extends GeminiLiveEvent {
+  const GeminiLiveGoAwayEvent({this.timeLeft});
+
+  final String? timeLeft;
+}
+
+final class GeminiLiveErrorEvent extends GeminiLiveEvent {
+  const GeminiLiveErrorEvent(this.message);
+
+  final String message;
+}
+
+/// Full-duplex Gemini Live API (`BidiGenerateContent`) WebSocket engine with:
+/// - Top-level `contextWindowCompression.slidingWindow` for long sessions
+/// - Top-level `sessionResumption` handle persistence & tracking
+/// - Proactive seamless reconnect on `goAway` and exponential-backoff recovery
+/// - Custom proxy host & TLS configuration support
+class GeminiLiveService {
+  GeminiLiveService({
+    WebSocketChannelFactory? channelFactory,
+    int maxReconnectAttempts = 5,
+  }) : _channelFactory = channelFactory ?? WebSocketChannel.connect,
+       _maxReconnectAttempts = maxReconnectAttempts;
+
+  static const String _wsPath =
+      '/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
+
+  final WebSocketChannelFactory _channelFactory;
+  final int _maxReconnectAttempts;
+
+  final StreamController<GeminiLiveEvent> _eventController =
+      StreamController<GeminiLiveEvent>.broadcast();
+
+  WebSocketChannel? _channel;
+  StreamSubscription<dynamic>? _subscription;
+  Timer? _reconnectTimer;
+
+  AppSettings? _activeSettings;
+  String? _activeSystemInstruction;
+  String? _resumptionHandle;
+
+  GeminiLiveConnectionState _state = GeminiLiveConnectionState.disconnected;
+  bool _manualDisconnect = false;
+  bool _setupComplete = false;
+  bool _reconnectingFromGoAway = false;
+  int _reconnectAttempt = 0;
+  int _reconnectCount = 0;
+
+  Stream<GeminiLiveEvent> get events => _eventController.stream;
+  GeminiLiveConnectionState get state => _state;
+  bool get isSetupComplete => _setupComplete;
+  int get reconnectCount => _reconnectCount;
+  String? get resumptionHandle => _resumptionHandle;
+
+  /// Builds the exact WebSocket URI honoring custom proxy host, port, and TLS.
+  static Uri buildWebSocketUri(AppSettings settings) {
+    final scheme = settings.useTls ? 'wss' : 'ws';
+    return Uri(
+      scheme: scheme,
+      host: settings.hostName,
+      port: settings.hostPort,
+      path: _wsPath,
+      queryParameters: <String, String>{'key': settings.apiKey.trim()},
+    );
+  }
+
+  /// Builds the Gemini Live `BidiGenerateContent` first-frame setup JSON.
+  ///
+  /// Both `contextWindowCompression` and `sessionResumption` are placed at the
+  /// top level of `setup` (strictly sibling to `model` and `generationConfig`).
+  static Map<String, dynamic> buildSetupPayload({
+    required AppSettings settings,
+    required String systemInstruction,
+    String? sessionResumptionHandle,
+  }) {
+    final rawModel = settings.liveModel.trim().isEmpty
+        ? AppSettings.defaultLiveModel
+        : settings.liveModel.trim();
+    final modelPath = rawModel.startsWith('models/')
+        ? rawModel
+        : 'models/$rawModel';
+
+    final setup = <String, dynamic>{
+      'model': modelPath,
+      'generationConfig': <String, dynamic>{
+        'responseModalities': <String>['AUDIO'],
+        'speechConfig': <String, dynamic>{
+          'voiceConfig': <String, dynamic>{
+            'prebuiltVoiceConfig': <String, dynamic>{
+              'voiceName': settings.voiceName,
+            },
+          },
+        },
+      },
+      'systemInstruction': <String, dynamic>{
+        'parts': <Map<String, dynamic>>[
+          <String, dynamic>{'text': systemInstruction},
+        ],
+      },
+      'inputAudioTranscription': <String, dynamic>{},
+      'outputAudioTranscription': <String, dynamic>{},
+    };
+
+    if (settings.enableContextCompression) {
+      setup['contextWindowCompression'] = <String, dynamic>{
+        'slidingWindow': <String, dynamic>{},
+      };
+    }
+
+    if (settings.enableSessionResumption) {
+      final handle = sessionResumptionHandle?.trim();
+      setup['sessionResumption'] = (handle != null && handle.isNotEmpty)
+          ? <String, dynamic>{'handle': handle}
+          : <String, dynamic>{};
+    }
+
+    return <String, dynamic>{'setup': setup};
+  }
+
+  /// Parses an incoming raw WebSocket frame (String or UTF-8 bytes) into
+  /// zero or more strongly typed [GeminiLiveEvent]s.
+  static List<GeminiLiveEvent> parseServerMessage(dynamic raw) {
+    final results = <GeminiLiveEvent>[];
+    String jsonText;
+    if (raw is String) {
+      jsonText = raw;
+    } else if (raw is List<int>) {
+      jsonText = utf8.decode(raw, allowMalformed: true);
+    } else {
+      return results;
+    }
+
+    if (jsonText.trim().isEmpty) return results;
+
+    final dynamic decoded;
+    try {
+      decoded = jsonDecode(jsonText);
+    } catch (e) {
+      results.add(GeminiLiveErrorEvent('Failed to parse Live API frame: $e'));
+      return results;
+    }
+
+    if (decoded is! Map<String, dynamic>) {
+      return results;
+    }
+
+    if (decoded.containsKey('setupComplete')) {
+      results.add(const GeminiLiveSetupCompleteEvent());
+    }
+
+    final resumption = decoded['sessionResumptionUpdate'];
+    if (resumption is Map<String, dynamic>) {
+      final newHandle = resumption['newHandle']?.toString();
+      final resumable = resumption['resumable'] == true;
+      results.add(
+        GeminiLiveSessionResumptionEvent(
+          newHandle: (newHandle != null && newHandle.isNotEmpty)
+              ? newHandle
+              : null,
+          resumable: resumable,
+        ),
+      );
+    }
+
+    final goAway = decoded['goAway'];
+    if (goAway is Map<String, dynamic>) {
+      results.add(
+        GeminiLiveGoAwayEvent(timeLeft: goAway['timeLeft']?.toString()),
+      );
+    }
+
+    final serverContent = decoded['serverContent'];
+    if (serverContent is Map<String, dynamic>) {
+      if (serverContent['interrupted'] == true) {
+        results.add(const GeminiLiveInterruptedEvent());
+      }
+
+      final inputTranscript = serverContent['inputTranscription'];
+      if (inputTranscript is Map<String, dynamic>) {
+        final text = inputTranscript['text']?.toString() ?? '';
+        if (text.isNotEmpty) {
+          results.add(GeminiLiveInputTranscriptEvent(text));
+        }
+      }
+
+      final outputTranscript = serverContent['outputTranscription'];
+      if (outputTranscript is Map<String, dynamic>) {
+        final text = outputTranscript['text']?.toString() ?? '';
+        if (text.isNotEmpty) {
+          results.add(GeminiLiveOutputTranscriptEvent(text));
+        }
+      }
+
+      final modelTurn = serverContent['modelTurn'];
+      if (modelTurn is Map<String, dynamic>) {
+        final parts = modelTurn['parts'];
+        if (parts is List) {
+          for (final rawPart in parts) {
+            if (rawPart is! Map<String, dynamic>) continue;
+            if (rawPart['thought'] == true) continue;
+
+            final inlineData = rawPart['inlineData'];
+            if (inlineData is Map<String, dynamic>) {
+              final mimeType = inlineData['mimeType']?.toString() ?? '';
+              final b64 = inlineData['data']?.toString() ?? '';
+              if (b64.isNotEmpty && mimeType.startsWith('audio/')) {
+                try {
+                  final bytes = base64Decode(b64);
+                  results.add(
+                    GeminiLiveAudioChunkEvent(
+                      pcmBytes: Uint8List.fromList(bytes),
+                      mimeType: mimeType,
+                    ),
+                  );
+                } catch (_) {
+                  // Ignore malformed audio chunk cleanly.
+                }
+              }
+            }
+
+            final text = rawPart['text']?.toString() ?? '';
+            if (text.isNotEmpty) {
+              results.add(GeminiLiveTextPartEvent(text));
+            }
+          }
+        }
+      }
+
+      if (serverContent['turnComplete'] == true) {
+        results.add(const GeminiLiveTurnCompleteEvent());
+      }
+    }
+
+    final errorObj = decoded['error'];
+    if (errorObj is Map<String, dynamic>) {
+      final msg = errorObj['message']?.toString() ?? 'Gemini Live error';
+      results.add(GeminiLiveErrorEvent(msg));
+    }
+
+    return results;
+  }
+
+  /// Opens a Gemini Live WebSocket session and sends the initial setup frame.
+  Future<void> connect({
+    required AppSettings settings,
+    required String systemInstruction,
+    String? initialResumptionHandle,
+  }) async {
+    _manualDisconnect = false;
+    _reconnectTimer?.cancel();
+    _reconnectAttempt = 0;
+    _reconnectCount = 0;
+    _activeSettings = settings;
+    _activeSystemInstruction = systemInstruction;
+    if (initialResumptionHandle != null && initialResumptionHandle.isNotEmpty) {
+      _resumptionHandle = initialResumptionHandle;
+    }
+
+    await _openSocket(isReconnect: false);
+  }
+
+  Future<void> _openSocket({required bool isReconnect}) async {
+    final settings = _activeSettings;
+    final systemInstruction = _activeSystemInstruction;
+    if (settings == null || systemInstruction == null) return;
+
+    await _closeSocketOnly();
+    _setupComplete = false;
+    _reconnectingFromGoAway = false;
+
+    _setState(
+      isReconnect
+          ? GeminiLiveConnectionState.reconnecting
+          : GeminiLiveConnectionState.connecting,
+      detail: isReconnect
+          ? 'Resuming continuous session (#$_reconnectCount)...'
+          : 'Opening Gemini Live WebSocket...',
+    );
+
+    try {
+      final uri = buildWebSocketUri(settings);
+      final channel = _channelFactory(uri);
+      _channel = channel;
+
+      // Wait for socket handshake readiness if supported by platform channel.
+      await channel.ready;
+
+      _subscription = channel.stream.listen(
+        _handleIncomingFrame,
+        onError: (Object error) {
+          _emit(GeminiLiveErrorEvent('Live WebSocket error: $error'));
+          _scheduleReconnect(reason: 'WebSocket transport error');
+        },
+        onDone: () {
+          if (!_manualDisconnect && !_reconnectingFromGoAway) {
+            _scheduleReconnect(reason: 'Connection closed by remote server');
+          }
+        },
+        cancelOnError: false,
+      );
+
+      final setupPayload = buildSetupPayload(
+        settings: settings,
+        systemInstruction: systemInstruction,
+        sessionResumptionHandle: settings.enableSessionResumption
+            ? _resumptionHandle
+            : null,
+      );
+      channel.sink.add(jsonEncode(setupPayload));
+    } catch (e) {
+      _emit(GeminiLiveErrorEvent('Failed to connect to Gemini Live: $e'));
+      _scheduleReconnect(reason: 'Handshake failed');
+    }
+  }
+
+  void _handleIncomingFrame(dynamic raw) {
+    final parsedEvents = parseServerMessage(raw);
+    for (final event in parsedEvents) {
+      if (event is GeminiLiveSetupCompleteEvent) {
+        _setupComplete = true;
+        _reconnectAttempt = 0;
+        _setState(
+          GeminiLiveConnectionState.connected,
+          detail: _reconnectCount > 0
+              ? 'Session seamlessly resumed'
+              : 'Live audio session ready',
+        );
+      } else if (event is GeminiLiveSessionResumptionEvent) {
+        if (event.newHandle != null && event.newHandle!.isNotEmpty) {
+          _resumptionHandle = event.newHandle;
+        }
+      } else if (event is GeminiLiveGoAwayEvent) {
+        _emit(event);
+        _triggerGoAwayReconnect(event.timeLeft);
+        continue;
+      }
+      _emit(event);
+    }
+  }
+
+  void _triggerGoAwayReconnect(String? timeLeft) {
+    if (_manualDisconnect || _reconnectingFromGoAway) return;
+    _reconnectingFromGoAway = true;
+    _reconnectCount += 1;
+    _setState(
+      GeminiLiveConnectionState.reconnecting,
+      detail: 'GoAway received (${timeLeft ?? 'soon'}). Seamless handoff...',
+    );
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(const Duration(milliseconds: 150), () {
+      if (!_manualDisconnect) {
+        _openSocket(isReconnect: true);
+      }
+    });
+  }
+
+  void _scheduleReconnect({required String reason}) {
+    if (_manualDisconnect) return;
+    final settings = _activeSettings;
+    if (settings == null || !settings.enableSessionResumption) {
+      _setState(GeminiLiveConnectionState.failed, detail: reason);
+      return;
+    }
+
+    if (_reconnectAttempt >= _maxReconnectAttempts) {
+      _setState(
+        GeminiLiveConnectionState.failed,
+        detail: 'Reconnect limit reached after $_maxReconnectAttempts attempts.',
+      );
+      return;
+    }
+
+    _reconnectAttempt += 1;
+    _reconnectCount += 1;
+    final delaySeconds = switch (_reconnectAttempt) {
+      1 => 1,
+      2 => 2,
+      3 => 4,
+      4 => 8,
+      _ => 12,
+    };
+
+    _setState(
+      GeminiLiveConnectionState.reconnecting,
+      detail: '$reason — retrying in ${delaySeconds}s (#$_reconnectCount)',
+    );
+
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(Duration(seconds: delaySeconds), () {
+      if (!_manualDisconnect) {
+        _openSocket(isReconnect: true);
+      }
+    });
+  }
+
+  /// Streams a 16kHz little-endian PCM16 microphone audio chunk to Gemini Live.
+  void sendAudioChunk(Uint8List pcm16k) {
+    if (pcm16k.isEmpty || _channel == null || !_setupComplete) return;
+    final frame = <String, dynamic>{
+      'realtimeInput': <String, dynamic>{
+        'mediaChunks': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'mimeType': 'audio/pcm;rate=16000',
+            'data': base64Encode(pcm16k),
+          },
+        ],
+      },
+    };
+    try {
+      _channel!.sink.add(jsonEncode(frame));
+    } catch (e) {
+      _emit(GeminiLiveErrorEvent('Audio send failed: $e'));
+    }
+  }
+
+  /// Sends a text turn inside an active Live session (`clientContent`).
+  void sendTextTurn(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty || _channel == null || !_setupComplete) return;
+    final frame = <String, dynamic>{
+      'clientContent': <String, dynamic>{
+        'turns': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'role': 'user',
+            'parts': <Map<String, dynamic>>[
+              <String, dynamic>{'text': trimmed},
+            ],
+          },
+        ],
+        'turnComplete': true,
+      },
+    };
+    try {
+      _channel!.sink.add(jsonEncode(frame));
+    } catch (e) {
+      _emit(GeminiLiveErrorEvent('Text turn send failed: $e'));
+    }
+  }
+
+  /// Gracefully closes the Live session without triggering auto-reconnect.
+  Future<void> disconnect() async {
+    _manualDisconnect = true;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    await _closeSocketOnly();
+    _setupComplete = false;
+    _setState(GeminiLiveConnectionState.disconnected);
+  }
+
+  Future<void> _closeSocketOnly() async {
+    final sub = _subscription;
+    _subscription = null;
+    await sub?.cancel();
+
+    final ch = _channel;
+    _channel = null;
+    try {
+      await ch?.sink.close();
+    } catch (_) {
+      // Ignore already-closed sink.
+    }
+  }
+
+  void _setState(GeminiLiveConnectionState next, {String? detail}) {
+    _state = next;
+    _emit(
+      GeminiLiveConnectionEvent(
+        state: next,
+        reconnectCount: _reconnectCount,
+        detail: detail,
+      ),
+    );
+  }
+
+  void _emit(GeminiLiveEvent event) {
+    if (!_eventController.isClosed) {
+      _eventController.add(event);
+    }
+  }
+
+  Future<void> dispose() async {
+    await disconnect();
+    await _eventController.close();
+  }
+}

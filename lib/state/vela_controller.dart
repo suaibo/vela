@@ -1,0 +1,1234 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
+
+import '../data/vela_storage.dart';
+import '../models/vela_models.dart';
+import '../services/audio_engine.dart';
+import '../services/demo_companion_engine.dart';
+import '../services/gemini_live_service.dart';
+import '../services/gemini_rest_service.dart';
+import '../services/prompt_builder.dart';
+import '../services/speech_synthesizer.dart';
+
+/// Post-chat reflection bundle exposed after [VelaController.endSession].
+@immutable
+class SessionReflectionBundle {
+  const SessionReflectionBundle({
+    required this.episode,
+    required this.extractedMemories,
+    required this.generatedPolishCards,
+    required this.vocabHits,
+    required this.floorNewlyMet,
+  });
+
+  final ConversationEpisode episode;
+  final List<MemoryItem> extractedMemories;
+  final List<NativePolishCard> generatedPolishCards;
+  final List<String> vocabHits;
+  final bool floorNewlyMet;
+}
+
+/// Central reactive state & orchestration controller for Vela.
+class VelaController extends ChangeNotifier {
+  VelaController({
+    VelaStorage? storage,
+    GeminiLiveService? liveService,
+    GeminiRestService? restService,
+    VelaAudioEngine? audioEngine,
+    DemoCompanionEngine? demoEngine,
+    VelaSpeechSynthesizer? speechSynthesizer,
+    DateTime Function()? clock,
+  }) : _storage = storage ?? createPlatformVelaStorage(),
+       _liveService = liveService ?? GeminiLiveService(),
+       _restService = restService ?? GeminiRestService(),
+       _audioEngine = audioEngine ?? VelaAudioEngine(),
+       _demoEngine = demoEngine ?? DemoCompanionEngine(),
+       _speechSynthesizer =
+           speechSynthesizer ?? createPlatformSpeechSynthesizer(),
+       _clock = clock ?? DateTime.now;
+
+  final VelaStorage _storage;
+  final GeminiLiveService _liveService;
+  final GeminiRestService _restService;
+  final VelaAudioEngine _audioEngine;
+  final DemoCompanionEngine _demoEngine;
+  final VelaSpeechSynthesizer _speechSynthesizer;
+  final DateTime Function() _clock;
+  final Uuid _uuid = const Uuid();
+
+  final StreamController<MemoryPulseEvent> _pulseController =
+      StreamController<MemoryPulseEvent>.broadcast();
+
+  StreamSubscription<GeminiLiveEvent>? _liveSub;
+  StreamSubscription<Uint8List>? _micSub;
+  StreamSubscription<double>? _ampSub;
+  StreamSubscription<DemoStreamChunk>? _demoStreamSub;
+  Timer? _elapsedTimer;
+  Timer? _speechWaveTimer;
+  int _speechWaveStep = 0;
+  int _activeSpeechToken = 0;
+
+  bool _isInitialized = false;
+  bool _isDisposed = false;
+  bool _isSessionActive = false;
+  bool _isMicMuted = false;
+  bool _isSpeakerMuted = false;
+  bool _isTextInputMode = false;
+  bool _isFinalizingSession = false;
+
+  List<MemoryItem> _memories = <MemoryItem>[];
+  List<VocabItem> _vocab = <VocabItem>[];
+  List<NativePolishCard> _polishCards = <NativePolishCard>[];
+  List<ConversationEpisode> _episodes = <ConversationEpisode>[];
+  List<DailyProgress> _dailyProgress = <DailyProgress>[];
+  AppSettings _settings = const AppSettings();
+
+  OrbState _orbState = OrbState.idle;
+  double _audioAmplitude = 0.0;
+  Duration _sessionElapsed = Duration.zero;
+  DateTime? _sessionStartedAt;
+  int _trackedProgressSecondsInSession = 0;
+
+  int _reconnectCount = 0;
+  String? _sessionResumptionHandle;
+  String? _connectionBanner;
+  String? _lastError;
+
+  DemoScenario _activeDemoScenario = DemoScenario.postExamDebrief;
+  final List<TranscriptTurn> _currentTranscript = <TranscriptTurn>[];
+
+  int _celebrationCounter = 0;
+  bool _floorJustMetInSession = false;
+  SessionReflectionBundle? _lastReflection;
+
+  // --- Public Read-Only Getters ---
+
+  bool get isInitialized => _isInitialized;
+  bool get isSessionActive => _isSessionActive;
+  bool get isMicMuted => _isMicMuted;
+  bool get isSpeakerMuted => _isSpeakerMuted;
+  bool get isTextInputMode => _isTextInputMode;
+  bool get isFinalizingSession => _isFinalizingSession;
+
+  List<MemoryItem> get memories => List<MemoryItem>.unmodifiable(_memories);
+  List<VocabItem> get vocab => List<VocabItem>.unmodifiable(_vocab);
+  List<NativePolishCard> get polishCards =>
+      List<NativePolishCard>.unmodifiable(_polishCards);
+  List<ConversationEpisode> get episodes =>
+      List<ConversationEpisode>.unmodifiable(_episodes);
+  List<DailyProgress> get dailyProgress =>
+      List<DailyProgress>.unmodifiable(_dailyProgress);
+  AppSettings get settings => _settings;
+
+  OrbState get orbState => _orbState;
+  double get audioAmplitude => _audioAmplitude;
+  Duration get sessionElapsed => _sessionElapsed;
+  int get reconnectCount => _reconnectCount;
+  String? get sessionResumptionHandle => _sessionResumptionHandle;
+  String? get connectionBanner => _connectionBanner;
+  String? get lastError => _lastError;
+  DemoScenario get activeDemoScenario => _activeDemoScenario;
+  List<TranscriptTurn> get currentTranscript =>
+      List<TranscriptTurn>.unmodifiable(_currentTranscript);
+
+  /// Monotonically increments whenever today's floor streak transitions
+  /// `false -> true`, acting as a trigger for Lottie/AE celebration bursts.
+  int get celebrationCounter => _celebrationCounter;
+  bool get floorJustMetInSession => _floorJustMetInSession;
+  SessionReflectionBundle? get lastReflection => _lastReflection;
+
+  Stream<MemoryPulseEvent> get pulseEvents => _pulseController.stream;
+
+  bool get isDemoMode => _settings.isDemoModeEffective;
+  String get storageBackendLabel => _storage.storageBackendLabel;
+
+  List<MemoryItem> get pinnedMemories =>
+      _memories.where((m) => m.pinned).toList(growable: false);
+
+  List<VocabItem> get activeTodayVocab =>
+      _vocab.where((v) => v.activeToday).toList(growable: false);
+
+  DailyProgress get todayProgress {
+    final key = DailyProgress.formatDateKey(_clock());
+    for (final item in _dailyProgress) {
+      if (item.dateKey == key) return item;
+    }
+    return DailyProgress.emptyForDate(_clock());
+  }
+
+  /// Normalized `0.0..1.0` progress toward today's low-friction Floor Goal.
+  double get todayFloorProgress {
+    final today = todayProgress;
+    if (today.floorMet) return 1.0;
+    final targetSeconds = math.max(60, _settings.floorMinutes * 60);
+    final timeRatio = today.spokenSeconds / targetSeconds;
+    final turnRatio = today.turnsCount / 3.0;
+    return math.max(timeRatio, turnRatio).clamp(0.0, 1.0);
+  }
+
+  /// Consecutive calendar days meeting the low-friction floor threshold.
+  /// If today is not yet completed, counts the live streak up through yesterday.
+  int get currentStreakDays {
+    final byDate = <String, DailyProgress>{
+      for (final d in _dailyProgress) d.dateKey: d,
+    };
+    final now = _clock();
+    final todayDate = DateTime(now.year, now.month, now.day);
+    final todayKey = DailyProgress.formatDateKey(todayDate);
+
+    var cursor = (byDate[todayKey]?.floorMet == true)
+        ? todayDate
+        : todayDate.subtract(const Duration(days: 1));
+
+    var streak = 0;
+    while (true) {
+      final key = DailyProgress.formatDateKey(cursor);
+      if (byDate[key]?.floorMet == true) {
+        streak += 1;
+        cursor = cursor.subtract(const Duration(days: 1));
+      } else {
+        break;
+      }
+    }
+    return streak;
+  }
+
+  /// Builds the live System Instruction reflecting current memories, vocab,
+  /// recent episodes, warmth, and correction preferences.
+  String buildCurrentSystemInstruction() {
+    return PromptBuilder.buildSystemInstruction(
+      settings: _settings,
+      memories: _memories,
+      vocab: _vocab,
+      recentEpisodes: _episodes,
+    );
+  }
+
+  // --- Lifecycle & Hydration ---
+
+  Future<void> initialize() async {
+    if (_isInitialized) return;
+    await _storage.initialize();
+    await _storage.seedIfEmpty(reference: _clock());
+
+    _memories = await _storage.loadMemories();
+    _vocab = await _storage.loadVocab();
+    _polishCards = await _storage.loadPolishCards();
+    _episodes = await _storage.loadEpisodes();
+    _dailyProgress = await _storage.loadDailyProgress();
+    _settings = await _storage.loadSettings();
+    _sessionResumptionHandle = await _storage.loadSessionResumptionHandle();
+
+    await _ensureTodayProgressRecord();
+
+    _ampSub = _audioEngine.amplitudeStream.listen((amp) {
+      if (_isDisposed) return;
+      _audioAmplitude = amp;
+      _safeNotify();
+    });
+
+    // Pre-warm browser voice catalog early so voices are ready before first tap.
+    _speechSynthesizer.prime();
+
+    _isInitialized = true;
+    _safeNotify();
+  }
+
+  Future<void> _ensureTodayProgressRecord() async {
+    final key = DailyProgress.formatDateKey(_clock());
+    final exists = _dailyProgress.any((d) => d.dateKey == key);
+    if (!exists) {
+      final fresh = DailyProgress.emptyForDate(_clock());
+      _dailyProgress = <DailyProgress>[..._dailyProgress, fresh]
+        ..sort((a, b) => a.dateKey.compareTo(b.dateKey));
+      await _storage.upsertDailyProgress(fresh);
+    }
+  }
+
+  // --- Session Orchestration ---
+
+  void selectDemoScenario(DemoScenario scenario) {
+    _activeDemoScenario = scenario;
+    _safeNotify();
+  }
+
+  Future<void> startSession({
+    DemoScenario? scenario,
+    bool voiceEnabled = true,
+    bool playGreeting = true,
+  }) async {
+    // Synchronously seize browser user-gesture activation before any await.
+    _speechSynthesizer.prime();
+    unawaited(_audioEngine.unlockPlayback());
+
+    if (scenario != null) {
+      _activeDemoScenario = scenario;
+    }
+    if (_isSessionActive) return;
+
+    _currentTranscript.clear();
+    _lastError = null;
+    _lastReflection = null;
+    _floorJustMetInSession = false;
+    _sessionElapsed = Duration.zero;
+    _sessionStartedAt = _clock();
+    _trackedProgressSecondsInSession = 0;
+    _isSessionActive = true;
+    _isMicMuted = false;
+    _orbState = OrbState.connecting;
+    _audioAmplitude = 0.0;
+    _safeNotify();
+
+    _startElapsedTicker();
+
+    if (isDemoMode) {
+      _connectionBanner = 'Studio Demo';
+      if (!playGreeting) {
+        _orbState = OrbState.listening;
+        _safeNotify();
+        return;
+      }
+      final greeting = _demoEngine.buildOpeningGreeting(
+        scenario: _activeDemoScenario,
+        settings: _settings,
+        memories: _memories,
+        activeVocab: activeTodayVocab,
+      );
+      await _streamDemoAssistantMessage(greeting);
+      return;
+    }
+
+    // Live Gemini WebSocket Mode
+    _connectionBanner = 'Connecting to ${_settings.normalizedHost}...';
+    _safeNotify();
+
+    await _liveSub?.cancel();
+    _liveSub = _liveService.events.listen(_handleLiveEvent);
+
+    await _liveService.connect(
+      settings: _settings,
+      systemInstruction: buildCurrentSystemInstruction(),
+      initialResumptionHandle: _settings.enableSessionResumption
+          ? _sessionResumptionHandle
+          : null,
+    );
+
+    if (voiceEnabled && !_isTextInputMode) {
+      await _attachMicrophoneToLive();
+    }
+  }
+
+  Future<void> _attachMicrophoneToLive() async {
+    await _micSub?.cancel();
+    final started = await _audioEngine.startMicrophone();
+    if (!started) {
+      _connectionBanner = '麦克风未授权，已切换至文字输入通道（可随时重新开启）';
+      _isTextInputMode = true;
+      _safeNotify();
+      return;
+    }
+    _micSub = _audioEngine.micPcmStream.listen((pcm16k) {
+      if (_isSessionActive && !_isMicMuted && !isDemoMode) {
+        _liveService.sendAudioChunk(pcm16k);
+      }
+    });
+  }
+
+  void _handleLiveEvent(GeminiLiveEvent event) {
+    if (_isDisposed) return;
+
+    switch (event) {
+      case GeminiLiveConnectionEvent():
+        _reconnectCount = event.reconnectCount;
+        _connectionBanner = event.detail;
+        switch (event.state) {
+          case GeminiLiveConnectionState.connecting:
+            _orbState = OrbState.connecting;
+          case GeminiLiveConnectionState.connected:
+            _orbState = OrbState.listening;
+            if (event.reconnectCount > 0) {
+              _emitPulse(
+                kind: MemoryPulseKind.sessionResumed,
+                title: '长对话已无感续连',
+                subtitle: '第 ${event.reconnectCount} 次自动接续上下文，对话未中断',
+              );
+            }
+          case GeminiLiveConnectionState.reconnecting:
+            _orbState = OrbState.reconnecting;
+          case GeminiLiveConnectionState.failed:
+            _lastError = event.detail ?? 'Gemini Live 连接断开';
+            _orbState = OrbState.idle;
+          case GeminiLiveConnectionState.disconnected:
+            if (!_isSessionActive) {
+              _orbState = OrbState.idle;
+            }
+        }
+        _safeNotify();
+
+      case GeminiLiveSetupCompleteEvent():
+        _orbState = OrbState.listening;
+        _connectionBanner = 'Live · ${_settings.voiceName} · 连续会话已就绪';
+        _safeNotify();
+
+      case GeminiLiveSessionResumptionEvent():
+        if (event.newHandle != null && event.newHandle!.isNotEmpty) {
+          _sessionResumptionHandle = event.newHandle;
+          unawaited(_storage.saveSessionResumptionHandle(event.newHandle));
+        }
+
+      case GeminiLiveGoAwayEvent():
+        _orbState = OrbState.reconnecting;
+        _connectionBanner = '服务端即将轮换连接，正在后台无缝接力…';
+        _safeNotify();
+
+      case GeminiLiveAudioChunkEvent():
+        _orbState = OrbState.speaking;
+        if (!_isSpeakerMuted) {
+          unawaited(_audioEngine.playOutputPcm24k(event.pcmBytes));
+        }
+        _safeNotify();
+
+      case GeminiLiveInputTranscriptEvent():
+        _appendStreamingTurn(isUser: true, delta: event.text);
+
+      case GeminiLiveOutputTranscriptEvent():
+        _orbState = OrbState.speaking;
+        _appendStreamingTurn(isUser: false, delta: event.text);
+
+      case GeminiLiveTextPartEvent():
+        if (_currentTranscript.isEmpty ||
+            _currentTranscript.last.isUser ||
+            !_currentTranscript.last.isStreaming) {
+          _appendStreamingTurn(isUser: false, delta: event.text);
+        }
+
+      case GeminiLiveInterruptedEvent():
+        unawaited(_audioEngine.interruptPlayback());
+        _finalizeStreamingTurns();
+        _orbState = OrbState.listening;
+        _audioAmplitude = 0.0;
+        _safeNotify();
+
+      case GeminiLiveTurnCompleteEvent():
+        unawaited(_audioEngine.flushOutput());
+        final hadUserTurn = _finalizeStreamingTurns();
+        if (hadUserTurn) {
+          unawaited(_recordProgressIncrement(addedTurns: 1));
+        }
+        _orbState = _isSessionActive ? OrbState.listening : OrbState.idle;
+        _safeNotify();
+
+      case GeminiLiveErrorEvent():
+        _lastError = event.message;
+        _safeNotify();
+    }
+  }
+
+  void _appendStreamingTurn({required bool isUser, required String delta}) {
+    if (delta.isEmpty) return;
+    if (_currentTranscript.isNotEmpty &&
+        _currentTranscript.last.isUser == isUser &&
+        _currentTranscript.last.isStreaming) {
+      final last = _currentTranscript.last;
+      final merged = _mergeStreamingDelta(last.text, delta);
+      _currentTranscript[_currentTranscript.length - 1] = last.copyWith(
+        text: merged,
+      );
+    } else {
+      _currentTranscript.add(
+        TranscriptTurn(
+          id: 'turn_${_uuid.v4()}',
+          isUser: isUser,
+          text: delta,
+          timestamp: _clock(),
+          isStreaming: true,
+        ),
+      );
+    }
+    _safeNotify();
+  }
+
+  bool _finalizeStreamingTurns() {
+    var finalizedUserTurn = false;
+    for (var i = 0; i < _currentTranscript.length; i++) {
+      final turn = _currentTranscript[i];
+      if (!turn.isStreaming) continue;
+      if (turn.isUser) {
+        finalizedUserTurn = true;
+        final hits = _demoEngine.detectUsedVocabulary(turn.text, _vocab);
+        final hitWords = hits.map((e) => e.word).toList(growable: false);
+        _currentTranscript[i] = turn.copyWith(
+          isStreaming: false,
+          highlightedVocab: hitWords,
+        );
+        if (hits.isNotEmpty) {
+          unawaited(_creditVocabHits(hits));
+        }
+      } else {
+        _currentTranscript[i] = turn.copyWith(isStreaming: false);
+      }
+    }
+    return finalizedUserTurn;
+  }
+
+  String _mergeStreamingDelta(String current, String delta) {
+    if (current.isEmpty) return delta;
+    if (delta.startsWith(current)) return delta;
+    return '$current$delta';
+  }
+
+  /// Sends a user spoken/typed message in Demo, Live WebSocket, or REST mode.
+  Future<void> sendUserMessage(String rawText) async {
+    // Synchronously seize browser user-gesture activation before any await.
+    _speechSynthesizer.prime();
+    unawaited(_audioEngine.unlockPlayback());
+
+    final text = rawText.trim();
+    if (text.isEmpty) return;
+
+    if (!_isSessionActive) {
+      await startSession(voiceEnabled: false, playGreeting: false);
+    }
+
+    // Cancel any ongoing AI demo speech / synthesized voice on user turn.
+    final prevDemoSub = _demoStreamSub;
+    _demoStreamSub = null;
+    await prevDemoSub?.cancel();
+    await _stopSynthesizedSpeech();
+    await _audioEngine.interruptPlayback();
+
+    final vocabHits = _demoEngine.detectUsedVocabulary(text, _vocab);
+    final hitWords = vocabHits.map((e) => e.word).toList(growable: false);
+
+    final userTurn = TranscriptTurn(
+      id: 'turn_${_uuid.v4()}',
+      isUser: true,
+      text: text,
+      timestamp: _clock(),
+      highlightedVocab: hitWords,
+      isStreaming: false,
+    );
+    _currentTranscript.add(userTurn);
+    _orbState = OrbState.thinking;
+    _safeNotify();
+
+    if (vocabHits.isNotEmpty) {
+      await _creditVocabHits(vocabHits);
+    }
+    await _recordProgressIncrement(addedTurns: 1, addedSeconds: 18);
+
+    if (isDemoMode) {
+      final userTurnCount = _currentTranscript.where((t) => t.isUser).length;
+      final reply = _demoEngine.craftReply(
+        userText: text,
+        scenario: _activeDemoScenario,
+        matchedVocab: hitWords,
+        turnIndex: userTurnCount - 1,
+        correctionStyle: _settings.correctionStyle,
+      );
+      await _streamDemoAssistantMessage(reply);
+      return;
+    }
+
+    if (_liveService.isSetupComplete) {
+      _liveService.sendTextTurn(text);
+      return;
+    }
+
+    // Fallback to Gemini REST text chat when Live socket is unavailable.
+    try {
+      final historyWithoutLast = _currentTranscript.length > 1
+          ? _currentTranscript.sublist(0, _currentTranscript.length - 1)
+          : const <TranscriptTurn>[];
+      final reply = await _restService.sendTextChat(
+        settings: _settings,
+        systemInstruction: buildCurrentSystemInstruction(),
+        history: historyWithoutLast,
+        userMessage: text,
+      );
+      final cleanReply = reply.isEmpty
+          ? "I'm right here with you—tell me a bit more about that."
+          : reply;
+      _currentTranscript.add(
+        TranscriptTurn(
+          id: 'turn_${_uuid.v4()}',
+          isUser: false,
+          text: cleanReply,
+          timestamp: _clock(),
+          isStreaming: false,
+        ),
+      );
+      final startedVoice = _beginSynthesizedSpeech(
+        cleanReply,
+        startWaveImmediately: true,
+      );
+      if (!startedVoice) {
+        _orbState = _isSessionActive ? OrbState.listening : OrbState.idle;
+      }
+      _safeNotify();
+    } catch (e) {
+      _lastError = '发送消息失败：$e';
+      _orbState = _isSessionActive ? OrbState.listening : OrbState.idle;
+      _safeNotify();
+    }
+  }
+
+  Future<void> _streamDemoAssistantMessage(String fullReply) async {
+    final prevDemoSub = _demoStreamSub;
+    _demoStreamSub = null;
+    await prevDemoSub?.cancel();
+    await _stopSynthesizedSpeech();
+
+    final turnId = 'turn_${_uuid.v4()}';
+    _currentTranscript.add(
+      TranscriptTurn(
+        id: turnId,
+        isUser: false,
+        text: '',
+        timestamp: _clock(),
+        isStreaming: true,
+      ),
+    );
+    _orbState = OrbState.speaking;
+    _safeNotify();
+
+    // Launch real spoken English synthesis in lockstep with live captions.
+    final speechStarted = _beginSynthesizedSpeech(fullReply);
+
+    final completer = Completer<void>();
+    _demoStreamSub = _demoEngine.streamReply(fullReply).listen(
+      (chunk) {
+        if (_isDisposed) return;
+        final idx = _currentTranscript.indexWhere((t) => t.id == turnId);
+        if (idx >= 0) {
+          _currentTranscript[idx] = _currentTranscript[idx].copyWith(
+            text: chunk.accumulatedText,
+            isStreaming: !chunk.isFinal,
+          );
+        }
+        if (chunk.isFinal) {
+          // If synthesized English audio is still speaking after captions finish,
+          // keep the Orb in speaking state with a gentle acoustic wave until onComplete.
+          if (speechStarted &&
+              _speechSynthesizer.isSpeaking &&
+              !_isSpeakerMuted) {
+            _orbState = OrbState.speaking;
+            _startSpeechWavePulse();
+          } else {
+            _audioAmplitude = 0.0;
+            _orbState = _isSessionActive ? OrbState.listening : OrbState.idle;
+          }
+        } else {
+          _audioAmplitude = chunk.amplitude;
+        }
+        _safeNotify();
+      },
+      onDone: () {
+        _demoStreamSub = null;
+        if (!completer.isCompleted) completer.complete();
+      },
+      onError: (_) {
+        _demoStreamSub = null;
+        if (!completer.isCompleted) completer.complete();
+      },
+      cancelOnError: true,
+    );
+
+    await completer.future;
+  }
+
+  bool _beginSynthesizedSpeech(
+    String text, {
+    bool startWaveImmediately = false,
+  }) {
+    final cleaned = text.trim();
+    if (_isSpeakerMuted || !_speechSynthesizer.isSupported || cleaned.isEmpty) {
+      return false;
+    }
+
+    final token = ++_activeSpeechToken;
+    if (startWaveImmediately) {
+      _orbState = OrbState.speaking;
+      _startSpeechWavePulse();
+      _safeNotify();
+    }
+
+    unawaited(
+      _speechSynthesizer.speak(
+        cleaned,
+        voicePersona: _settings.voiceName,
+        onStart: () {
+          if (_isDisposed || token != _activeSpeechToken) return;
+          if (_orbState != OrbState.speaking) {
+            _orbState = OrbState.speaking;
+            _safeNotify();
+          }
+        },
+        onComplete: () {
+          if (_isDisposed || token != _activeSpeechToken) return;
+          _stopSpeechWavePulse();
+          if (_demoStreamSub == null && _orbState == OrbState.speaking) {
+            _audioAmplitude = 0.0;
+            _orbState = _isSessionActive ? OrbState.listening : OrbState.idle;
+            _safeNotify();
+          }
+        },
+      ),
+    );
+    return true;
+  }
+
+  void _startSpeechWavePulse() {
+    _speechWaveTimer?.cancel();
+    _speechWaveStep = 0;
+    _speechWaveTimer = Timer.periodic(const Duration(milliseconds: 90), (_) {
+      if (_isDisposed || !_speechSynthesizer.isSpeaking || _isSpeakerMuted) {
+        _stopSpeechWavePulse();
+        return;
+      }
+      _speechWaveStep += 1;
+      final phase = _speechWaveStep * 0.48;
+      _audioAmplitude =
+          (0.38 + 0.18 * math.sin(phase) + 0.08 * math.cos(phase * 1.9))
+              .clamp(0.16, 0.72);
+      _safeNotify();
+    });
+  }
+
+  void _stopSpeechWavePulse() {
+    _speechWaveTimer?.cancel();
+    _speechWaveTimer = null;
+  }
+
+  Future<void> _stopSynthesizedSpeech() async {
+    _activeSpeechToken += 1;
+    _stopSpeechWavePulse();
+    await _speechSynthesizer.stop();
+  }
+
+  /// Toggles loudspeaker output mute. Immediately silences active speech.
+  Future<void> toggleSpeakerMute() async {
+    _isSpeakerMuted = !_isSpeakerMuted;
+    if (_isSpeakerMuted) {
+      await _stopSynthesizedSpeech();
+      await _audioEngine.interruptPlayback();
+      if (_demoStreamSub == null && _orbState == OrbState.speaking) {
+        _audioAmplitude = 0.0;
+        _orbState = _isSessionActive ? OrbState.listening : OrbState.idle;
+      }
+    } else {
+      _speechSynthesizer.prime();
+      unawaited(_audioEngine.unlockPlayback());
+    }
+    _safeNotify();
+  }
+
+  /// Replays a single spoken English sentence aloud on demand.
+  Future<void> replayMessageVoice(String text) async {
+    _speechSynthesizer.prime();
+    unawaited(_audioEngine.unlockPlayback());
+    final cleaned = text.trim();
+    if (cleaned.isEmpty) return;
+    if (_isSpeakerMuted) {
+      _isSpeakerMuted = false;
+    }
+    await _stopSynthesizedSpeech();
+    _beginSynthesizedSpeech(cleaned, startWaveImmediately: true);
+    _safeNotify();
+  }
+
+  Future<void> interruptSpeaking() async {
+    final prevDemoSub = _demoStreamSub;
+    _demoStreamSub = null;
+    await prevDemoSub?.cancel();
+    await _stopSynthesizedSpeech();
+    await _audioEngine.interruptPlayback();
+    _finalizeStreamingTurns();
+    _audioAmplitude = 0.0;
+    if (_isSessionActive) {
+      _orbState = OrbState.listening;
+    }
+    _safeNotify();
+  }
+
+  void toggleMute() {
+    _isMicMuted = !_isMicMuted;
+    _audioEngine.setMuted(_isMicMuted);
+    _safeNotify();
+  }
+
+  Future<void> setTextInputMode(bool enabled) async {
+    _isTextInputMode = enabled;
+    if (enabled) {
+      await _audioEngine.stopMicrophone();
+    } else if (_isSessionActive && !isDemoMode) {
+      await _attachMicrophoneToLive();
+    }
+    _safeNotify();
+  }
+
+  /// Ends the active session, persists an episodic summary, crystallizes new
+  /// long-term memories, and generates Native Polish upgrade cards.
+  Future<SessionReflectionBundle?> endSession() async {
+    if (!_isSessionActive) return null;
+
+    _elapsedTimer?.cancel();
+    _elapsedTimer = null;
+    final prevDemoSub = _demoStreamSub;
+    _demoStreamSub = null;
+    await prevDemoSub?.cancel();
+    await _stopSynthesizedSpeech();
+    await _micSub?.cancel();
+    _micSub = null;
+    await _liveSub?.cancel();
+    _liveSub = null;
+
+    await _audioEngine.stopMicrophone();
+    await _audioEngine.interruptPlayback();
+    await _liveService.disconnect();
+
+    _finalizeStreamingTurns();
+
+    final remainingSeconds = math.max(
+      0,
+      _sessionElapsed.inSeconds - _trackedProgressSecondsInSession,
+    );
+    if (remainingSeconds > 0) {
+      await _recordProgressIncrement(addedSeconds: remainingSeconds);
+    }
+
+    final startedAt = _sessionStartedAt ?? _clock();
+    final durationSeconds = math.max(
+      _sessionElapsed.inSeconds,
+      _currentTranscript.where((t) => t.isUser).length * 18,
+    );
+    final transcriptSnapshot = List<TranscriptTurn>.from(_currentTranscript);
+    final userTurns = transcriptSnapshot.where((t) => t.isUser).toList();
+    final floorWasNewlyMet = _floorJustMetInSession;
+
+    _isSessionActive = false;
+    _orbState = OrbState.idle;
+    _audioAmplitude = 0.0;
+    _connectionBanner = null;
+    _isFinalizingSession = userTurns.isNotEmpty;
+    _safeNotify();
+
+    if (userTurns.isEmpty) {
+      return null;
+    }
+
+    final episodeId = 'ep_${_uuid.v4()}';
+    List<MemoryItem> newMemories = const <MemoryItem>[];
+    List<NativePolishCard> newPolishCards = const <NativePolishCard>[];
+
+    if (isDemoMode) {
+      newMemories = _demoEngine.extractDemoMemories(
+        transcript: transcriptSnapshot,
+        existingMemories: _memories,
+        scenario: _activeDemoScenario,
+        sourceEpisodeId: episodeId,
+      );
+      newPolishCards = _demoEngine.generateDemoPolishCards(
+        transcript: transcriptSnapshot,
+      );
+    } else {
+      try {
+        newMemories = await _restService.extractMemories(
+          settings: _settings,
+          transcript: transcriptSnapshot,
+          existingMemories: _memories,
+          sourceEpisodeId: episodeId,
+        );
+      } catch (_) {
+        newMemories = _demoEngine.extractDemoMemories(
+          transcript: transcriptSnapshot,
+          existingMemories: _memories,
+          scenario: _activeDemoScenario,
+          sourceEpisodeId: episodeId,
+        );
+      }
+      try {
+        newPolishCards = await _restService.generateNativePolish(
+          settings: _settings,
+          transcript: transcriptSnapshot,
+        );
+      } catch (_) {
+        newPolishCards = _demoEngine.generateDemoPolishCards(
+          transcript: transcriptSnapshot,
+        );
+      }
+    }
+
+    for (final mem in newMemories) {
+      await _storage.upsertMemory(mem);
+    }
+    for (final card in newPolishCards) {
+      await _storage.upsertPolishCard(card);
+    }
+
+    final episode = _demoEngine.buildDemoEpisode(
+      episodeId: episodeId,
+      scenario: _activeDemoScenario,
+      transcript: transcriptSnapshot,
+      startedAt: startedAt,
+      durationSeconds: durationSeconds,
+      memoriesCount: newMemories.length,
+      polishCount: newPolishCards.length,
+    );
+    await _storage.upsertEpisode(episode);
+
+    _memories = await _storage.loadMemories();
+    _polishCards = await _storage.loadPolishCards();
+    _episodes = await _storage.loadEpisodes();
+
+    if (newMemories.isNotEmpty) {
+      _emitPulse(
+        kind: MemoryPulseKind.memorySaved,
+        title: '记住了一条新生活片段',
+        subtitle: newMemories.first.title,
+      );
+    }
+    if (newPolishCards.isNotEmpty) {
+      _emitPulse(
+        kind: MemoryPulseKind.polishReady,
+        title: '地道表达润色卡已生成',
+        subtitle: '共提炼 ${newPolishCards.length} 句母语升级表达',
+      );
+    }
+
+    final vocabHits = transcriptSnapshot
+        .expand((t) => t.highlightedVocab)
+        .toSet()
+        .toList(growable: false);
+
+    final bundle = SessionReflectionBundle(
+      episode: episode,
+      extractedMemories: newMemories,
+      generatedPolishCards: newPolishCards,
+      vocabHits: vocabHits,
+      floorNewlyMet: floorWasNewlyMet,
+    );
+
+    _lastReflection = bundle;
+    _isFinalizingSession = false;
+    _safeNotify();
+    return bundle;
+  }
+
+  void _startElapsedTicker() {
+    _elapsedTimer?.cancel();
+    _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_isDisposed || !_isSessionActive) return;
+      _sessionElapsed += const Duration(seconds: 1);
+
+      // Flush incremental spoken seconds every 10s so floor goal celebrates live!
+      final delta = _sessionElapsed.inSeconds - _trackedProgressSecondsInSession;
+      if (delta >= 10) {
+        _trackedProgressSecondsInSession = _sessionElapsed.inSeconds;
+        unawaited(_recordProgressIncrement(addedSeconds: delta));
+      } else {
+        _safeNotify();
+      }
+    });
+  }
+
+  Future<void> _recordProgressIncrement({
+    int addedSeconds = 0,
+    int addedTurns = 0,
+  }) async {
+    await _ensureTodayProgressRecord();
+    final key = DailyProgress.formatDateKey(_clock());
+    final idx = _dailyProgress.indexWhere((d) => d.dateKey == key);
+    if (idx < 0) return;
+
+    final previous = _dailyProgress[idx];
+    final updated = previous.withAddedActivity(
+      addedSeconds: addedSeconds,
+      addedTurns: addedTurns,
+      floorMinutes: _settings.floorMinutes,
+    );
+
+    final nextList = List<DailyProgress>.from(_dailyProgress);
+    nextList[idx] = updated;
+    _dailyProgress = nextList;
+    await _storage.upsertDailyProgress(updated);
+
+    if (!previous.floorMet && updated.floorMet) {
+      _celebrationCounter += 1;
+      _floorJustMetInSession = true;
+      _emitPulse(
+        kind: MemoryPulseKind.floorMet,
+        title: '今日保底目标已达成',
+        subtitle: '连续不断链第 $currentStreakDays 天 · 轻松拿捏！',
+      );
+    }
+
+    _safeNotify();
+  }
+
+  Future<void> _creditVocabHits(List<VocabItem> hits) async {
+    final updatedList = List<VocabItem>.from(_vocab);
+    for (final hit in hits) {
+      final idx = updatedList.indexWhere((v) => v.id == hit.id);
+      if (idx < 0) continue;
+      final current = updatedList[idx];
+      final nextCount = current.spokenCount + 1;
+      final nextStatus = nextCount >= 3
+          ? VocabStatus.naturalized
+          : VocabStatus.spokenInChat;
+      final updated = current.copyWith(
+        spokenCount: nextCount,
+        status: nextStatus,
+      );
+      updatedList[idx] = updated;
+      await _storage.upsertVocab(updated);
+
+      _emitPulse(
+        kind: MemoryPulseKind.vocabHit,
+        title: '自然用出词汇 · ${updated.word}',
+        subtitle: '已累计在真实对话中说出 $nextCount 次',
+      );
+    }
+    _vocab = await _storage.loadVocab();
+    _safeNotify();
+  }
+
+  // --- Bilingual Bridge & Diagnostics ---
+
+  Future<HowDoYouSayResult> askHowDoYouSay(String chinesePhrase) async {
+    final trimmed = chinesePhrase.trim();
+    if (trimmed.isEmpty) {
+      return _demoEngine.howDoYouSayOffline('卡壳了');
+    }
+    if (isDemoMode) {
+      return _demoEngine.howDoYouSayOffline(trimmed);
+    }
+    try {
+      return await _restService.howDoYouSay(
+        chinesePhrase: trimmed,
+        settings: _settings,
+      );
+    } catch (_) {
+      return _demoEngine.howDoYouSayOffline(trimmed);
+    }
+  }
+
+  Future<ConnectionTestResult> testApiConnection({
+    AppSettings? overrideSettings,
+  }) {
+    return _restService.testConnection(overrideSettings ?? _settings);
+  }
+
+  // --- Memory CRUD ---
+
+  Future<MemoryItem> addMemory({
+    required String title,
+    required String content,
+    required MemoryCategory category,
+    bool pinned = false,
+  }) async {
+    final now = _clock();
+    final item = MemoryItem(
+      id: 'mem_${_uuid.v4()}',
+      title: title.trim(),
+      content: content.trim(),
+      category: category,
+      pinned: pinned,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await _storage.upsertMemory(item);
+    _memories = await _storage.loadMemories();
+    _emitPulse(
+      kind: MemoryPulseKind.memorySaved,
+      title: '长期记忆已写入',
+      subtitle: item.title,
+    );
+    _safeNotify();
+    return item;
+  }
+
+  Future<void> updateMemory(MemoryItem item) async {
+    final updated = item.copyWith(updatedAt: _clock());
+    await _storage.upsertMemory(updated);
+    _memories = await _storage.loadMemories();
+    _safeNotify();
+  }
+
+  Future<void> togglePinMemory(String id) async {
+    final idx = _memories.indexWhere((m) => m.id == id);
+    if (idx < 0) return;
+    final toggled = _memories[idx].copyWith(
+      pinned: !_memories[idx].pinned,
+      updatedAt: _clock(),
+    );
+    await _storage.upsertMemory(toggled);
+    _memories = await _storage.loadMemories();
+    _safeNotify();
+  }
+
+  Future<void> deleteMemory(String id) async {
+    await _storage.deleteMemory(id);
+    _memories = await _storage.loadMemories();
+    _safeNotify();
+  }
+
+  // --- Vocabulary CRUD ---
+
+  Future<VocabItem> addVocab({
+    required String word,
+    String phonetic = '',
+    required String meaningZh,
+    String exampleEn = '',
+    bool activeToday = true,
+  }) async {
+    final item = VocabItem(
+      id: 'voc_${_uuid.v4()}',
+      word: word.trim(),
+      phonetic: phonetic.trim(),
+      meaningZh: meaningZh.trim(),
+      exampleEn: exampleEn.trim().isEmpty
+          ? 'Try weaving "${word.trim()}" naturally into your next chat.'
+          : exampleEn.trim(),
+      activeToday: activeToday,
+      status: VocabStatus.queued,
+      spokenCount: 0,
+      createdAt: _clock(),
+    );
+    await _storage.upsertVocab(item);
+    _vocab = await _storage.loadVocab();
+    _safeNotify();
+    return item;
+  }
+
+  Future<void> updateVocab(VocabItem item) async {
+    await _storage.upsertVocab(item);
+    _vocab = await _storage.loadVocab();
+    _safeNotify();
+  }
+
+  Future<void> toggleVocabActiveToday(String id) async {
+    final idx = _vocab.indexWhere((v) => v.id == id);
+    if (idx < 0) return;
+    final toggled = _vocab[idx].copyWith(activeToday: !_vocab[idx].activeToday);
+    await _storage.upsertVocab(toggled);
+    _vocab = await _storage.loadVocab();
+    _safeNotify();
+  }
+
+  Future<void> cycleVocabStatus(String id) async {
+    final idx = _vocab.indexWhere((v) => v.id == id);
+    if (idx < 0) return;
+    final current = _vocab[idx];
+    final nextStatus = switch (current.status) {
+      VocabStatus.queued => VocabStatus.spokenInChat,
+      VocabStatus.spokenInChat => VocabStatus.naturalized,
+      VocabStatus.naturalized => VocabStatus.queued,
+    };
+    await _storage.upsertVocab(current.copyWith(status: nextStatus));
+    _vocab = await _storage.loadVocab();
+    _safeNotify();
+  }
+
+  Future<void> deleteVocab(String id) async {
+    await _storage.deleteVocab(id);
+    _vocab = await _storage.loadVocab();
+    _safeNotify();
+  }
+
+  // --- Native Polish CRUD ---
+
+  Future<void> addPolishCard(NativePolishCard card) async {
+    await _storage.upsertPolishCard(card);
+    _polishCards = await _storage.loadPolishCards();
+    _safeNotify();
+  }
+
+  Future<void> toggleSavePolishCard(String id) async {
+    final idx = _polishCards.indexWhere((c) => c.id == id);
+    if (idx < 0) return;
+    final toggled = _polishCards[idx].copyWith(saved: !_polishCards[idx].saved);
+    await _storage.upsertPolishCard(toggled);
+    _polishCards = await _storage.loadPolishCards();
+    _safeNotify();
+  }
+
+  Future<void> deletePolishCard(String id) async {
+    await _storage.deletePolishCard(id);
+    _polishCards = await _storage.loadPolishCards();
+    _safeNotify();
+  }
+
+  // --- Settings & Data Management ---
+
+  Future<void> updateSettings(AppSettings next) async {
+    _settings = next;
+    await _storage.saveSettings(next);
+    _safeNotify();
+  }
+
+  Future<void> toggleDarkMode() async {
+    await updateSettings(_settings.copyWith(darkMode: !_settings.darkMode));
+  }
+
+  Future<void> clearSessionResumptionHandle() async {
+    _sessionResumptionHandle = null;
+    await _storage.saveSessionResumptionHandle(null);
+    _safeNotify();
+  }
+
+  Future<void> resetAllDataToSeed() async {
+    await _storage.resetToSeedData(reference: _clock());
+    _memories = await _storage.loadMemories();
+    _vocab = await _storage.loadVocab();
+    _polishCards = await _storage.loadPolishCards();
+    _episodes = await _storage.loadEpisodes();
+    _dailyProgress = await _storage.loadDailyProgress();
+    await _ensureTodayProgressRecord();
+    _safeNotify();
+  }
+
+  void _emitPulse({
+    required MemoryPulseKind kind,
+    required String title,
+    required String subtitle,
+  }) {
+    if (_pulseController.isClosed) return;
+    _pulseController.add(
+      MemoryPulseEvent(
+        id: 'pulse_${_uuid.v4()}',
+        kind: kind,
+        title: title,
+        subtitle: subtitle,
+        timestamp: _clock(),
+      ),
+    );
+  }
+
+  void _safeNotify() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    _elapsedTimer?.cancel();
+    _speechWaveTimer?.cancel();
+    unawaited(_demoStreamSub?.cancel());
+    unawaited(_micSub?.cancel());
+    unawaited(_liveSub?.cancel());
+    unawaited(_ampSub?.cancel());
+    _speechSynthesizer.dispose();
+    unawaited(_liveService.dispose());
+    unawaited(_audioEngine.dispose());
+    _restService.dispose();
+    unawaited(_storage.close());
+    unawaited(_pulseController.close());
+    super.dispose();
+  }
+}

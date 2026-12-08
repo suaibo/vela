@@ -1,0 +1,118 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'screens/home_shell.dart';
+import 'state/vela_controller.dart';
+import 'theme/vela_theme.dart';
+import 'widgets/vela_lottie_orb.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const VelaApp());
+}
+
+/// Root Vela application hosting Nocturne Ceramic & Porcelain Editorial themes
+/// and the persistent [VelaController] lifecycle.
+class VelaApp extends StatefulWidget {
+  const VelaApp({
+    super.key,
+    this.controller,
+  });
+
+  /// Optional external controller for deterministic widget tests.
+  final VelaController? controller;
+
+  @override
+  State<VelaApp> createState() => _VelaAppState();
+}
+
+class _VelaAppState extends State<VelaApp> {
+  late final VelaController _controller;
+  late final bool _ownsController;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsController = widget.controller == null;
+    _controller = widget.controller ?? VelaController();
+    _controller.initialize();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsController) {
+      _controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) {
+        final isDark = _controller.settings.darkMode;
+        SystemChrome.setSystemUIOverlayStyle(
+          isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        );
+
+        return MaterialApp(
+          title: 'Vela — Speaking Companion',
+          debugShowCheckedModeBanner: false,
+          theme: VelaTheme.light(),
+          darkTheme: VelaTheme.dark(),
+          themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
+          themeAnimationDuration: Duration.zero,
+          home: _controller.isInitialized
+              ? HomeShell(controller: _controller)
+              : const _VelaHydrationView(),
+        );
+      },
+    );
+  }
+}
+
+class _VelaHydrationView extends StatelessWidget {
+  const _VelaHydrationView();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.vela;
+    return Scaffold(
+      backgroundColor: p.canvas,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const VelaSafeLottie(
+              assetPath: VelaAnimations.orbIdle,
+              width: 120,
+              height: 120,
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'VELA',
+              style: TextStyle(
+                fontFamily: VelaFonts.sans,
+                fontFamilyFallback: VelaFonts.cjkFallback,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 2.2,
+                color: p.inkPrimary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'WAKING MEMORY VAULT…',
+              style: VelaTheme.mono(
+                color: p.inkMuted,
+                fontSize: 10.5,
+                letterSpacing: 1.0,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

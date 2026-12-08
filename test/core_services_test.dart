@@ -1,0 +1,926 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:vela/data/vela_storage.dart';
+import 'package:vela/models/vela_models.dart';
+import 'package:vela/services/audio_engine.dart';
+import 'package:vela/services/demo_companion_engine.dart';
+import 'package:vela/services/gemini_live_service.dart';
+import 'package:vela/services/gemini_rest_service.dart';
+import 'package:vela/services/prompt_builder.dart';
+import 'package:vela/services/speech_synthesizer.dart';
+import 'package:vela/state/vela_controller.dart';
+import 'package:vela/theme/vela_theme.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+void main() {
+  group('VelaTheme & Design Tokens', () {
+    test('exposes Nocturne Ceramic dark and Porcelain Editorial light tokens', () {
+      final darkTheme = VelaTheme.dark();
+      final lightTheme = VelaTheme.light();
+
+      final darkPalette = darkTheme.extension<VelaPalette>();
+      final lightPalette = lightTheme.extension<VelaPalette>();
+
+      expect(darkPalette, isNotNull);
+      expect(lightPalette, isNotNull);
+
+      expect(darkPalette!.canvas.toARGB32(), 0xFF090A0F);
+      expect(darkPalette.surface1.toARGB32(), 0xFF12141C);
+      expect(darkPalette.accent.toARGB32(), 0xFF2E6BFF);
+      expect(darkPalette.cyan.toARGB32(), 0xFF5CE1E6);
+
+      expect(lightPalette!.canvas.toARGB32(), 0xFFF4F6FA);
+      expect(lightPalette.surface1.toARGB32(), 0xFFFFFFFF);
+      expect(lightPalette.accent.toARGB32(), 0xFF1F57F5);
+
+      expect(VelaRadius.card, 24.0);
+      expect(VelaRadius.module, 16.0);
+      expect(VelaRadius.input, 14.0);
+      expect(VelaRadius.pill, 999.0);
+      expect(VelaFonts.sans, 'PlusJakartaSans');
+      expect(VelaFonts.mono, 'JetBrainsMono');
+    });
+  });
+
+  group('GeminiLiveService protocol & setup payload', () {
+    test('buildSetupPayload places compression & resumption at setup top-level', () {
+      const settings = AppSettings(
+        apiKey: 'test-key-123',
+        liveModel: 'gemini-2.5-flash-native-audio-preview-12-2025',
+        voiceName: 'Zephyr',
+        enableContextCompression: true,
+        enableSessionResumption: true,
+      );
+
+      final initialPayload = GeminiLiveService.buildSetupPayload(
+        settings: settings,
+        systemInstruction: 'You are Vela.',
+      );
+
+      final setup = initialPayload['setup'] as Map<String, dynamic>;
+      expect(
+        setup['model'],
+        'models/gemini-2.5-flash-native-audio-preview-12-2025',
+      );
+
+      // Voice & AUDIO modality
+      final genConfig = setup['generationConfig'] as Map<String, dynamic>;
+      expect(genConfig['responseModalities'], equals(<String>['AUDIO']));
+      final speechConfig = genConfig['speechConfig'] as Map<String, dynamic>;
+      final voiceConfig = speechConfig['voiceConfig'] as Map<String, dynamic>;
+      final prebuilt =
+          voiceConfig['prebuiltVoiceConfig'] as Map<String, dynamic>;
+      expect(prebuilt['voiceName'], 'Zephyr');
+
+      // Strictly NOT nested under generationConfig
+      expect(genConfig.containsKey('contextWindowCompression'), isFalse);
+      expect(genConfig.containsKey('sessionResumption'), isFalse);
+
+      // Top-level transcription objects
+      expect(setup['inputAudioTranscription'], equals(<String, dynamic>{}));
+      expect(setup['outputAudioTranscription'], equals(<String, dynamic>{}));
+
+      // Top-level contextWindowCompression.slidingWindow
+      final compression =
+          setup['contextWindowCompression'] as Map<String, dynamic>;
+      expect(compression['slidingWindow'], equals(<String, dynamic>{}));
+
+      // Top-level sessionResumption: empty object on first connect
+      expect(setup['sessionResumption'], equals(<String, dynamic>{}));
+
+      // System instruction parts
+      final sysInst = setup['systemInstruction'] as Map<String, dynamic>;
+      final parts = sysInst['parts'] as List<dynamic>;
+      expect((parts.first as Map<String, dynamic>)['text'], 'You are Vela.');
+    });
+
+    test('buildSetupPayload embeds handle when resuming and omits disabled flags', () {
+      const resumeSettings = AppSettings(
+        apiKey: 'test-key',
+        voiceName: 'Aoede',
+        enableContextCompression: true,
+        enableSessionResumption: true,
+      );
+
+      final resumedPayload = GeminiLiveService.buildSetupPayload(
+        settings: resumeSettings,
+        systemInstruction: 'System prompt',
+        sessionResumptionHandle: 'resume_handle_token_7788',
+      );
+      final resumedSetup = resumedPayload['setup'] as Map<String, dynamic>;
+      expect(
+        resumedSetup['sessionResumption'],
+        equals(<String, dynamic>{'handle': 'resume_handle_token_7788'}),
+      );
+
+      const disabledSettings = AppSettings(
+        apiKey: 'test-key',
+        enableContextCompression: false,
+        enableSessionResumption: false,
+      );
+      final minimalPayload = GeminiLiveService.buildSetupPayload(
+        settings: disabledSettings,
+        systemInstruction: 'Minimal prompt',
+        sessionResumptionHandle: 'should_not_appear',
+      );
+      final minimalSetup = minimalPayload['setup'] as Map<String, dynamic>;
+      expect(minimalSetup.containsKey('contextWindowCompression'), isFalse);
+      expect(minimalSetup.containsKey('sessionResumption'), isFalse);
+    });
+
+    test('buildWebSocketUri supports custom proxy host, port, and TLS toggle', () {
+      const tlsSettings = AppSettings(
+        apiKey: 'key_abc',
+        customHost: 'https://proxy.example.com:8443/',
+        useTls: true,
+      );
+      final wssUri = GeminiLiveService.buildWebSocketUri(tlsSettings);
+      expect(wssUri.scheme, 'wss');
+      expect(wssUri.host, 'proxy.example.com');
+      expect(wssUri.port, 8443);
+      expect(
+        wssUri.path,
+        '/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent',
+      );
+      expect(wssUri.queryParameters['key'], 'key_abc');
+
+      const plainSettings = AppSettings(
+        apiKey: 'key_local',
+        customHost: '127.0.0.1:9000',
+        useTls: false,
+      );
+      final wsUri = GeminiLiveService.buildWebSocketUri(plainSettings);
+      expect(wsUri.scheme, 'ws');
+      expect(wsUri.host, '127.0.0.1');
+      expect(wsUri.port, 9000);
+    });
+
+    test('parseServerMessage decodes setupComplete, audio, transcripts, resumption, and goAway', () {
+      final rawPcm = Uint8List.fromList(<int>[1, 2, 3, 4]);
+      final frame = jsonEncode(<String, dynamic>{
+        'setupComplete': <String, dynamic>{},
+        'sessionResumptionUpdate': <String, dynamic>{
+          'newHandle': 'handle_next_42',
+          'resumable': true,
+        },
+        'goAway': <String, dynamic>{'timeLeft': '30s'},
+        'serverContent': <String, dynamic>{
+          'inputTranscription': <String, dynamic>{'text': 'Hello Vela'},
+          'outputTranscription': <String, dynamic>{'text': 'Hey there!'},
+          'modelTurn': <String, dynamic>{
+            'parts': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'inlineData': <String, dynamic>{
+                  'mimeType': 'audio/pcm;rate=24000',
+                  'data': base64Encode(rawPcm),
+                },
+              },
+            ],
+          },
+          'turnComplete': true,
+        },
+      });
+
+      // Verify both UTF-8 binary frames and String frames parse identically.
+      final events = GeminiLiveService.parseServerMessage(utf8.encode(frame));
+      expect(events.whereType<GeminiLiveSetupCompleteEvent>(), hasLength(1));
+
+      final resumption =
+          events.whereType<GeminiLiveSessionResumptionEvent>().single;
+      expect(resumption.newHandle, 'handle_next_42');
+      expect(resumption.resumable, isTrue);
+
+      final goAway = events.whereType<GeminiLiveGoAwayEvent>().single;
+      expect(goAway.timeLeft, '30s');
+
+      final inputTx = events.whereType<GeminiLiveInputTranscriptEvent>().single;
+      expect(inputTx.text, 'Hello Vela');
+
+      final outputTx =
+          events.whereType<GeminiLiveOutputTranscriptEvent>().single;
+      expect(outputTx.text, 'Hey there!');
+
+      final audio = events.whereType<GeminiLiveAudioChunkEvent>().single;
+      expect(audio.pcmBytes, equals(rawPcm));
+      expect(audio.mimeType, 'audio/pcm;rate=24000');
+
+      expect(events.whereType<GeminiLiveTurnCompleteEvent>(), hasLength(1));
+    });
+  });
+
+  group('PromptBuilder.buildSystemInstruction', () {
+    test('injects pinned memories, active vocab, episodes, and correction mode', () {
+      final now = DateTime(2026, 12, 8, 21, 0);
+      final memories = <MemoryItem>[
+        MemoryItem(
+          id: 'm1',
+          title: '刚考完数据库考试',
+          content: '考前复习很专注清醒',
+          category: MemoryCategory.lifeAndStudy,
+          pinned: true,
+          createdAt: now,
+          updatedAt: now,
+        ),
+        MemoryItem(
+          id: 'm2',
+          title: '喜欢独立咖啡馆',
+          content: '周末常去安静的咖啡馆看书',
+          category: MemoryCategory.preferences,
+          pinned: false,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      ];
+      final vocab = <VocabItem>[
+        VocabItem(
+          id: 'v1',
+          word: 'procrastinate',
+          phonetic: '/prəˈkræstɪneɪt/',
+          meaningZh: '拖延',
+          exampleEn: 'I tend to procrastinate.',
+          activeToday: true,
+          status: VocabStatus.queued,
+          spokenCount: 0,
+          createdAt: now,
+        ),
+        VocabItem(
+          id: 'v2',
+          word: 'spontaneous',
+          phonetic: '/spɑːnˈteɪniəs/',
+          meaningZh: '随性的',
+          exampleEn: 'Keep it spontaneous.',
+          activeToday: false,
+          status: VocabStatus.queued,
+          spokenCount: 0,
+          createdAt: now,
+        ),
+      ];
+      final episodes = <ConversationEpisode>[
+        ConversationEpisode(
+          id: 'ep1',
+          title: 'Database Exam Exhale',
+          summary: 'Chatted about staying calm after the exam.',
+          moodTag: 'Lucid',
+          startedAt: now,
+          durationSeconds: 320,
+          turnCount: 7,
+          memoriesExtractedCount: 1,
+          polishCardsCount: 1,
+        ),
+      ];
+
+      final postChatPrompt = PromptBuilder.buildSystemInstruction(
+        settings: const AppSettings(
+          companionName: 'Vela',
+          correctionStyle: CorrectionStyle.postChatSummary,
+        ),
+        memories: memories,
+        vocab: vocab,
+        recentEpisodes: episodes,
+      );
+
+      expect(postChatPrompt, contains('You are Vela'));
+      expect(postChatPrompt, contains('[PINNED CORE MEMORIES]'));
+      expect(postChatPrompt, contains('刚考完数据库考试'));
+      expect(postChatPrompt, contains('[RECENT LONG-TERM MEMORIES]'));
+      expect(postChatPrompt, contains('喜欢独立咖啡馆'));
+      expect(postChatPrompt, contains('[EPISODIC RECALL]'));
+      expect(postChatPrompt, contains('Database Exam Exhale'));
+      expect(postChatPrompt, contains("[TODAY'S ACTIVE VOCABULARY]"));
+      expect(postChatPrompt, contains('procrastinate'));
+      expect(postChatPrompt, isNot(contains('spontaneous')));
+      expect(postChatPrompt, contains('Never interrupt conversational flow'));
+
+      final strictPrompt = PromptBuilder.buildSystemInstruction(
+        settings: const AppSettings(
+          correctionStyle: CorrectionStyle.strictNative,
+        ),
+        memories: memories,
+        vocab: vocab,
+        recentEpisodes: episodes,
+      );
+      expect(strictPrompt, contains('Mode: Native Coach'));
+
+      final gentlePrompt = PromptBuilder.buildSystemInstruction(
+        settings: const AppSettings(
+          correctionStyle: CorrectionStyle.gentleInline,
+        ),
+        memories: memories,
+        vocab: vocab,
+        recentEpisodes: episodes,
+      );
+      expect(gentlePrompt, contains('Mode: Gentle Inline Echo'));
+    });
+  });
+
+  group('WavEncoder', () {
+    test('encodePcm16 produces a valid 44-byte RIFF/WAVE header at 24000Hz', () {
+      // 480 samples (20ms @ 24kHz mono 16-bit) = 960 bytes
+      final pcm = Uint8List(960);
+      final pcmView = ByteData.sublistView(pcm);
+      for (var i = 0; i < 480; i++) {
+        pcmView.setInt16(i * 2, (i.isEven ? 12000 : -12000), Endian.little);
+      }
+
+      final wav = WavEncoder.encodePcm16(pcm, sampleRate: 24000);
+      expect(wav.length, 44 + 960);
+
+      // ASCII tags
+      expect(ascii.decode(wav.sublist(0, 4)), 'RIFF');
+      expect(ascii.decode(wav.sublist(8, 12)), 'WAVE');
+      expect(ascii.decode(wav.sublist(12, 16)), 'fmt ');
+      expect(ascii.decode(wav.sublist(36, 40)), 'data');
+
+      // Little-endian header fields
+      final header = ByteData.sublistView(wav, 0, 44);
+      expect(header.getUint32(4, Endian.little), 36 + 960); // ChunkSize
+      expect(header.getUint32(16, Endian.little), 16); // Subchunk1Size (PCM)
+      expect(header.getUint16(20, Endian.little), 1); // AudioFormat (PCM)
+      expect(header.getUint16(22, Endian.little), 1); // NumChannels (mono)
+      expect(header.getUint32(24, Endian.little), 24000); // SampleRate
+      expect(header.getUint32(28, Endian.little), 48000); // ByteRate
+      expect(header.getUint16(32, Endian.little), 2); // BlockAlign
+      expect(header.getUint16(34, Endian.little), 16); // BitsPerSample
+      expect(header.getUint32(40, Endian.little), 960); // Subchunk2Size
+
+      // Payload integrity
+      expect(wav.sublist(44), equals(pcm));
+
+      // RMS check
+      expect(WavEncoder.computeNormalizedRms(Uint8List(64)), 0.0);
+      final amp = WavEncoder.computeNormalizedRms(pcm);
+      expect(amp, greaterThan(0.5));
+      expect(amp, lessThanOrEqualTo(1.0));
+    });
+  });
+
+  group('VelaController end-to-end with InMemoryVelaStorage', () {
+    late InMemoryVelaStorage storage;
+    late VelaController controller;
+    final fixedNow = DateTime(2026, 12, 8, 22, 30);
+
+    setUp(() async {
+      storage = InMemoryVelaStorage();
+      controller = VelaController(
+        storage: storage,
+        audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()),
+        demoEngine: DemoCompanionEngine(chunkDelay: Duration.zero),
+        clock: () => fixedNow,
+      );
+      await controller.initialize();
+    });
+
+    tearDown(() {
+      controller.dispose();
+    });
+
+    test('hydrates rich seed data and computes unbroken prior floor streak', () {
+      expect(controller.isInitialized, isTrue);
+      expect(controller.isDemoMode, isTrue);
+      expect(controller.memories.length, 5);
+      expect(controller.pinnedMemories.length, 4);
+      expect(controller.vocab.length, 6);
+      expect(controller.activeTodayVocab.length, 4);
+      expect(controller.polishCards.length, 2);
+      expect(controller.episodes.length, 2);
+      expect(controller.dailyProgress.length, 7);
+
+      // Days -4..-1 met floor; today starts fresh at 0.
+      expect(controller.todayProgress.floorMet, isFalse);
+      expect(controller.currentStreakDays, 4);
+    });
+
+    test('supports full Memory CRUD with pin ordering and persistence', () async {
+      final created = await controller.addMemory(
+        title: '周末爱去操场夜跑',
+        content: '复习累了去操场慢跑三公里能快速清空大脑。',
+        category: MemoryCategory.goalsAndHabits,
+        pinned: false,
+      );
+      expect(controller.memories.length, 6);
+      expect(controller.memories.any((m) => m.id == created.id), isTrue);
+
+      await controller.togglePinMemory(created.id);
+      expect(controller.memories.first.id, created.id);
+      expect(controller.memories.first.pinned, isTrue);
+
+      await controller.updateMemory(
+        created.copyWith(title: '周末操场慢跑解压', pinned: true),
+      );
+      expect(
+        controller.memories.firstWhere((m) => m.id == created.id).title,
+        '周末操场慢跑解压',
+      );
+
+      final persisted = await storage.loadMemories();
+      expect(persisted.any((m) => m.title == '周末操场慢跑解压'), isTrue);
+
+      await controller.deleteMemory(created.id);
+      expect(controller.memories.length, 5);
+    });
+
+    test('adds vocabulary, detects spoken hits, and upgrades mastery status', () async {
+      final added = await controller.addVocab(
+        word: 'eloquent',
+        phonetic: '/ˈeləkwənt/',
+        meaningZh: '雄辩的；表达富有感染力的',
+        activeToday: true,
+      );
+      expect(controller.vocab.length, 7);
+      expect(controller.activeTodayVocab.any((v) => v.id == added.id), isTrue);
+
+      await controller.startSession(scenario: DemoScenario.useTodaysWords);
+      await controller.sendUserMessage(
+        'I try not to procrastinate because I want to stay resilient and eloquent.',
+      );
+
+      final proc = controller.vocab.firstWhere(
+        (v) => v.word == 'procrastinate',
+      );
+      final resil = controller.vocab.firstWhere((v) => v.word == 'resilient');
+      final eloq = controller.vocab.firstWhere((v) => v.word == 'eloquent');
+
+      expect(proc.spokenCount, 1);
+      expect(proc.status, VocabStatus.spokenInChat);
+      expect(resil.spokenCount, 1);
+      expect(eloq.spokenCount, 1);
+
+      final userTurn = controller.currentTranscript.firstWhere((t) => t.isUser);
+      expect(
+        userTurn.highlightedVocab,
+        containsAll(<String>['procrastinate', 'resilient', 'eloquent']),
+      );
+    });
+
+    test('multi-turn Demo session meets floor goal, fires celebration, and crystallizes memories + polish cards', () async {
+      final pulses = <MemoryPulseEvent>[];
+      final pulseSub = controller.pulseEvents.listen(pulses.add);
+
+      final initialMemoriesCount = controller.memories.length;
+      final initialPolishCount = controller.polishCards.length;
+      final initialEpisodesCount = controller.episodes.length;
+
+      await controller.startSession(scenario: DemoScenario.postExamDebrief);
+      expect(controller.isSessionActive, isTrue);
+      expect(controller.orbState, OrbState.listening);
+      expect(controller.currentTranscript.length, 1); // Opening greeting
+
+      await controller.sendUserMessage(
+        'Walking out of that database exam felt amazing, I want to keep the momentum.',
+      );
+      await controller.sendUserMessage(
+        'Sometimes I procrastinate when chapters feel overwhelmed and huge.',
+      );
+      await controller.sendUserMessage(
+        'My head feels foggy today, I cannot articulate my thoughts smoothly yet.',
+      );
+
+      // Floor goal met after 3 user turns!
+      expect(controller.todayProgress.turnsCount, 3);
+      expect(controller.todayProgress.floorMet, isTrue);
+      expect(controller.celebrationCounter, 1);
+      expect(controller.floorJustMetInSession, isTrue);
+      expect(controller.currentStreakDays, 5); // 4 prior days + today
+
+      final reflection = await controller.endSession();
+      expect(reflection, isNotNull);
+      expect(controller.isSessionActive, isFalse);
+      expect(controller.orbState, OrbState.idle);
+
+      expect(controller.episodes.length, initialEpisodesCount + 1);
+      expect(controller.memories.length, greaterThan(initialMemoriesCount));
+      expect(controller.polishCards.length, greaterThan(initialPolishCount));
+      expect(reflection!.extractedMemories, isNotEmpty);
+      expect(reflection.generatedPolishCards, isNotEmpty);
+      expect(reflection.floorNewlyMet, isTrue);
+
+      // Flush async broadcast stream delivery microtasks before asserting pulses.
+      await Future<void>.delayed(Duration.zero);
+
+      // Verify micro-toast pulse stream emitted floorMet, memorySaved, polishReady
+      final kinds = pulses.map((p) => p.kind).toSet();
+      expect(kinds, contains(MemoryPulseKind.floorMet));
+      expect(kinds, contains(MemoryPulseKind.vocabHit));
+      expect(kinds, contains(MemoryPulseKind.memorySaved));
+      expect(kinds, contains(MemoryPulseKind.polishReady));
+
+      // Verify offline bilingual bridge
+      final howTo = await controller.askHowDoYouSay('脑子突然卡壳忘词了');
+      expect(howTo.casualOption, isNotEmpty);
+      expect(howTo.polishedOption, isNotEmpty);
+      expect(howTo.sourceIsDemo, isTrue);
+
+      await pulseSub.cancel();
+    });
+  });
+
+  group('GeminiLiveService auto-resume & GeminiRestService HTTP diagnostics', () {
+    test('automatically reconnects with latest handle after sessionResumptionUpdate + goAway', () async {
+      final createdChannels = <_FakeWebSocketChannel>[];
+      final live = GeminiLiveService(
+        channelFactory: (Uri uri) {
+          final ch = _FakeWebSocketChannel();
+          createdChannels.add(ch);
+          return ch;
+        },
+      );
+
+      final events = <GeminiLiveEvent>[];
+      final sub = live.events.listen(events.add);
+
+      const settings = AppSettings(
+        apiKey: 'live-test-key',
+        enableContextCompression: true,
+        enableSessionResumption: true,
+      );
+
+      await live.connect(
+        settings: settings,
+        systemInstruction: 'You are Vela.',
+      );
+
+      expect(createdChannels, hasLength(1));
+      final firstSetup = jsonDecode(
+        createdChannels.first.sentFrames.single as String,
+      ) as Map<String, dynamic>;
+      expect(
+        (firstSetup['setup'] as Map<String, dynamic>)['sessionResumption'],
+        equals(<String, dynamic>{}),
+      );
+
+      // Server confirms setup, sends resumption handle, then issues goAway!
+      createdChannels.first.emitServerFrame(jsonEncode(<String, dynamic>{
+        'setupComplete': <String, dynamic>{},
+      }));
+      createdChannels.first.emitServerFrame(jsonEncode(<String, dynamic>{
+        'sessionResumptionUpdate': <String, dynamic>{
+          'newHandle': 'seamless_token_v2',
+          'resumable': true,
+        },
+      }));
+      createdChannels.first.emitServerFrame(jsonEncode(<String, dynamic>{
+        'goAway': <String, dynamic>{'timeLeft': '5s'},
+      }));
+
+      // Wait for proactive 150ms goAway handoff timer to open 2nd socket.
+      await Future<void>.delayed(const Duration(milliseconds: 260));
+
+      expect(createdChannels, hasLength(2));
+      expect(live.reconnectCount, 1);
+      expect(live.resumptionHandle, 'seamless_token_v2');
+
+      final secondSetup = jsonDecode(
+        createdChannels[1].sentFrames.single as String,
+      ) as Map<String, dynamic>;
+      expect(
+        (secondSetup['setup'] as Map<String, dynamic>)['sessionResumption'],
+        equals(<String, dynamic>{'handle': 'seamless_token_v2'}),
+      );
+
+      await sub.cancel();
+      await live.dispose();
+    });
+
+    test('GeminiRestService probes connection and parses structured JSON responses', () async {
+      final mockClient = MockClient((http.Request req) async {
+        expect(req.url.host, 'proxy.vela.dev');
+        expect(req.url.port, 8443);
+        expect(req.url.queryParameters['key'], 'rest-key');
+
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        final contents = body['contents'] as List<dynamic>;
+        final firstText =
+            (((contents.first as Map<String, dynamic>)['parts'] as List).first
+                    as Map<String, dynamic>)['text']
+                .toString();
+
+        if (firstText.contains('Reply with OK.')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'candidates': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'content': <String, dynamic>{
+                    'parts': <Map<String, dynamic>>[
+                      <String, dynamic>{'text': 'OK'},
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+          );
+        }
+
+        // How do you say response
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'candidates': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'content': <String, dynamic>{
+                  'parts': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'text': jsonEncode(<String, dynamic>{
+                        'casualOption': "I'm honestly just coasting today.",
+                        'polishedOption':
+                            "I've decided to take my foot off the gas today.",
+                        'nuanceTip': 'coasting 更符合朋友间松弛口语。',
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+          headers: const <String, String>{
+            'content-type': 'application/json; charset=utf-8',
+          },
+        );
+      });
+
+      final rest = GeminiRestService(client: mockClient);
+      const settings = AppSettings(
+        apiKey: 'rest-key',
+        customHost: 'proxy.vela.dev:8443',
+        useTls: true,
+        preferDemoMode: false,
+      );
+
+      final probe = await rest.testConnection(settings);
+      expect(probe.ok, isTrue);
+      expect(probe.statusCode, 200);
+
+      final phrase = await rest.howDoYouSay(
+        chinesePhrase: '今天想稍微摆烂一下',
+        settings: settings,
+      );
+      expect(phrase.casualOption, contains('coasting'));
+      expect(phrase.polishedOption, isNotEmpty);
+      expect(phrase.sourceIsDemo, isFalse);
+
+      rest.dispose();
+    });
+  });
+
+  group('VelaSpeechSynthesizer orchestration in VelaController', () {
+    test(
+      'primes & speaks Demo replies, synchronizes Orb state, handles mute, replay, interrupt & endSession',
+      () async {
+        final mockTts = _MockSpeechSynthesizer();
+        final controller = VelaController(
+          storage: InMemoryVelaStorage(),
+          audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()),
+          demoEngine: DemoCompanionEngine(chunkDelay: Duration.zero),
+          speechSynthesizer: mockTts,
+          clock: () => DateTime(2026, 12, 8, 22, 0),
+        );
+        addTearDown(controller.dispose);
+        await controller.initialize();
+        // Early pre-warming of browser voice catalog during initialize()
+        expect(mockTts.primeCount, 1);
+
+        // 1. Start session: primes synchronously and speaks opening greeting
+        await controller.startSession(scenario: DemoScenario.postExamDebrief);
+        expect(mockTts.primeCount, greaterThanOrEqualTo(2));
+        expect(mockTts.spokenTexts, hasLength(1));
+        expect(mockTts.lastVoicePersona, controller.settings.voiceName);
+
+        // Captions finished streaming, yet TTS is still speaking -> Orb stays speaking!
+        expect(mockTts.isSpeaking, isTrue);
+        expect(controller.orbState, OrbState.speaking);
+
+        // When TTS completes -> Orb transitions smoothly back to listening
+        mockTts.completeCurrentUtterance();
+        expect(controller.orbState, OrbState.listening);
+
+        // 2. Sending a new user message cancels any active speech first, then speaks new reply
+        final stopsBeforeSend = mockTts.stopCount;
+        await controller.sendUserMessage(
+          'I keep procrastinating on grad prep.',
+        );
+        expect(mockTts.stopCount, greaterThan(stopsBeforeSend));
+        expect(mockTts.spokenTexts, hasLength(2));
+        expect(controller.orbState, OrbState.speaking);
+
+        // 3. Interrupting speaking immediately calls stop() & returns Orb to listening
+        final stopsBeforeInterrupt = mockTts.stopCount;
+        await controller.interruptSpeaking();
+        expect(mockTts.stopCount, greaterThan(stopsBeforeInterrupt));
+        expect(mockTts.isSpeaking, isFalse);
+        expect(controller.orbState, OrbState.listening);
+
+        // 4. Muting speaker immediately calls stop() and suppresses speech on subsequent replies
+        await controller.sendUserMessage('Let us keep this momentum going.');
+        expect(mockTts.spokenTexts, hasLength(3));
+        expect(controller.orbState, OrbState.speaking);
+
+        final stopsBeforeMute = mockTts.stopCount;
+        await controller.toggleSpeakerMute();
+        expect(controller.isSpeakerMuted, isTrue);
+        expect(mockTts.stopCount, greaterThan(stopsBeforeMute));
+        expect(controller.orbState, OrbState.listening);
+
+        await controller.sendUserMessage('Testing silent muted turn.');
+        expect(mockTts.spokenTexts, hasLength(3)); // Still 3 — not spoken while muted!
+        expect(controller.orbState, OrbState.listening);
+
+        // 5. Replaying a sentence unmutes, primes, and speaks aloud
+        await controller.replayMessageVoice('Replay this crisp English line.');
+        expect(controller.isSpeakerMuted, isFalse);
+        expect(mockTts.spokenTexts, hasLength(4));
+        expect(mockTts.spokenTexts.last, 'Replay this crisp English line.');
+        expect(controller.orbState, OrbState.speaking);
+
+        // 6. Ending session cleanly stops speech synthesis
+        final stopsBeforeEnd = mockTts.stopCount;
+        await controller.endSession();
+        expect(mockTts.stopCount, greaterThan(stopsBeforeEnd));
+        expect(mockTts.isSpeaking, isFalse);
+        expect(controller.orbState, OrbState.idle);
+      },
+    );
+
+    test(
+      'DemoCompanionEngine.streamReply streams character-by-character with prosody amplitude',
+      () async {
+        final engine = DemoCompanionEngine(chunkDelay: Duration.zero);
+        const sample = 'Hey, keep rolling!';
+        final chunks = await engine.streamReply(sample).toList();
+
+        expect(chunks.length, sample.runes.length);
+        for (var i = 0; i < chunks.length; i++) {
+          expect(chunks[i].accumulatedText, sample.substring(0, i + 1));
+          expect(chunks[i].isFinal, i == chunks.length - 1);
+        }
+
+        // Comma pause drops amplitude softly to 0.14
+        final commaIdx = sample.indexOf(',');
+        expect(chunks[commaIdx].amplitude, 0.14);
+
+        // Active letter modulates within organic speech band 0.28..0.86
+        final letterIdx = sample.indexOf('k');
+        expect(chunks[letterIdx].amplitude, inInclusiveRange(0.28, 0.86));
+
+        // Final chunk rests cleanly at 0.0
+        expect(chunks.last.amplitude, 0.0);
+        expect(chunks.last.accumulatedText, sample);
+      },
+    );
+  });
+}
+
+class _MockSpeechSynthesizer implements VelaSpeechSynthesizer {
+  int primeCount = 0;
+  int stopCount = 0;
+  final List<String> spokenTexts = <String>[];
+  String? lastVoicePersona;
+
+  bool _speaking = false;
+  VoidCallback? _pendingOnComplete;
+  Completer<void>? _pendingCompleter;
+
+  @override
+  bool get isSupported => true;
+
+  @override
+  bool get isSpeaking => _speaking;
+
+  @override
+  void prime() {
+    primeCount += 1;
+  }
+
+  @override
+  Future<void> speak(
+    String text, {
+    required String voicePersona,
+    double rate = 1.0,
+    VoidCallback? onStart,
+    VoidCallback? onComplete,
+  }) {
+    spokenTexts.add(text);
+    lastVoicePersona = voicePersona;
+    _speaking = true;
+    _pendingOnComplete = onComplete;
+    _pendingCompleter = Completer<void>();
+    onStart?.call();
+    return _pendingCompleter!.future;
+  }
+
+  void completeCurrentUtterance() {
+    if (!_speaking) return;
+    _speaking = false;
+    final cb = _pendingOnComplete;
+    final c = _pendingCompleter;
+    _pendingOnComplete = null;
+    _pendingCompleter = null;
+    cb?.call();
+    if (c != null && !c.isCompleted) {
+      c.complete();
+    }
+  }
+
+  @override
+  Future<void> stop() async {
+    stopCount += 1;
+    _speaking = false;
+    _pendingOnComplete = null;
+    final c = _pendingCompleter;
+    _pendingCompleter = null;
+    if (c != null && !c.isCompleted) {
+      c.complete();
+    }
+  }
+
+  @override
+  void dispose() {
+    _speaking = false;
+    _pendingOnComplete = null;
+  }
+}
+
+class _NoopPcmPlayer implements VelaPcmPlayer {
+  @override
+  Future<void> dispose() async {}
+
+  @override
+  Future<void> enqueuePcm24k(Uint8List pcmBytes) async {}
+
+  @override
+  Future<void> flush() async {}
+
+  @override
+  Future<void> interrupt() async {}
+
+  @override
+  Stream<double> get outputAmplitudeStream => const Stream<double>.empty();
+
+  @override
+  Future<void> unlock() async {}
+}
+
+class _FakeWebSocketChannel implements WebSocketChannel {
+  final StreamController<dynamic> _incoming = StreamController<dynamic>.broadcast();
+  final List<dynamic> sentFrames = <dynamic>[];
+  late final _FakeWebSocketSink _sink = _FakeWebSocketSink(sentFrames);
+
+  void emitServerFrame(dynamic frame) {
+    if (!_incoming.isClosed) {
+      _incoming.add(frame);
+    }
+  }
+
+  @override
+  Future<void> get ready => Future<void>.value();
+
+  @override
+  int? get closeCode => null;
+
+  @override
+  String? get closeReason => null;
+
+  @override
+  String? get protocol => null;
+
+  @override
+  Stream<dynamic> get stream => _incoming.stream;
+
+  @override
+  WebSocketSink get sink => _sink;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeWebSocketSink implements WebSocketSink {
+  _FakeWebSocketSink(this._sent);
+
+  final List<dynamic> _sent;
+  final Completer<void> _done = Completer<void>();
+
+  @override
+  void add(dynamic data) => _sent.add(data);
+
+  @override
+  void addError(Object error, [StackTrace? stackTrace]) {}
+
+  @override
+  Future<dynamic> addStream(Stream<dynamic> stream) async {
+    await for (final item in stream) {
+      _sent.add(item);
+    }
+  }
+
+  @override
+  Future<dynamic> close([int? closeCode, String? closeReason]) async {
+    if (!_done.isCompleted) _done.complete();
+  }
+
+  @override
+  Future<dynamic> get done => _done.future;
+}
