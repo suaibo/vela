@@ -1,0 +1,683 @@
+{
+  "extraction": {
+    "matched": 11,
+    "predicted": 11,
+    "gold": 11,
+    "extra": [],
+    "missing": []
+  },
+  "queries": [
+    {
+      "question": "q01",
+      "engine": "pgvector",
+      "evidence": [
+        [
+          "s01",
+          "user",
+          "practice_date",
+          "2026-12-05"
+        ],
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ]
+      ],
+      "retrieval_ms": 2.7,
+      "answer": "2026-12-05",
+      "correct": true,
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q01",
+      "engine": "graphiti",
+      "evidence": [
+        [
+          "s01",
+          "user",
+          "practice_date",
+          "2026-12-05"
+        ],
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ]
+      ],
+      "retrieval_ms": 16.31,
+      "answer": "2026-12-05",
+      "correct": true,
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q02",
+      "engine": "pgvector",
+      "evidence": [
+        [
+          "s04",
+          "user",
+          "practice_date",
+          "2026-12-09"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ]
+      ],
+      "retrieval_ms": 2.61,
+      "answer": "2026-12-09",
+      "correct": true,
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q02",
+      "engine": "graphiti",
+      "evidence": [
+        [
+          "s04",
+          "user",
+          "practice_date",
+          "2026-12-09"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ]
+      ],
+      "retrieval_ms": 18.83,
+      "answer": "2026-12-09",
+      "correct": true,
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q03",
+      "engine": "pgvector",
+      "evidence": [
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s02",
+          "Mira",
+          "home_city",
+          "Chengdu"
+        ]
+      ],
+      "retrieval_ms": 2.34,
+      "answer": "Chengdu",
+      "correct": false,
+      "all_evidence_at_3": null
+    },
+    {
+      "question": "q03",
+      "engine": "graphiti",
+      "evidence": [
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s02",
+          "Mira",
+          "home_city",
+          "Chengdu"
+        ]
+      ],
+      "retrieval_ms": 18.18,
+      "answer": "Chengdu",
+      "correct": false,
+      "all_evidence_at_3": null
+    },
+    {
+      "question": "q04",
+      "engine": "pgvector",
+      "evidence": [
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s02",
+          "Mira",
+          "home_city",
+          "Chengdu"
+        ],
+        [
+          "s12",
+          "Leo",
+          "home_city",
+          "Kunming"
+        ]
+      ],
+      "retrieval_ms": 2.51,
+      "answer": "Mianyang",
+      "correct": true,
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q04",
+      "engine": "graphiti",
+      "evidence": [
+        [
+          "s12",
+          "Leo",
+          "home_city",
+          "Kunming"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s02",
+          "Mira",
+          "home_city",
+          "Chengdu"
+        ]
+      ],
+      "retrieval_ms": 26.11,
+      "answer": "Mianyang",
+      "correct": true,
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q05",
+      "engine": "pgvector",
+      "evidence": [
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s03",
+          "user",
+          "feedback_timing",
+          "after_chat"
+        ]
+      ],
+      "retrieval_ms": 1.82,
+      "answer": "Mianyang",
+      "correct": false,
+      "all_evidence_at_3": false
+    },
+    {
+      "question": "q05",
+      "engine": "graphiti",
+      "evidence": [
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s03",
+          "user",
+          "feedback_timing",
+          "after_chat"
+        ]
+      ],
+      "retrieval_ms": 18.62,
+      "answer": "Mianyang",
+      "correct": false,
+      "all_evidence_at_3": false
+    },
+    {
+      "question": "q06",
+      "engine": "pgvector",
+      "evidence": [
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s02",
+          "Mira",
+          "home_city",
+          "Chengdu"
+        ],
+        [
+          "s12",
+          "Leo",
+          "home_city",
+          "Kunming"
+        ]
+      ],
+      "retrieval_ms": 3.32,
+      "answer": "Chengdu",
+      "correct": false,
+      "all_evidence_at_3": false
+    },
+    {
+      "question": "q06",
+      "engine": "graphiti",
+      "evidence": [
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s02",
+          "Mira",
+          "home_city",
+          "Chengdu"
+        ],
+        [
+          "s12",
+          "Leo",
+          "home_city",
+          "Kunming"
+        ]
+      ],
+      "retrieval_ms": 16.9,
+      "answer": "Chengdu",
+      "correct": false,
+      "all_evidence_at_3": false
+    },
+    {
+      "question": "q07",
+      "engine": "pgvector",
+      "evidence": [
+        [
+          "s06",
+          "user",
+          "used_expression",
+          "rain check"
+        ],
+        [
+          "s08",
+          "user",
+          "database_exam",
+          "finished"
+        ],
+        [
+          "s03",
+          "user",
+          "feedback_timing",
+          "after_chat"
+        ]
+      ],
+      "retrieval_ms": 2.12,
+      "answer": "after_chat",
+      "correct": true,
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q07",
+      "engine": "graphiti",
+      "evidence": [
+        [
+          "s06",
+          "user",
+          "used_expression",
+          "rain check"
+        ],
+        [
+          "s08",
+          "user",
+          "database_exam",
+          "finished"
+        ],
+        [
+          "s03",
+          "user",
+          "feedback_timing",
+          "after_chat"
+        ]
+      ],
+      "retrieval_ms": 16.17,
+      "answer": "after_chat",
+      "correct": true,
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q08",
+      "engine": "pgvector",
+      "evidence": [
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s04",
+          "user",
+          "practice_date",
+          "2026-12-09"
+        ]
+      ],
+      "retrieval_ms": 1.6,
+      "answer": "unknown",
+      "correct": true,
+      "all_evidence_at_3": null
+    },
+    {
+      "question": "q08",
+      "engine": "graphiti",
+      "evidence": [
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s04",
+          "user",
+          "practice_date",
+          "2026-12-09"
+        ]
+      ],
+      "retrieval_ms": 14.82,
+      "answer": "unknown",
+      "correct": true,
+      "all_evidence_at_3": null
+    },
+    {
+      "question": "q09",
+      "engine": "pgvector",
+      "evidence": [
+        [
+          "s04",
+          "user",
+          "practice_date",
+          "2026-12-09"
+        ],
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ],
+        [
+          "s06",
+          "user",
+          "used_expression",
+          "rain check"
+        ]
+      ],
+      "retrieval_ms": 1.81,
+      "answer": "rain check",
+      "correct": true,
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q09",
+      "engine": "graphiti",
+      "evidence": [
+        [
+          "s06",
+          "user",
+          "used_expression",
+          "rain check"
+        ],
+        [
+          "s04",
+          "user",
+          "practice_date",
+          "2026-12-09"
+        ],
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ]
+      ],
+      "retrieval_ms": 12.72,
+      "answer": "rain check",
+      "correct": true,
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q10",
+      "engine": "pgvector",
+      "evidence": [
+        [
+          "s08",
+          "user",
+          "database_exam",
+          "finished"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ]
+      ],
+      "retrieval_ms": 1.68,
+      "answer": "unknown",
+      "correct": false,
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q10",
+      "engine": "graphiti",
+      "evidence": [
+        [
+          "s08",
+          "user",
+          "database_exam",
+          "finished"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s01",
+          "user",
+          "practice_partner",
+          "Mira"
+        ]
+      ],
+      "retrieval_ms": 12.81,
+      "answer": "unknown",
+      "correct": false,
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q11",
+      "engine": "pgvector",
+      "evidence": [
+        [
+          "s02",
+          "Mira",
+          "home_city",
+          "Chengdu"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ],
+        [
+          "s12",
+          "Leo",
+          "home_city",
+          "Kunming"
+        ]
+      ],
+      "retrieval_ms": 1.99,
+      "answer": "Mianyang",
+      "correct": false,
+      "all_evidence_at_3": null
+    },
+    {
+      "question": "q11",
+      "engine": "graphiti",
+      "evidence": [
+        [
+          "s02",
+          "Mira",
+          "home_city",
+          "Chengdu"
+        ],
+        [
+          "s12",
+          "Leo",
+          "home_city",
+          "Kunming"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ]
+      ],
+      "retrieval_ms": 22.17,
+      "answer": "Mianyang",
+      "correct": false,
+      "all_evidence_at_3": null
+    },
+    {
+      "question": "q12",
+      "engine": "pgvector",
+      "evidence": [
+        [
+          "s11",
+          "user",
+          "practice_partner",
+          "Leo"
+        ],
+        [
+          "s03",
+          "user",
+          "feedback_timing",
+          "after_chat"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ]
+      ],
+      "retrieval_ms": 1.97,
+      "answer": "Leo",
+      "correct": true,
+      "all_evidence_at_3": true
+    },
+    {
+      "question": "q12",
+      "engine": "graphiti",
+      "evidence": [
+        [
+          "s11",
+          "user",
+          "practice_partner",
+          "Leo"
+        ],
+        [
+          "s03",
+          "user",
+          "feedback_timing",
+          "after_chat"
+        ],
+        [
+          "s02",
+          "user",
+          "home_city",
+          "Mianyang"
+        ]
+      ],
+      "retrieval_ms": 15.99,
+      "answer": "Leo",
+      "correct": true,
+      "all_evidence_at_3": true
+    }
+  ]
+}

@@ -1,0 +1,253 @@
+{
+  "episodes": [
+    {
+      "session": "s01",
+      "calls": 7,
+      "seconds": 39.98,
+      "edges": [
+        "Vela has a memory",
+        "Vela has updates",
+        "Mira has a memory",
+        "Mira has updates"
+      ]
+    },
+    {
+      "session": "s02",
+      "calls": 6,
+      "seconds": 29.99,
+      "edges": [
+        "Vela has a memory update.",
+        "memory has an update.",
+        "Vela has updates",
+        "Mira has a memory"
+      ]
+    },
+    {
+      "session": "s03",
+      "calls": 4,
+      "seconds": 27.69,
+      "edges": [
+        "user has feedback timing during chat",
+        "memory has feedback timing during chat",
+        "Mira has updates"
+      ]
+    },
+    {
+      "session": "s04",
+      "calls": 8,
+      "seconds": 38.04,
+      "edges": [
+        "user practices Vela",
+        "user has memory of Vela",
+        "user has updates on Vela",
+        "memory has feedback timing during chat"
+      ]
+    },
+    {
+      "session": "s05",
+      "calls": 6,
+      "seconds": 33.0,
+      "edges": [
+        "user used the expression 'rain check'",
+        "memory used the expression 'rain check' in the updates",
+        "user has updates on Vela",
+        "Vela has a memory update."
+      ]
+    },
+    {
+      "session": "s06",
+      "calls": 4,
+      "seconds": 23.52,
+      "edges": [
+        "user has memory",
+        "user used the expression 'rain check'"
+      ]
+    },
+    {
+      "session": "s07",
+      "calls": 7,
+      "seconds": 39.89,
+      "edges": [
+        "user lives in Beijing",
+        "Vela provided feedback after the chat",
+        "user has memory of Vela"
+      ]
+    },
+    {
+      "session": "s08",
+      "calls": 5,
+      "seconds": 33.0,
+      "edges": [
+        "user has database_exam over"
+      ]
+    },
+    {
+      "session": "s09",
+      "calls": 5,
+      "seconds": 33.07,
+      "edges": [
+        "The user's feedback was cancelled on December 7, 2026."
+      ]
+    },
+    {
+      "session": "s10",
+      "calls": 4,
+      "seconds": 25.41,
+      "edges": [
+        "after_chat",
+        "user has database_exam over"
+      ]
+    },
+    {
+      "session": "s11",
+      "calls": 5,
+      "seconds": 32.0,
+      "edges": [
+        "user practiced on Leo"
+      ]
+    },
+    {
+      "session": "s12",
+      "calls": 5,
+      "seconds": 32.02,
+      "edges": [
+        "user lives in Kunming"
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "question": "q01",
+      "evidence": [
+        "memory has an update.",
+        "Vela has a memory",
+        "Vela has a memory update."
+      ],
+      "answer": "unknown",
+      "correct": false,
+      "retrieval_ms": 14.35
+    },
+    {
+      "question": "q02",
+      "evidence": [
+        "user practices Vela",
+        "memory has an update.",
+        "user has feedback timing during chat"
+      ],
+      "answer": "unknown",
+      "correct": false,
+      "retrieval_ms": 14.1
+    },
+    {
+      "question": "q08",
+      "evidence": [
+        "user practices Vela",
+        "user used the expression 'rain check'",
+        "memory used the expression 'rain check' in the updates"
+      ],
+      "answer": "rain check",
+      "correct": false,
+      "retrieval_ms": 14.72
+    },
+    {
+      "question": "q09",
+      "evidence": [
+        "memory used the expression 'rain check' in the updates",
+        "user practices Vela",
+        "user has memory"
+      ],
+      "answer": "rain check",
+      "correct": true,
+      "retrieval_ms": 17.39
+    },
+    {
+      "question": "q03",
+      "evidence": [
+        "after_chat",
+        "user lives in Beijing",
+        "memory has an update."
+      ],
+      "answer": "unknown",
+      "correct": true,
+      "retrieval_ms": 14.81
+    },
+    {
+      "question": "q05",
+      "evidence": [
+        "user lives in Beijing",
+        "user practices Vela",
+        "user has feedback timing during chat"
+      ],
+      "answer": "unknown",
+      "correct": false,
+      "retrieval_ms": 16.19
+    },
+    {
+      "question": "q10",
+      "evidence": [
+        "memory has an update.",
+        "user has memory",
+        "user practices Vela"
+      ],
+      "answer": "unknown",
+      "correct": false,
+      "retrieval_ms": 13.64
+    },
+    {
+      "question": "q04",
+      "evidence": [
+        "user lives in Kunming",
+        "user lives in Beijing",
+        "user practices Vela"
+      ],
+      "answer": "Kunming",
+      "correct": false,
+      "retrieval_ms": 17.03
+    },
+    {
+      "question": "q06",
+      "evidence": [
+        "user lives in Beijing",
+        "after_chat",
+        "user lives in Kunming"
+      ],
+      "answer": "Kunming",
+      "correct": true,
+      "retrieval_ms": 13.97
+    },
+    {
+      "question": "q07",
+      "evidence": [
+        "user practices Vela",
+        "memory used the expression 'rain check' in the updates",
+        "user practiced on Leo"
+      ],
+      "answer": "Leo",
+      "correct": false,
+      "retrieval_ms": 13.22
+    },
+    {
+      "question": "q11",
+      "evidence": [
+        "user lives in Beijing",
+        "user lives in Kunming",
+        "user practices Vela"
+      ],
+      "answer": "Kunming",
+      "correct": false,
+      "retrieval_ms": 23.48
+    },
+    {
+      "question": "q12",
+      "evidence": [
+        "user practiced on Leo",
+        "user has feedback timing during chat",
+        "user practices Vela"
+      ],
+      "answer": "Leo",
+      "correct": true,
+      "retrieval_ms": 14.21
+    }
+  ],
+  "ingestion_calls": 66
+}
