@@ -37,7 +37,19 @@
 
 [Compose 配置](../backend/compose.yaml)一起运行个人 API、pgvector 和 llama.cpp。API 在数据库就绪后执行已有迁移，启动检查会实际探测数据库、Qwen 和 E5。只向主机的 `127.0.0.1:56441` 发布 API，模型文件只读挂载，数据库使用具名卷。采用 Docker Compose 的依赖就绪顺序和停止服务保留容器数据的做法。[启动顺序](https://docs.docker.com/compose/how-tos/startup-order/) · [停止服务](https://docs.docker.com/reference/cli/docker/compose/stop/) · [docker-database skill](https://www.skills.sh/mwguerra/claude-code-plugins/docker-database)
 
-准备本地模型和两个稳定凭据 `POSTGRES_PASSWORD`、`VELA_MEMORY_TOKEN` 后，在仓库根目录运行 `docker compose -f backend/compose.yaml up -d --build --wait`，结束通话并收到保存回执后运行 `docker compose -f backend/compose.yaml stop`。默认库容器名和卷名沿用 `vela-personal-db`、`vela-personal-data`。已有手动启动的同名容器可继续使用下方流程，接管前保留原密码、卷和经过恢复验证的备份。
+日常使用时先启动 Docker Desktop，在仓库根目录运行以下 PowerShell 命令。首次启动需要本地的 `qwen.gguf`、`e5.onnx`、`e5-tokenizer.json`。默认从仓库的 `.bench-env` 读取，也可在 start 命令后加 `--models D:\VelaModels`。启动器只依赖 Python 标准库和 Docker Compose。[模型准备与校验](../backend/eval/mixed/README.md) · [启动器](../backend/ops/personal.py)
+
+```powershell
+.\.bench-env\Scripts\python.exe -B backend/ops/personal.py start
+.\.bench-env\Scripts\python.exe -B backend/ops/personal.py status
+flutter run -d chrome --dart-define-from-file="$env:LOCALAPPDATA/Vela/vela-personal/client.json"
+# 通话结束并收到保存回执后
+.\.bench-env\Scripts\python.exe -B backend/ops/personal.py stop
+```
+
+新库首次启动会生成密码和单人令牌。把当前用户目录 `%LOCALAPPDATA%\Vela\vela-personal\service.json` 与数据库备份分别保管。该文件含明文凭据，Flutter 专用的 `client.json` 只含回环地址和访问令牌。启动器从主机用该令牌检查数据库、提取模型和向量模型都已就绪再报告成功。两个并发的启停操作会互斥。[Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/) · [docker-compose skill](https://www.skills.sh/danieldxd/myapp-skills/docker-compose)
+
+默认数据库容器和卷分别为 `vela-personal-db`、`vela-personal-data`。配置遗失而卷仍存在时，应恢复备份的配置，或在启动进程中提供原 `POSTGRES_PASSWORD` 和 `VELA_MEMORY_TOKEN`。启动失败会停下本次拉起的服务，保留数据卷。已有手动启动的同名容器可以继续走下方手动流程，启动器不会自动接管。
 
 从实际 Linux API 镜像给独立 Compose 项目做了两场 37 轮干扰后的澄清。第一场只选 Nina 就挂断，停下全部三个服务，重新启动后仍是三条原事实。第二场明确将 Nina 更正为 Nia，移除容器和网络、保留同一卷，再创建三个新容器，仍查到搭档 Nia 住 Bern，Marta 住 Lund。两场都重发原提交并核对回执、住址及来源；另核对未授权访问被拒、数据库和模型均没有发布主机端口。复跑 `.bench-env/Scripts/python.exe -B backend/eval/personal_stack.py`。[实测入口](../backend/eval/personal_stack.py)
 

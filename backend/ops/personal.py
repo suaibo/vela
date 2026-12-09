@@ -1,0 +1,135 @@
+"""Start or stop one owner's local memory service. Only Docker Compose and Python are required."""
+import argparse
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import re
+from secrets import token_urlsafe
+import subprocess
+from tempfile import NamedTemporaryFile
+from urllib.request import ProxyHandler, Request, build_opener
+
+
+BACKEND = Path(__file__).resolve().parents[1]
+
+
+def default_state():
+    if os.name == "nt":
+        return Path(os.environ["LOCALAPPDATA"]) / "Vela"
+    return Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "vela"
+
+
+@contextmanager
+def exclusive_operation(directory):
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (directory / "service.lock").open("a+b") as lock:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise SystemExit("Another start or stop is in progress for this profile.") from None
+        yield
+
+
+def write_private(path, data):
+    # NamedTemporaryFile creates a private file before it receives any credentials.
+    output = NamedTemporaryFile(mode="w", encoding="utf8", dir=path.parent, delete=False)
+    temporary = Path(output.name)
+    try:
+        with output:
+            json.dump(data, output)
+            output.flush()
+            os.fsync(output.fileno())
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def configuration(directory, project, port):
+    path = directory / "service.json"
+    new_volume = False
+    if path.exists():
+        config = json.loads(path.read_text(encoding="utf8"))
+        if port is not None and config["port"] != port:
+            raise SystemExit("This profile already has an API port. Check its client.json.")
+    else:
+        password, token = os.environ.get("POSTGRES_PASSWORD"), os.environ.get("VELA_MEMORY_TOKEN")
+        volumes = subprocess.check_output(["docker", "volume", "ls", "--format", "{{.Name}}"], text=True).splitlines()
+        new_volume = project + "-data" not in volumes
+        if not new_volume and not (password and token):
+            raise SystemExit("A data volume already exists. Supply its original POSTGRES_PASSWORD and VELA_MEMORY_TOKEN.")
+        config = {"port": port or 56441, "password": password or token_urlsafe(32), "token": token or token_urlsafe(32)}
+    if (not isinstance(config.get("port"), int) or not 1 <= config["port"] <= 65535 or
+            not isinstance(config.get("password"), str) or not config["password"] or
+            any(c in config["password"] for c in "\r\n\0") or
+            not isinstance(config.get("token"), str) or not re.fullmatch(r"[!-~]+", config["token"])):
+        raise SystemExit("Invalid API port, database password or bearer token in the personal configuration.")
+    # Record new credentials before Docker can initialize a database with them.
+    if new_volume:
+        write_private(path, config)
+    return config
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("start", "stop", "status"))
+    parser.add_argument("--project", default="vela-personal")
+    parser.add_argument("--state-root", type=Path, default=default_state())
+    parser.add_argument("--models", type=Path, default=os.environ.get("VELA_MODELS") or BACKEND.parent / ".bench-env")
+    parser.add_argument("--port", type=int, help="API port on first start (default 56441)")
+    args = parser.parse_args()
+    if not re.fullmatch("[a-z0-9][a-z0-9_-]{0,47}", args.project):
+        parser.error("Invalid local Compose project name.")
+    if args.port is not None and not 1 <= args.port <= 65535:
+        parser.error("Port must be in the range 1–65535.")
+
+    directory = args.state_root / args.project
+    cmd = ["docker", "compose", "-p", args.project, "-f", str(BACKEND / "compose.yaml")]
+    if args.action == "status":
+        subprocess.run([*cmd, "ps", "--all"], check=True)
+        return
+    with exclusive_operation(directory):
+        if args.action == "stop":
+            subprocess.run([*cmd, "stop"], check=True)
+            return
+        models = args.models.resolve()
+        for filename in ("qwen.gguf", "e5.onnx", "e5-tokenizer.json"):
+            if not (models / filename).is_file():
+                raise SystemExit(f"Missing model file: {models / filename}")
+        users = subprocess.check_output(["docker", "ps", "--filter", f"volume={args.project}-data",
+                                        "--format", '{{.Label "com.docker.compose.project"}}:{{.Label "com.docker.compose.service"}}'],
+                                       text=True).splitlines()
+        if any(owner != f"{args.project}:db" for owner in users):
+            raise SystemExit("Another container is using this data volume. Stop the previous service before switching.")
+        config = configuration(directory, args.project, args.port)
+        env = dict(os.environ, POSTGRES_PASSWORD=config["password"], VELA_MEMORY_TOKEN=config["token"],
+                   VELA_PORT=str(config["port"]), VELA_MODELS=str(models))
+        before = subprocess.check_output([*cmd, "ps", "--services", "--status", "running"], env=env, text=True)
+        try:
+            subprocess.run([*cmd, "up", "--detach", "--build", "--wait", "--wait-timeout", "210"], env=env, check=True)
+            request = Request(f"http://127.0.0.1:{config['port']}/v1/ready",
+                              headers={"Authorization": "Bearer " + config["token"]})
+            with build_opener(ProxyHandler({})).open(request, timeout=12) as result:
+                if json.load(result) != {"database": True, "extraction": True, "embedding": True}:
+                    raise RuntimeError("Host readiness check failed.")
+        except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError, KeyboardInterrupt):
+            # Preserve any services that were running before this start request.
+            started = sorted({"api", "db", "model"} - set(before.splitlines()))
+            if started:
+                subprocess.run([*cmd, "stop", *started], env=env, check=False)
+            raise
+        if not (directory / "service.json").exists():
+            write_private(directory / "service.json", config)
+        client = {"VELA_MEMORY_URL": f"http://127.0.0.1:{config['port']}", "VELA_MEMORY_TOKEN": config["token"]}
+        write_private(directory / "client.json", client)
+        print(f"Memory API ready on 127.0.0.1:{config['port']}. Flutter settings: {directory / 'client.json'}")
+
+
+if __name__ == "__main__":
+    main()

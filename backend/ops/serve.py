@@ -6,7 +6,7 @@ from urllib.request import Request, urlopen
 
 
 def secret(name):
-    return (Path("/run/secrets") / name).read_text(encoding="utf8").strip()
+    return (Path("/run/secrets") / name).read_text(encoding="utf8").rstrip("\r\n")
 
 
 def main():
