@@ -6,6 +6,13 @@ from .vocab_matching import head_forms, term_pattern
 
 WORDS = re.compile(r"[a-z]+(?:['-][a-z]+)*")
 MEANING = re.compile(r"\b(?:mean(?:ing)?|pronounce|pronunciation|spell(?:ing)?|translate|definition)\b|什么意思|怎么(?:读|念|拼|说)|是啥意思|是什么意思")
+# In "I mean, I..." and "I didn't mean to postpone it", mean describes the
+# speaker's story. Keep the wording check for "mean by" and "mean to say".
+CONVERSATIONAL_MEAN = re.compile(
+    r"\bmean(?:ing)?(?=\s+to\s+(?!(?:say|ask|use|repeat|spell|pronounce|translate)\b)[a-z])"
+    r"|\bi mean\b(?=[\s,，]*(?:i|we|you|he|she|it|they|my|our)\b)"
+    r"|\byou know what i mean\b(?=\s*(?:$|[,，.!?。！？]))"
+)
 MENTION = re.compile(r"\b(?:the word|the phrase|you said|she said|he said|i repeat|repeat after|example of|how to use|how (?:can|do) (?:i|you) (?:use|say))\b|这个词|这个单词|你说的是|刚才你说")
 QUOTED = re.compile(r'''"[^"]*"|“[^”]*”|「[^」]*」|‘.*?’(?![a-zA-Z])|(?<![a-zA-Z])'.+?'(?![a-zA-Z])''')
 CLAUSE = re.compile(r"\b(?:i|we|you|he|she|they|it|my|our|this|that|these|those|what|how|can|could|please|let's)\b")
@@ -157,7 +164,8 @@ def observe(turns, term, *, complete_call=True):
                 continue
             tokens = WORDS.findall(sentence)
             normalized = " ".join(tokens)
-            if any(question_target(sentence, hit) for hit in match.finditer(sentence)) or MEANING.search(sentence):
+            if (any(question_target(sentence, hit) for hit in match.finditer(sentence))
+                    or MEANING.search(CONVERSATIONAL_MEAN.sub(" ", sentence))):
                 continue
             elif normalized in last_model_sentences or (match.fullmatch(normalized) and (last_model_sentences or tied)):
                 repeated |= not uncertain_order

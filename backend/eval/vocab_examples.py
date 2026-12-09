@@ -125,6 +125,44 @@ def quotation_ownership(db):
         assert hits == len(cases)
 
 
+def conversational_mean(db):
+    cases = [
+        ("I didn't mean to put it off.", False, "user_first", False),
+        ("体检啊，I mean, I kept putting it off.", False, "user_first", False),
+        ("I mean I put it off again.", True, "user_followup", False),
+        ("I keep meaning to book it but I keep putting it off.", False, "user_first", False),
+        ("I put it off again, if you know what I mean.", False, "user_first", False),
+        ("I mean, what does put off mean?", True, None, True),
+        ("What did you mean by put off?", True, None, True),
+        ("put off 是什么意思？", True, None, True),
+        ("I didn't mean to say put off.", False, None, False),
+        ("I mean put off.", False, None, False),
+        ("My sister said, “I didn't mean to put it off.”", False, None, False),
+    ]
+    os.environ.update(VELA_MEMORY_TOKEN=token_urlsafe(), VELA_MODELS=str(ROOT / ".bench-env"))
+    base = "/v1/vocab/targets/put off"
+    with TestClient(app, headers={"Authorization": "Bearer " + os.environ["VELA_MEMORY_TOKEN"]}) as client:
+        client.put(base, json={}).raise_for_status()
+        start = datetime.now(timezone.utc) + timedelta(seconds=1)
+        correct = 0
+        for i, (line, cue, kind, asked) in enumerate(cases):
+            sid = str(uuid4())
+            at = start + timedelta(minutes=i)
+            turns = [{"role": "assistant", "text": "What made you put it off?", "at": at.isoformat()}] if cue else []
+            turns.append({"role": "user", "text": line, "at": (at + timedelta(seconds=1)).isoformat()})
+            client.put("/v1/sessions/" + sid, json={"turns": turns, "practice_terms": ["put off"]}).raise_for_status()
+            rows = client.get(base + "/examples", params={"limit": 100}).json()["items"]
+            actual = [(r["kind"], r["sentence"]) for r in rows if r["session_id"] == sid and r["role"] == "user"]
+            flags = db.execute("""SELECT asked_meaning,repeated,used_in_sentence FROM vela.vocab_practice
+                                  WHERE term='put off' AND session_id=%s""", (sid,)).fetchone()
+            matches = actual == ([(kind, line)] if kind else []) and flags == (asked, kind == "user_followup", kind == "user_first")
+            if not matches:
+                print("Mismatch:", line, actual, flags)
+            correct += matches
+        print(f"Conversational mean, genuine questions and quotes: {correct}/{len(cases)}")
+        assert correct == len(cases)
+
+
 def phrasal_transfer(db):
     os.environ.update(VELA_MEMORY_TOKEN=token_urlsafe(), VELA_MODELS=str(ROOT / ".bench-env"))
     cases = [
@@ -159,6 +197,8 @@ def phrasal_transfer(db):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 1:
+        run(conversational_mean)
     if not {"--ownership", "--phrases"}.intersection(sys.argv):
         run(lambda db: exercise(db, "--baseline" in sys.argv))
     if "--baseline" not in sys.argv and "--phrases" not in sys.argv:

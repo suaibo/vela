@@ -12,6 +12,8 @@
 
 ### 词条里的原句
 
+“I didn’t mean to put it off.” 以前会整句漏记，因为 `mean` 被当作讨论词义的标志。现在根据相邻措辞识别说话意图、口头补充和句末的 “you know what I mean”，继续单独检查问题问的是哪个词。用同一批十一场中英对话逐项核对本人原句、来源会话、跟说、本人使用及问义标记，从 **6/11 到 11/11**。补回五句普通聊天，三个真正的问义问题都只记录为问义；引用他人及仅仅提到说法也没有获得用词原句。原九场对话、八条转述和十二条短语变形全部通过。范围限于识别到的口头句式，历史会话没有逐字稿可供补算。[Cambridge 对 mean 的用法说明](https://dictionary.cambridge.org/grammar/british-grammar/mean) · [按上下文定位词语](https://spacy.io/usage/rule-based-matching) · [可复跑对照](../backend/eval/vocab_examples.py)
+
 **双方字幕同一时间时怎样记。** 对本人说的 “I kept putting it off.” 和搭子说的 “Why did you put it off?”，旧实现会随数组顺序分别认定本人先用或跟说。现在同一时间有搭子提到同一个词，或词条在通话中途才创建、后续也未观察到明确提示时，保留本人原句并返回 `kind=user_order_unknown`。词汇页可显示「本人说过，先后不明」。这类原句不计入跟说或独立使用，询问“我先用过哪个短语”也不会据此作答。时间相同的无关回复不会挡住本人先用；中途加词后，如果随后听到了明确的搭子提示，仍可记录跟说。[W3C 事件顺序约束](https://www.w3.org/TR/prov-constraints/) · [保存与查询对照](../backend/eval/vocab_first.py)
 
 同批八种情况按原句、归属、两种记忆问答和练习计数共同评分，从 **4/8 到 8/8**。数据库第 16 版会修正过去仍能从双方原句证实的同时间记录。如无其他原句支持相应计数，就一并撤去那项计数。用两场有历史原句的第 15 版库连续升级两次，七条原句、原 ID 和后续有依据的使用记录均保留。旧会话没有整场逐字稿，如果相关搭子原句从未保存，就无法追溯那次先后。[升级脚本](../backend/migrations/016_vocab_learner_order.sql) · [PostgreSQL 表约束](https://www.postgresql.org/docs/current/ddl-alter.html)
