@@ -4,7 +4,7 @@ import json
 import re
 
 from .profile import profile_question
-from .residence_intent import PARTNER, partner_residence_intent
+from .residence_intent import PARTNER, named_resident, partner_residence_intent
 
 
 def lock_timeline(db):
@@ -98,6 +98,8 @@ def structured_answer(db, question, at):
     elif city and not partner:
         if re.search(r"\bdo I (?:currently )?live\b|\bmy home city\b|我(?:自己|现在)?住", question, re.I):
             key = "user/home_city"
+        elif resident := named_resident(question):
+            key = fact_key(resident, "home_city", None)
         else:
             person = re.search(r"\bdoes (my [a-z]+|[A-Z][\w'’-]*) (?:currently )?live\b", question)
             if person:

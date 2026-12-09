@@ -1,5 +1,18 @@
-"""Identify when the question names exactly the owner's current partner as resident."""
+"""Identify the named person or current partner in a residence question."""
 import re
+
+
+PERSON = r"[A-Z][a-zA-Z'’-]*(?:\s+[A-Z][a-zA-Z'’-]*)*"
+_NAMED_CITY = re.compile(
+    rf"(?:(?i:where does) (?P<en>{PERSON}) (?i:(?:currently )?live)|"
+    rf"(?P<zh>{PERSON}|(?![我你他她咱它])[\u4e00-\u9fff]{{2,4}}?)(?:现在)?住(?:在哪儿|在哪里|在哪座城市|哪儿|哪里))[?？.。]?",
+    re.ASCII,
+)
+
+
+def named_resident(question):
+    match = _NAMED_CITY.fullmatch(question.strip())
+    return (match["en"] or match["zh"]) if match else None
 
 
 PARTNER = re.compile(r"\b(?:speaking|practice|conversation)\s+partner\b|搭档|语伴", re.I)

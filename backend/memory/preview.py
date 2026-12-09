@@ -1,25 +1,19 @@
 """Read-through projection of current-call residence statements. No database writes."""
 from collections import defaultdict
-import re
 
 from .corrections import resolve_correction
 from .clarification import review_with_history
-from .extraction import extract_updates, PERSON
+from .extraction import extract_updates
 from .postgres import fact_key, permitted_updates
-from .residence_intent import partner_residence_intent
-
-
-NAMED_CITY = re.compile(rf"(?:(?i:where does) (?P<en>{PERSON}) (?i:(?:currently )?live)|"
-                        rf"(?P<zh>{PERSON}|(?![我你他她咱它])[\u4e00-\u9fff]{{2,4}}?)(?:现在)?住(?:在哪儿|在哪里|在哪座城市|哪儿|哪里))[?？.。]?",
-                        re.ASCII)
+from .residence_intent import named_resident, partner_residence_intent
 
 
 def residence_preview(db, question, turns, now):
     partner_lookup = partner_residence_intent(question)
     if partner_lookup is False:
         return {"status": "unknown", "scope": "residence_lookup", "answer": "unknown", "evidence": []}
-    match = NAMED_CITY.fullmatch(question.strip())
-    if not match and not partner_lookup:
+    resident = named_resident(question)
+    if not resident and not partner_lookup:
         return None
     pending = {}
     mentions = defaultdict(set)
@@ -65,7 +59,7 @@ def residence_preview(db, question, turns, now):
             evidence.append(item)
             return row[0]
 
-    subject = read("user/practice_partner") if partner_lookup else match["en"] or match["zh"]
+    subject = read("user/practice_partner") if partner_lookup else resident
     value = read(fact_key(subject, "home_city", None)) if subject else None
     return {"status":"found" if value else "unknown","scope":"residence_lookup","answer":value or "unknown",
             "evidence":evidence}

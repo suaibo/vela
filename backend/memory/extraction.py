@@ -10,6 +10,7 @@ from .limits import IncompleteModelOutput, PROPOSAL_INPUT_BYTES
 from .locations import spoken_self_city
 from .practice_dates import CANCELLED_PRACTICE, UNDATED_CANCEL, resolve_dates
 from .profile import learner_update
+from .residence_intent import PERSON
 
 
 class ProposedEvent(BaseModel, extra="forbid"):
@@ -41,7 +42,6 @@ IMPERSONAL_PLAN = re.compile(r"^(?:(?:the )?speaking practice|口语练习|练�
 OTHER_PLAN = re.compile(r"\b(?:his|her|their|someone else's)\b|[她他](?:的|们?说)|我(?:的)?(?:朋友|室友|姐姐|妹妹|哥哥|弟弟)"
                         r"(?:自己|单独)?取消|\b(?:heard|said|told me)\b", re.I)
 RESCHEDULE = re.compile(r"(?:\b(?:moved|rescheduled|rebooked|switched)\b.*?\b(?:to|for)\b|改到|改为|改成)(.*)$", re.I)
-PERSON = r"[A-Z][a-zA-Z'’-]*(?:\s+[A-Z][a-zA-Z'’-]*)*"
 CITY = r"(?:[A-Z][a-zA-Z'’-]*(?:\s+[A-Z][a-zA-Z'’-]*)*|[\u4e00-\u9fff]{2,10})"
 ADDRESS = re.compile(rf"(?:^|(?<=[,，:：]))\s*(?P<who>I|我(?:自己)?|{PERSON}|[\u4e00-\u9fff]{{1,4}}?)"
                      rf"(?:,\s*[^,，.]+,)?\s*(?:(?i:lives? in)\s+|住在|居住在)\s*(?P<city>{CITY})"

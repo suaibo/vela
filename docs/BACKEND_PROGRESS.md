@@ -265,6 +265,10 @@ $copyDir = Join-Path 'E:\VelaCopies' (Get-Date -Format 'yyyyMMdd-HHmmss')
 
 地名来自 GeoNames（CC BY 4.0）。用开发环境的 `geonamescache==3.0.2` 从其默认城市集提取标准名称，去重、排序并压缩得到 32,148 个拼写、151,811 字节。服务在首次需要时读取随仓库分发的拼写表。重建命令为 `.bench-env/Scripts/python.exe -B backend/ops/build_city_names.py`。此表只核对名称拼写，同名城市的国家、经纬度和用户的位置均不会由此推断。较小地点和别名仍会漏记。[GeoNames 数据来源](https://www.geonames.org/export/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [离线数据包](https://pypi.org/project/geonamescache/3.0.2/)
 
+## 中文点名查住址在挂断前后的一致性
+
+同一批七个问题分别在通话中和会后询问，用 Noel、小夏、Ana Maria 及两位未知人物核验答案和来源。旧版通话中 7/7，会后 1/7。会后遗漏中文问法和复合英文名，会把本应直接回答或标明未知的问题送去相似度检索。参考 Rasa 对查询意图和实体的区分，两个读取入口现共用原来在通话中验证过的人名解析。复跑后两端均为 **7/7**，未知人物返回空证据。已知人物的证据分别指向本次话轮和原始提交会话。[Rasa 实体标注](https://legacy-docs-oss.rasa.com/docs/rasa/nlu-training-data/) · [两端对照](../backend/eval/residence_grounding.py)
+
 ## 待本人决定或参与
 
 - 纠错时机已经可以跨会话存取和查回本人原先的偏好。设备设置仍独立控制当前提示词。本人在另一端说出的长期偏好与本机手选的纠错模式冲突时，哪一方优先，留待产品与前端确定。[存取验收](MEMORY_CONTEXT.md#谁要求在什么时候纠错)

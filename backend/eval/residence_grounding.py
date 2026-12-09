@@ -52,5 +52,43 @@ def evaluate(db):
     assert correct == len(SELF_CASES)
 
 
+def named_reads(db):
+    token = token_urlsafe()
+    os.environ.update(VELA_MODELS=str(ROOT / ".bench-env"), VELA_MEMORY_TOKEN=token)
+    session = uuid4()
+    turns = [{"role": "user", "text": "Noel lives in Metz. Ana Maria lives in Bath. 小夏住在成都。",
+              "at": stamp("2026-01-01").isoformat()}]
+    cases = [
+        ("Noel现在住在哪儿？", "noel/home_city", "Metz"),
+        ("小夏住哪里？", "小夏/home_city", "成都"),
+        ("Ana Maria住在哪座城市？", "ana maria/home_city", "Bath"),
+        ("Where does Ana Maria currently live?", "ana maria/home_city", "Bath"),
+        ("Where does Noel live?", "noel/home_city", "Metz"),
+        ("Noelle住在哪里？", None, "unknown"),
+        ("小林现在住哪儿？", None, "unknown"),
+    ]
+    scores = [0, 0]
+    with TestClient(app, headers={"Authorization": "Bearer " + token}) as client:
+        for stage in (0, 1):
+            if stage:
+                client.put(f"/v1/sessions/{session}", json={"turns": turns}).raise_for_status()
+            for question, key, city in cases:
+                payload = {"question": question}
+                if not stage:
+                    payload["current_residences"] = turns
+                response = client.post("/v1/recall", json=payload)
+                response.raise_for_status()
+                result = response.json()
+                evidence = result["evidence"]
+                ok = result["answer"] == city and [e["key"] for e in evidence] == ([key] if key else [])
+                if ok and key:
+                    ok = (evidence[0]["source_session"] == str(session) if stage else
+                          evidence[0]["source"] == "current_call")
+                scores[stage] += ok
+    print("named read before / after save", scores, "of", len(cases))
+    assert scores == [len(cases), len(cases)]
+
+
 if __name__ == "__main__":
     run(evaluate)
+    run(named_reads)
