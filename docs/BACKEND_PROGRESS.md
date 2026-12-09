@@ -35,6 +35,8 @@
 
 ### 考研词库与 Vocab 接口
 
+**输入词卡。** 单词和批量录入都保留空释义，后端会给收录词补中文释义。自选短语可保留空白。批量支持制表符、冒号、竖线、长破折号及词与释义间的短横线，`follow-up - 后续：跟进` 会保留完整英文与中文。对照检查了纯单词、裸连字符词、连字符加释义、英文紧邻中文的短横线以及制表符短语。[Anki 导入字段](https://docs.ankiweb.net/manual/importing/text-files) · [输入验收](../test/vocab_import_test.dart)
+
 另从现有页面共用的 Flutter 控制器走真实 HTTP 测词汇闭环。先加入 sustain，开聊后取消选中，再在当前场说 “We can sustain this pace.”。模拟 Google 对端收到的开场指令含该词。会后第二个 HTTP 客户端和 PostgreSQL 均查到该词已取消选中、被带入一场、本人使用一场。该测试随 `backend/eval/client_smoke.py` 运行。[Flutter 测试分层](https://docs.flutter.dev/testing/overview) · [集成入口](../backend/eval/client_smoke.py)
 
 **复习。** `GET /v1/vocab/review?limit=12` 返回词、释义、历史计数、`reason`、`due_at` 和 `last_review_id`。先列已到期项，再优先“问过词义、跟读过或只在助手的话里出现”的词。前端可先显示中文释义，让本人尝试说出英语或造句，再显示答案。以同一 UUID 重试 `PUT /v1/vocab/targets/{word}/reviews/{uuid}`，正文为 `{"rating":"again","previous_review":null}` 或 `{"rating":"recalled","previous_review":"上次反馈的 UUID"}`。首次反馈用 null。若收到 409，重新获取队列再操作。该接口与手工标记的词卡状态独立。

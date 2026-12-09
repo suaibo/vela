@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../data/vocab_import.dart';
 import '../models/vela_models.dart';
 import '../state/vela_controller.dart';
 import '../theme/vela_theme.dart';
@@ -780,7 +781,7 @@ class _AddVocabSheetState extends State<_AddVocabSheet> {
       await widget.controller.addVocab(
         word: word,
         phonetic: _phoneticCtrl.text.trim(),
-        meaningZh: meaning.isEmpty ? '高频口语词汇' : meaning,
+        meaningZh: meaning,
         exampleEn: _exampleCtrl.text.trim(),
         activeToday: _activeToday,
       );
@@ -796,13 +797,11 @@ class _AddVocabSheetState extends State<_AddVocabSheet> {
     if (lines.isEmpty) return;
 
     for (final line in lines) {
-      final parts = line.split(RegExp(r'\s*[-—:：|]\s*'));
-      final word = parts.first.trim();
-      if (word.isEmpty) continue;
-      final meaning = parts.length > 1 ? parts.sublist(1).join(' · ') : '口语激活词';
+      final entry = parseVocabularyLine(line);
+      if (entry.word.isEmpty) continue;
       await widget.controller.addVocab(
-        word: word,
-        meaningZh: meaning,
+        word: entry.word,
+        meaningZh: entry.meaning,
         activeToday: _activeToday,
       );
     }
