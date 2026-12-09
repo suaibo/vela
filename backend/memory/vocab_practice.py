@@ -8,7 +8,12 @@ MENTION = re.compile(r"\b(?:the word|the phrase|you said|she said|he said|i repe
 QUOTED = re.compile(r'''["“‘「][^"”’」]*["”’」]|(?<![a-z])'[^'\n]+'(?![a-z])''')
 CLAUSE = re.compile(r"\b(?:i|we|you|he|she|they|it|my|our|this|that|these|those|what|how|can|could|please|let's)\b")
 EXERCISE = re.compile(r"\b(?:try saying|repeat after me|say it with me|practice saying)\b|跟我(?:说|读)|试着说")
-WORD_LABEL = re.compile(r"(?:\b(?:the word|the phrase|pronounce|spell|translate|what does)\s*|这个词|这个短语)['\"“‘ ]*$")
+WORD_LABEL = re.compile(r"(?:\b(?:the word|the phrase)|这个词|这个短语)['\"“‘ ]*$")
+PRESENT_WORD = re.compile(
+    r"(?:\b(?:here(?:'s| is) a (?:new |useful )?word(?: for you)?|today's (?:word|phrase)(?: is)?|"
+    r"pronounce|spell|translate)|(?:今天|我们)(?:来)?学(?:一个|个)(?:新)?词)\s*[:：,，'\"“‘ ]*$"
+)
+LOOKUP = re.compile(r"\b(?:look(?:ed)? up|search(?:ed)? for|read about)\b|查过|查了")
 GLOSS = re.compile(r"^['\"”’ ,，]*(?:means?\b|can mean\b|refers to\b|在这里(?:是|指)|的意思是|意思是|指的是)")
 GLOSS_REPLY = re.compile(r"^\s*(?:(?:here[, ]+)?it (?:means|refers to)|in this context[, ]+it means|这里(?:是|指)|意思是|就是)")
 ASK_PREFIX = re.compile(r"(?:\b(?:meaning of|pronounce|spell|translate|mean by)|怎么(?:读|拼)|什么叫)\s*['\"“‘]?$")
@@ -45,10 +50,14 @@ def assistant_observation(sentence, term_match):
     for hit in term_match.finditer(sentence):
         before, after = sentence[:hit.start()], sentence[hit.end():]
         at_head = not WORDS.findall(before) or before.strip(" ,") in {"here", "in this context"}
-        if EXERCISE.search(before) or WORD_LABEL.search(before) or (
-                GLOSS.match(after) and (at_head or before.rstrip().endswith(('"', "'", "“", "‘")))):
+        label = WORD_LABEL.search(before)
+        question = question_target(sentence, hit)
+        if question and (REPORTED.search(before) or LOOKUP.search(before)):
+            continue
+        if EXERCISE.search(before) or PRESENT_WORD.search(before) or question or (
+                GLOSS.match(after) and (at_head or label or before.rstrip().endswith(('"', "'", "“", "‘")))):
             teaching = True
-        elif not GLOSS_REPLY.match(sentence) and len(WORDS.findall(sentence)) >= len(WORDS.findall(hit[0])) + 2:
+        elif not label and not GLOSS_REPLY.match(sentence) and len(WORDS.findall(sentence)) >= len(WORDS.findall(hit[0])) + 2:
             if not any(q.start() <= hit.start() < q.end() for q in QUOTED.finditer(sentence)):
                 contextual = True
     return contextual, teaching

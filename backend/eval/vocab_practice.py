@@ -98,7 +98,8 @@ def assistant_check(db):
             assert (row["assistant_contextual_use"],row["assistant_teaching"]) == expected, (i,row)
             if i >= 7:
                 other = client.get("/v1/vocab/targets/budget/practice").json()["items"][0]
-                assert other["assistant_teaching"] and not other["assistant_contextual_use"], (i,other)
+                assert not other["assistant_contextual_use"]
+                assert other["assistant_teaching"] == (i == 8), (i,other)
                 assert not row["asked_meaning"]
         progress = next(r for r in client.get("/v1/vocab/targets").json()["items"] if r["term"] == "commute")
         assert [progress[k] for k in ("assistant_context_sessions","assistant_teaching_sessions","unclassified_sessions")] == [4,4,1]
@@ -159,8 +160,47 @@ def question_ownership(db):
     assert all(correct_cases)
 
 
+def presentation_check(db):
+    os.environ.update(VELA_MEMORY_TOKEN=token_urlsafe(), VELA_MODELS=str(ROOT / ".bench-env"))
+    cases = [
+        ("Here's a word for you: commute.", False, True),
+        ("Today's word is commute.", False, True),
+        ("今天学个词：commute。", False, True),
+        ("The word 'commute' was on the sign.", False, False),
+        ("I looked up what commute means after class.", False, False),
+        ("My sister asked what 'commute' means.", False, False),
+        ("I love my commute.", True, False),
+        ("'Commute' means traveling regularly to work.", False, True),
+        ("Your commute means you get home late.", True, False),
+        ("How was your commute? Today's word is budget.", True, False),
+        ("Try saying 'I enjoy my commute'.", False, True),
+        ("I saw a poster about the word 'commute'. What makes your commute easier?", True, False),
+        ("Can you pronounce 'commute'?", False, True),
+    ]
+    hits = 0
+    with TestClient(app, headers={"Authorization":"Bearer " + os.environ["VELA_MEMORY_TOKEN"]}) as client:
+        client.put("/v1/vocab/targets/commute", json={}).raise_for_status()
+        at = datetime.now(timezone.utc)
+        for text, contextual, teaching in cases:
+            sid = uuid4()
+            at += timedelta(seconds=2)
+            body = {"practice_terms":["commute"], "turns":[
+                {"role":"user","text":"I'm listening.","at":at.isoformat()},
+                {"role":"assistant","text":text,"at":(at + timedelta(seconds=1)).isoformat()}]}
+            client.put(f"/v1/sessions/{sid}", json=body).raise_for_status()
+            observed = db.execute("""SELECT assistant_mentioned, assistant_contextual_use, assistant_teaching
+                                     FROM vela.vocab_practice WHERE session_id=%s""", (sid,)).fetchone()
+            if observed == (True, contextual, teaching):
+                hits += 1
+            else:
+                print("Misclassified", text, observed)
+    print(f"Assistant presentation, mention and contextual use: {hits}/{len(cases)}")
+    assert hits == len(cases)
+
+
 if __name__ == "__main__":
     run(check)
     with patch("hybrid.migrate", side_effect=v11):
         run(assistant_check)
     run(question_ownership)
+    run(presentation_check)
