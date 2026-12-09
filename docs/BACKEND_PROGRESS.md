@@ -40,6 +40,8 @@
 
 ### 聊天中借半句
 
+另测过能否用现成的 multilingual-E5 给借词候选把关。对“往后拖”，正确的 “putting it off” 得 0.8058，错答 “dragging myself” 得 0.8241。原四题中正确候选的相似度仅有 1/4 高过近义错答。把阈值设到恰能拦住这批全部错答，只保留了 1/4 正答；固定阈值转测请假、排队、改签和攒钱，放过了 3/4 错答。这组对照只评估中文意思与英文候选之间的余弦分数。在这些结果下，通话继续让搭子结合上下文判断，E5 继续用于召回。[模型卡](https://huggingface.co/intfloat/multilingual-e5-small) · [完整分数](../backend/eval/wording-similarity-results.json) · [复跑](../backend/eval/wording_similarity.py)
+
 启用个人后端的正常通话现声明 `borrow_english_phrase`。按 Gemini Live 的函数调用协议在建立连接时声明，工具回包与调用 ID 对齐。用户字幕还在变化时最多等待 800 毫秒，只把当前已结束的本人发言交给个人服务。搭子传入的文字参数不能替代原话。若用户已经换轮、挂断或服务断开，旧建议无法带入下一句话；服务端取消对应 ID 后丢弃回包。提示词要求结合实际听到的意思使用候选。普通叙事没有触发工具时没有新增请求。[Google 函数调用](https://ai.google.dev/gemini-api/docs/live-tools) · [取消协议](https://ai.google.dev/api/live) · [控制器与故障用例](../test/core_services_test.dart)
 
 正常 Flutter 控制器经真实本机 HTTP 调用个人服务和本地模型，覆盖测试对端先请求工具、双方字幕分段到达、体检后继续叙事。单独模拟缺字幕、只有半句、跨轮迟到、取消 ID、503、异常长答。缺字幕和半句均没有向后端传文本，取消后无回包。实际 HTTP 集成共 12 项通过，同组的 37 轮后人名澄清、未确认挂断、确认后改名及跨场搭档住址继续通过。此处工具调用由测试对端发起，真实 Gemini 是否会在适当时机调用，以及来回交互的主观停顿感，需用真实免费项目验证。[本机 HTTP 与数据库验收入口](../backend/eval/client_smoke.py)

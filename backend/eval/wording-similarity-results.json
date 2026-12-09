@@ -1,0 +1,81 @@
+{
+  "cutoff_exclusive": 0.8240713344954782,
+  "development": {
+    "cases": 4,
+    "fitting_ranked_higher": 1,
+    "fitting_accepted": 1,
+    "wrong_accepted": 0
+  },
+  "transfer": {
+    "cases": 4,
+    "fitting_ranked_higher": 3,
+    "fitting_accepted": 3,
+    "wrong_accepted": 3
+  },
+  "rows": [
+    {
+      "case": "checkup",
+      "idea": "拖着没去",
+      "fitting": "putting off going",
+      "wrong": "dragging myself there",
+      "fitting_cosine": 0.8149061873594727,
+      "wrong_cosine": 0.8223595341254964
+    },
+    {
+      "case": "delay",
+      "idea": "往后拖",
+      "fitting": "putting it off",
+      "wrong": "dragging myself",
+      "fitting_cosine": 0.8057602824156643,
+      "wrong_cosine": 0.8240713344954782
+    },
+    {
+      "case": "decision",
+      "idea": "权衡利弊",
+      "fitting": "weigh the pros and cons",
+      "wrong": "ignore the pros and cons",
+      "fitting_cosine": 0.8143598782228411,
+      "wrong_cosine": 0.8149328455040994
+    },
+    {
+      "case": "stairs",
+      "idea": "喘口气",
+      "fitting": "catch my breath",
+      "wrong": "hold my breath",
+      "fitting_cosine": 0.8386953576397917,
+      "wrong_cosine": 0.8151042212659798
+    },
+    {
+      "case": "request leave",
+      "idea": "请一天假",
+      "fitting": "take a day off",
+      "wrong": "give him a day off",
+      "fitting_cosine": 0.8674937951160062,
+      "wrong_cosine": 0.8543316262912279
+    },
+    {
+      "case": "queue",
+      "idea": "排队",
+      "fitting": "in line",
+      "wrong": "cutting in line",
+      "fitting_cosine": 0.8113869079709471,
+      "wrong_cosine": 0.798160842195528
+    },
+    {
+      "case": "flight",
+      "idea": "改签机票",
+      "fitting": "change our flight reservation",
+      "wrong": "cancel our flight reservation",
+      "fitting_cosine": 0.863554821233286,
+      "wrong_cosine": 0.839470355898045
+    },
+    {
+      "case": "save money",
+      "idea": "攒钱",
+      "fitting": "save up",
+      "wrong": "spend my savings",
+      "fitting_cosine": 0.8297612679456586,
+      "wrong_cosine": 0.8526488804170398
+    }
+  ]
+}
