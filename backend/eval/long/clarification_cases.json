@@ -1,0 +1,60 @@
+[
+  [
+    "cn-confirm",
+    "刚才那个名字说错了。",
+    [
+      "我是说 Marta。",
+      "应该叫 Mara。"
+    ],
+    "Mara"
+  ],
+  [
+    "en-confirm",
+    "I got one of those names wrong.",
+    [
+      "Nina.",
+      "Her name is Nia."
+    ],
+    "Nia"
+  ],
+  [
+    "stop",
+    "刚才那个名字说错了。",
+    [],
+    null
+  ],
+  [
+    "cancel",
+    "I got one of those names wrong.",
+    [
+      "Never mind."
+    ],
+    null
+  ],
+  [
+    "partial",
+    "刚才那个名字说错了。",
+    [
+      "我是说 Marta。"
+    ],
+    null
+  ],
+  [
+    "aside",
+    "刚才那个名字说错了。",
+    [
+      "Changing the subject, how do you make tea?",
+      "Mara."
+    ],
+    null
+  ],
+  [
+    "maybe",
+    "刚才那个名字说错了。",
+    [
+      "我是说 Marta。",
+      "Maybe Mara? I'm not sure."
+    ],
+    null
+  ]
+]
