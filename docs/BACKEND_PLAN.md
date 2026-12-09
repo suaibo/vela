@@ -21,6 +21,8 @@
 
 ### 给前端的 V1 接口样例
 
+**两端接入的待决定项。** 如果选择现有 Windows 主机，可复用 Tailscale Serve 把主机的 `http://127.0.0.1:56441` 转成个人网络内的 HTTPS 地址，数据库和模型仍只在 Compose 网络内。2026-12-10 只读核对显示本机 Tailscale 1.98.10 正在运行，状态中未列出证书域名，ADB 没有连接设备。选此方案后由本人确认网络成员、设备访问规则及启用 HTTPS 证书；设备名会进入公开的证书透明度日志。在主机先执行 `tailscale serve status` 确认既有用途，再选择空闲的 HTTPS 端口做联调。手机仅接收服务 HTTPS 地址和个人访问令牌。验收用正常受信的证书，手机关闭 Wi-Fi 后读出 Windows 刚写入的词条，换过令牌后旧值应得到 401。确认云端费用前可完全在个人主机推进。[Serve 的接入要求](https://tailscale.com/docs/features/tailscale-serve) · [证书域名的公开范围](https://tailscale.com/kb/1153/enabling-https)
+
 [合成 HTTP 请求与响应](V1_API_EXAMPLES.json)可直接用于实现页面、错误态和本机模拟服务。每项包含操作标签、HTTP 方法、路径、返回状态及响应体，带输入的请求另有 `request`。日期与 UUID 是这次临时库生成的示例值。实际连接由用户设备带 `Authorization: Bearer <个人服务令牌>`；示例不含令牌。目标词作为 URL 路径段编码。
 
 | 入口 | 调用约定 |
