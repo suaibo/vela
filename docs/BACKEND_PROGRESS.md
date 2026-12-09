@@ -35,6 +35,10 @@
 
 ### 考研词库与 Vocab 接口
 
+**复习。** `GET /v1/vocab/review?limit=12` 返回词、释义、历史计数、`reason`、`due_at` 和 `last_review_id`。先列已到期项，再优先“问过词义、跟读过或只在助手的话里出现”的词。前端可先显示中文释义，让本人尝试说出英语或造句，再显示答案。以同一 UUID 重试 `PUT /v1/vocab/targets/{word}/reviews/{uuid}`，正文为 `{"rating":"again","previous_review":null}` 或 `{"rating":"recalled","previous_review":"上次反馈的 UUID"}`。首次反馈用 null。若收到 409，重新获取队列再操作。该接口与手工标记的词卡状态独立。
+
+复习间隔是首版可解释的默认值。想不起来安排在 10 分钟后；连续想起来依次安排在 1、3、7、14、30 天后，再次忘记则从短间隔开始。借鉴 Anki 的主动回忆和到期队列；目前没有用本人数据拟合记忆曲线。已用 PostgreSQL 实测三次并发相同评分只入库一次、两个旧版本的竞争操作返回冲突、到期排序、连续答对、遗忘及移除词卡。[Anki 学习流程](https://docs.ankiweb.net/manual/studying) · [复习验收](../backend/eval/vocab_review.py)
+
 **会后证据。** 词单响应提供 `planned_sessions`、`assistant_sessions`、`asked_sessions`、`repeated_sessions`、`used_sessions`。逐场明细见 `GET /v1/vocab/targets/{word}/practice`。同场同类最多计一次，顺序按实际话轮时间，落库与保存回执共用事务。只保存词、会话 ID、时间和四项标记。会前选词在已选列表中先安排从未带进通话的词，然后轮到最久没练过的词。同一词的自评状态独立保存。
 
 十场中英样例实测 **10/10**。其中助手提到 4 场，问词义 1 场，跟读 3 场，用户另造句 2 场。同一场可以被多个指标计入。识别 `sustained` 来自固定词库的词形字段，`sustainability` 未误算。对话内询问词义、引用他人的话和模仿助手示范分别测试；重复提交、事务回滚和移出词单也已复验。句中使用是保守的文本判定，暂未评定发音、搭配是否地道或自由对话中的召回率。[TeachingEnglish 词汇学习](https://www.teachingenglish.org.uk/professional-development/teachers/knowing-subject/vocabulary-and-autonomy) · [实测样例](../backend/eval/vocab_practice.py)

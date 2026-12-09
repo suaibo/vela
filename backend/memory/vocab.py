@@ -1,7 +1,9 @@
 """Single-owner vocabulary catalog and study endpoints."""
+from datetime import timedelta
 import os
 import re
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
 import psycopg
@@ -102,3 +104,55 @@ def practice_history(word: str, limit: Annotated[int, Query(ge=1, le=100)] = 25)
                           repeated, used_in_sentence FROM vela.vocab_practice WHERE term=%s
                           ORDER BY practiced_at DESC, session_id LIMIT %s""", (key, limit)).fetchall()
     return {"items": rows}
+
+
+class Review(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rating: Literal["again", "recalled"]
+    previous_review: UUID | None = None
+
+
+@router.get("/review")
+def review_queue(limit: Annotated[int, Query(ge=1, le=100)] = 12):
+    with connection() as db:
+        rows = db.execute("""SELECT p.*, r.review_id AS last_review_id, r.due_at,
+                        CASE WHEN r.review_id IS NOT NULL THEN 'due'
+                             WHEN p.asked_sessions > 0 AND p.used_sessions = 0 THEN 'asked_meaning'
+                             WHEN p.repeated_sessions > 0 AND p.used_sessions = 0 THEN 'repeated'
+                             WHEN p.assistant_sessions > 0 AND p.used_sessions = 0 THEN 'heard'
+                             WHEN p.used_sessions > 0 THEN 'used_in_chat' ELSE 'new' END AS reason
+                        FROM vela.vocab_progress p
+                        LEFT JOIN LATERAL (SELECT review_id, due_at FROM vela.vocab_review
+                            WHERE term=p.term ORDER BY reviewed_at DESC, review_id DESC LIMIT 1) r ON true
+                        WHERE r.due_at IS NULL OR r.due_at <= now()
+                        ORDER BY r.due_at ASC NULLS LAST,
+                            (p.asked_sessions > 0 AND p.used_sessions = 0) DESC,
+                            (p.repeated_sessions > 0 AND p.used_sessions = 0) DESC,
+                            (p.assistant_sessions > 0 AND p.used_sessions = 0) DESC, p.term
+                        LIMIT %s""", (limit,)).fetchall()
+    return {"items": [target_item(r) for r in rows]}
+
+
+@router.put("/targets/{word}/reviews/{review_id}")
+def record_review(word: str, review_id: UUID, body: Review):
+    key = term_key(word)
+    with connection() as db:
+        if not db.execute("SELECT 1 FROM vela.vocab_target WHERE term=%s FOR UPDATE", (key,)).fetchone():
+            raise HTTPException(404, "Unknown vocabulary target")
+        prior = db.execute("SELECT * FROM vela.vocab_review WHERE term=%s AND review_id=%s",
+                           (key, review_id)).fetchone()
+        if prior:
+            if prior["rating"] != body.rating or prior["previous_review"] != body.previous_review:
+                raise HTTPException(409, "Review already submitted with different input")
+            return prior
+        latest = db.execute("""SELECT review_id, step FROM vela.vocab_review WHERE term=%s
+                             ORDER BY reviewed_at DESC, review_id DESC LIMIT 1""", (key,)).fetchone()
+        if (latest["review_id"] if latest else None) != body.previous_review:
+            raise HTTPException(409, "Review changed on another device")
+        intervals = (1, 3, 7, 14, 30)
+        step = 0 if body.rating == "again" else min((latest["step"] if latest else 0) + 1, len(intervals))
+        delay = timedelta(days=intervals[step - 1]) if step else timedelta(minutes=10)
+        return db.execute("""INSERT INTO vela.vocab_review
+                          (term,review_id,previous_review,rating,step,reviewed_at,due_at)
+                          SELECT %s,%s,%s,%s,%s,at,at + %s FROM (SELECT clock_timestamp() AS at) t
+                          RETURNING *""", (key, review_id, body.previous_review, body.rating, step, delay)).fetchone()
