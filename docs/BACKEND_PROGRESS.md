@@ -41,6 +41,14 @@
 
 另冻结六种问法和话题变化。原提示的自动指标为 3/6。用户没说清哪个词时，模型猜了 address；问词单之外的 encore 时用了英文释义；讲到安静的图书馆时，模型用中文接话。转述亲人的提问未触发讲词，但模型又追问了其工作地址，话题承接也有偏差。四条独立的 draft 和 volume 原句用于检验跨词迁移，原提示命中 1/4。[六条原答](../backend/eval/word-senses-boundary-before.json) · [四条迁移原答](../backend/eval/word-senses-holdout-before.json) · [评测输入、判定和入口](../backend/eval/word_senses.py)
 
+**交付的策略。** 个人服务提供完整词义 `meaning_zh` 和开聊用的 `chat_gloss_zh`。对照固定词库判定的默认释义在开聊时留空，手填义项及例句照常传入。词汇页保留原词义。客户端从个人词单缓存开聊时同样适用，旧服务缺少该字段时沿用已保存的释义。Live 与 REST 使用同一套角色、语气、纠错偏好、记忆归属、候选词和问义规则，只有工具说明根据入口能力变化。未增加每回合查词的模型请求。[选词接口](../backend/memory/vocab.py) · [共用指令](../lib/services/prompt_builder.dart) · [Google Live 系统指令指南](https://ai.google.dev/gemini-api/docs/live-api/best-practices#system-instruction-guidelines)
+
+**以前后两版同题复测。** 七个语境中的正确中文义项由 **1/7 到 4/7**，四个单独编写的迁移语境由 **1/4 到 3/4**。例如 issue 可以解释为发放会员卡；volume 能按语境分别解释为音量和体积。学校如何 address 延误时答出英文的“处理”，给手机充电时则解释成装电池。开发中有过中文义项命中 6–7 个的提示，但普通通勤聊天出现了主动介绍“今天给你一个词”的回答，所以保留自然接话优先的版本。原始固定聊天及迁移两组分别维持 **5/7、3/4**。脚本现在能识别 commuting 词形、主动教词的开场和问词后语言切换；旧版原答按相同规则重算。词形命中之外还需检查是谁在说话、是否顺着话题接下去。[七个语境](../backend/eval/word-senses-after.json) · [四个迁移语境](../backend/eval/word-senses-holdout-after.json) · [日常话题](../backend/eval/chat-handling-after.json) · [话题转换](../backend/eval/chat-handling-transfer.json)
+
+六条对话边界仍为 **3/6**。新版能用中文解释词单之外的 encore，转述亲人问词时却主动解释了 address。中文讲生活时仍可能继续用中文；没说清哪个词时仍可能猜错。验收在本机 Qwen2.5-1.5B 上执行，开发中查看过迁移结果，分数用于跨版本比较。真实 Gemini 的自动判断和语音感受仍待检验。[边界原答](../backend/eval/word-senses-boundary-after.json)
+
+### 首次接入统一提示
+
 一份对话规则供 Gemini Live 和文字回退使用。角色是英语聊天伙伴，日常回应跟随用户刚说的事。适合时由 Vela 在自己的话里用一个本场目标词，聊到别的事或对方需要安慰时可全部略过。用户问义时根据前一句选词义，用提问者的语言简短回答，随后按对方的话继续。中文夹杂本身不触发讲解。温和或严格纠错由本人设置决定。通话工具只有在当前入口可调用时才进入提示，含糊更名继续要求澄清。词卡、回忆、用户起的名字采用有长度上限的 JSON 数据。会后提取保留专用的结构化任务提示。[提示源码](../lib/services/prompt_builder.dart) · [Google 提示设计](https://ai.google.dev/gemini-api/docs/prompting-strategies) · [Google Live 系统指令](https://ai.google.dev/gemini-api/docs/live-api/best-practices#system-instruction-guidelines) · [Google Gemini Live skill](https://github.com/google-gemini/gemini-skills/tree/main/skills/gemini-live-api-dev)
 
 在本机 Qwen2.5-1.5B-Instruct Q4_K_M 上用 Flutter 实际生成的基础提示复跑，temperature 0，seed 51，最多生成 110 tokens。固定七例旧版和新版的脚本指标均为 **5/7**。新版在通勤时自然使用 commute；谈失去宠物和包饺子时均略过无关词。谈备考强度时没有用 sustain。中文问 sustain 的意思，旧版自称没听过，新版正确给出英文释义，仍未满足中文作答要求。七例是开发集，词形命中不能单独证明对话自然。[旧版回答](../backend/eval/chat-behavior-before.json) · [新版回答](../backend/eval/chat-behavior-after.json)

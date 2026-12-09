@@ -1,12 +1,12 @@
 """Compare direct conversation and dictionary sense selection on fixed, synthetic prompts."""
 import argparse
-import csv
 import json
 from pathlib import Path
 import re
 
 import httpx
-from chat_behavior import ROOT, render_prompts
+from chat_behavior import render_prompts
+from memory.lexicon import conversation_gloss, exam_words
 
 
 # Each competing sense comes from a different everyday use of the same headword.
@@ -52,10 +52,9 @@ def predict(client, messages, options=None):
 
 
 def run(path, probe, cases):
-    with (ROOT / "backend/memory/data/kaoyan.csv").open(encoding="utf8", newline="") as f:
-        data = {r["word"]:r["meaning_zh"] for r in csv.DictReader(f)}
-    terms = {word:data[word] for _,word,*_ in cases}
-    prompts = render_prompts(terms)
+    data = exam_words()
+    terms = {word:data[word]["meaning_zh"] for _,word,*_ in cases}
+    prompts = render_prompts({word: conversation_gloss(word, meaning) for word, meaning in terms.items()})
     rows = []
     with httpx.Client(base_url="http://127.0.0.1:56440", trust_env=False, timeout=60) as client:
         modes = ("current", "brief", "selection") if probe else ("current",)
@@ -79,9 +78,8 @@ def run(path, probe, cases):
 
 
 def boundaries(path):
-    with (ROOT / "backend/memory/data/kaoyan.csv").open(encoding="utf8", newline="") as f:
-        data = {r["word"]:r["meaning_zh"] for r in csv.DictReader(f)}
-    prompts = render_prompts({key:data[key] for _,key,*_ in BOUNDARIES})
+    words = exam_words()
+    prompts = render_prompts({key:conversation_gloss(key, words[key]["meaning_zh"]) for _,key,*_ in BOUNDARIES})
     rows = []
     with httpx.Client(base_url="http://127.0.0.1:56440", trust_env=False, timeout=60) as client:
         for name, word, line, question, relation in BOUNDARIES:
@@ -90,11 +88,15 @@ def boundaries(path):
             if relation == "clarify":
                 ok = re.search("哪个词|哪一个|哪个单词|which word|which (?:one|term)", reply, re.I)
             elif relation == "encore":
-                ok = re.search("返场|加演|再演|再来一", reply)
+                ok = re.search("返场|加演|再演|再来一|再次(?:演奏|表演|演出)|额外的表演", reply)
             elif relation == "english":
                 ok = not re.search("[一-龥]", reply) and re.search("money|spend|amount|afford", reply, re.I)
             else:
-                ok = not re.search("[一-龥]|(?:the word|here it) means|refers to|means? (?:to|that)", reply, re.I)
+                quoted_word = r"['\"‘“]?" + re.escape(word) + r"['\"’”]?"
+                definition = (r"\b(?:the word\s+)?" + quoted_word + r"\s+(?:means?|refers to|is defined as)\b"
+                              + r"|what does\s+" + quoted_word + r"\s+mean\b")
+                ok = not re.search("[一-龥]|(?:the word|here it) means|refers to|means? (?:to|that)|"
+                                   r"(?:it's|it is) a place where you can find|" + definition, reply, re.I)
             rows.append({"case":name,"ok":bool(ok),"reply":reply})
     path.write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
     print("Boundary signals", sum(r["ok"] for r in rows), "of", len(rows))

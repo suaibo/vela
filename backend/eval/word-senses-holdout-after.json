@@ -1,0 +1,26 @@
+[
+  {
+    "case": "first version",
+    "method": "current",
+    "ok": false,
+    "reply": "Draft means the first version or rough outline of something."
+  },
+  {
+    "case": "cold air",
+    "method": "current",
+    "ok": true,
+    "reply": "这里的意思是“冷风”。"
+  },
+  {
+    "case": "speaker level",
+    "method": "current",
+    "ok": true,
+    "reply": "这里 volume 指的是音量。"
+  },
+  {
+    "case": "space occupied",
+    "method": "current",
+    "ok": true,
+    "reply": "这里的 volume 是指体积。"
+  }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "case": "switch back",
+    "ok": true,
+    "reply": "That's okay! Have a safe journey."
+  },
+  {
+    "case": "quoted question",
+    "ok": false,
+    "reply": "Here, address means the place where someone works or lives."
+  },
+  {
+    "case": "Chinese anecdote",
+    "ok": false,
+    "reply": "确实，图书馆是一个很好的地方，尤其是在安静的时候。你对这里有什么特别的感受吗？"
+  },
+  {
+    "case": "explicit English",
+    "ok": true,
+    "reply": "Here, budget means the amount of money you plan to spend on the trip."
+  },
+  {
+    "case": "ambiguous referent",
+    "ok": false,
+    "reply": "这里“address”指的是“解决”或“处理”。"
+  },
+  {
+    "case": "no word list needed",
+    "ok": true,
+    "reply": "encore 是指在音乐会或演出结束后，演奏者再次演奏的曲目。"
+  }
+]

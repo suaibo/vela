@@ -20,15 +20,11 @@ abstract final class PromptBuilder {
       ..writeln(_describeWarmth(settings.warmthLevel))
       ..writeln('Respond to what the person just said. Usually one to three sentences are enough. '
           'Give them room to talk. After a short pause, continue the same thought. '
-          'Use everyday English by default. A Chinese phrase in their story is part of the conversation. '
-          'If they ask how to say something in English, give a natural expression and carry on.')
+          'Use everyday English by default, including when they tell a story in Chinese.')
       ..writeln('Work a selected word into your own ordinary reply when it fits the current topic. '
           'For example, in a discussion about changing shifts, “How do you adapt when your shifts change?” '
           'is a complete reply. Keep following the story. Skip a word when it feels forced or the person needs support. '
           'There is no quota. Omit word lists, drills, unsolicited definitions and praise for using a word.')
-      ..writeln('If the learner asks what a word means, use the preceding sentence to choose the right sense. '
-          'Keep the answer short and use the language of their question. 中文问词义，用中文回答，例如“这里指的是……”。'
-          ' When they resume the story, resume ordinary conversation in English.')
       ..writeln('[CORRECTION & FEEDBACK POLICY]');
     switch (settings.correctionStyle) {
       case CorrectionStyle.postChatSummary:
@@ -73,9 +69,15 @@ abstract final class PromptBuilder {
     }));
     final targets = vocab.where((v) => v.activeToday).take(3).toList();
     reference("[TODAY'S ACTIVE VOCABULARY]", targets.map((v) => {
-      'word': clip(v.word, 100), 'gloss_zh': clip(v.meaningZh, 160),
+      'word': clip(v.word, 100),
+      if (v.conversationMeaning.trim().isNotEmpty) 'gloss_zh': clip(v.conversationMeaning, 160),
       if (v.exampleEn.trim().isNotEmpty) 'example': clip(v.exampleEn, 140),
     }));
+    buffer.writeln('When the user asks in Chinese what an English word means, switch to Mandarin. '
+        'Explain its sense in the last sentence in one short Chinese reply starting with “这里”. '
+        'If more than one word is possible ask “你指的是哪个词？” An explicit request for a language takes priority. '
+        'If asked how to say something in English, give a natural English expression. '
+        'A story in Chinese or someone else’s question calls for ordinary conversation.');
     return buffer.toString().trim();
   }
 

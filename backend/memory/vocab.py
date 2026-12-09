@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Query
 import psycopg
 from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field
-from .lexicon import exam_words
+from .lexicon import conversation_gloss, exam_words
 
 router = APIRouter(prefix="/v1/vocab")
 SOURCE = "ECDICT ky @ 39cfb967"
@@ -48,7 +48,8 @@ def connection():
 
 
 def target_item(row):
-    return {**row, "source": "kaoyan" if row["term"] in exam_words() else "custom"}
+    return {**row, "source": "kaoyan" if row["term"] in exam_words() else "custom",
+            "chat_gloss_zh": conversation_gloss(row["term"], row["meaning_zh"])}
 
 
 @router.put("/targets/{word}")

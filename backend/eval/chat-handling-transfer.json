@@ -1,0 +1,26 @@
+[
+  {
+    "case": "spending",
+    "word": "budget",
+    "signal": true,
+    "response": "It's understandable to feel stressed about budgeting when your rent has increased. How are you planning to manage your expenses now?"
+  },
+  {
+    "case": "asked address",
+    "word": "address",
+    "signal": false,
+    "response": "Here, \"address\" means to deal with or respond to something."
+  },
+  {
+    "case": "changed topic",
+    "word": "commute",
+    "signal": true,
+    "response": "Congratulations! How is your sister doing?"
+  },
+  {
+    "case": "English meaning",
+    "word": "budget",
+    "signal": true,
+    "response": "Budget means the amount of money you have set aside for expenses."
+  }
+]

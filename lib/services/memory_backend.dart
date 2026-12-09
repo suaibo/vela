@@ -30,6 +30,7 @@ class MemoryBackend {
   static VocabItem _vocabularyItem(Map<String, dynamic> row) => VocabItem(
         id: 'shared_${row['term']}', word: row['term'] as String,
         meaningZh: row['meaning_zh'] as String, phonetic: row['phonetic'] as String,
+        chatGlossZh: row['chat_gloss_zh'] as String?,
         exampleEn: row['example_en'] as String, activeToday: row['selected'] as bool,
         createdAt: DateTime.parse(row['created_at'] as String),
         status: VocabStatus.fromName(row['self_status'] as String?), spokenCount: row['used_sessions'] as int? ?? 0,

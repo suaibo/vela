@@ -568,9 +568,11 @@ void main() {
         memoryBackend: MemoryBackend(baseUrl: 'http://localhost', token: 'test', client: MockClient((request) async {
           if (request.method == 'GET') {
             return http.Response(jsonEncode({'items': [
-              {'term': 'commute', 'meaning_zh': '', 'selected': true, 'example_en': '', 'phonetic': '',
+              {'term': 'commute', 'meaning_zh': '动词若干义项', 'chat_gloss_zh': '', 'selected': true, 'example_en': '', 'phonetic': '',
+               'created_at': '2026-01-01T00:00:00Z'},
+              {'term': 'draft', 'meaning_zh': '草稿', 'chat_gloss_zh': '草稿', 'selected': true, 'example_en': '', 'phonetic': '',
                'created_at': '2026-01-01T00:00:00Z'}
-            ], 'next': null}), 200);
+            ], 'next': null}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
           }
           return http.Response('{"status":"unknown","evidence":[]}', 200);
         })),
@@ -584,11 +586,14 @@ void main() {
       await controller.updateSettings(controller.settings.copyWith(apiKey: 'test', preferDemoMode: false));
       await controller.startSession(voiceEnabled: false, playGreeting: false);
       final setup = jsonDecode(socket.sentFrames.first)['setup'];
+      expect(controller.vocab.firstWhere((item) => item.word == 'commute').meaningZh, '动词若干义项');
       final live = setup['systemInstruction']['parts'][0]['text'] as String;
       await controller.sendUserMessage('The train to school takes a while.');
       expect(restPolicy, isNotNull);
       expect(restPolicy, live.split('\n').where((line) => !line.startsWith('Use recall_')).join('\n'));
       expect(restPolicy, contains('"word":"commute"'));
+      expect(restPolicy, isNot(contains('动词若干义项')));
+      expect(restPolicy, contains('"gloss_zh":"草稿"'));
       expect(restPolicy, isNot(contains('clarify_memory_name')));
       for (final name in ['recall_session_context', 'recall_memory', 'clarify_memory_name']) {
         expect(live, contains(name));

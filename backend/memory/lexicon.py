@@ -8,3 +8,9 @@ from pathlib import Path
 def exam_words():
     with (Path(__file__).parent / "data/kaoyan.csv").open(encoding="utf8", newline="") as data:
         return {r["word"].casefold(): r for r in csv.DictReader(data)}
+
+
+def conversation_gloss(term, meaning):
+    """Keep a chosen sense while omitting the catalog's full dictionary entry."""
+    entry = exam_words().get(term)
+    return "" if entry and meaning == entry["meaning_zh"] else meaning

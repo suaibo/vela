@@ -199,6 +199,7 @@ class VocabItem {
     required this.word,
     required this.phonetic,
     required this.meaningZh,
+    this.chatGlossZh,
     required this.exampleEn,
     required this.activeToday,
     required this.status,
@@ -210,6 +211,11 @@ class VocabItem {
   final String word;
   final String phonetic;
   final String meaningZh;
+
+  /// The personal service returns an empty string for a stock dictionary entry.
+  /// Older/local cards fall back to their saved meaning.
+  final String? chatGlossZh;
+  String get conversationMeaning => chatGlossZh ?? meaningZh;
   final String exampleEn;
 
   /// When true, injected into Today's Active Vocabulary section of the prompt.
@@ -234,6 +240,8 @@ class VocabItem {
       word: word ?? this.word,
       phonetic: phonetic ?? this.phonetic,
       meaningZh: meaningZh ?? this.meaningZh,
+      chatGlossZh: (word == null || word == this.word) && (meaningZh == null || meaningZh == this.meaningZh)
+          ? chatGlossZh : null,
       exampleEn: exampleEn ?? this.exampleEn,
       activeToday: activeToday ?? this.activeToday,
       status: status ?? this.status,
@@ -248,6 +256,7 @@ class VocabItem {
       'word': word,
       'phonetic': phonetic,
       'meaningZh': meaningZh,
+      if (chatGlossZh != null) 'chatGlossZh': chatGlossZh,
       'exampleEn': exampleEn,
       'activeToday': activeToday,
       'status': status.name,
@@ -262,6 +271,7 @@ class VocabItem {
       word: (json['word'] ?? '').toString(),
       phonetic: (json['phonetic'] ?? '').toString(),
       meaningZh: (json['meaningZh'] ?? '').toString(),
+      chatGlossZh: json['chatGlossZh'] as String?,
       exampleEn: (json['exampleEn'] ?? '').toString(),
       activeToday: _parseBool(json['activeToday']),
       status: VocabStatus.fromName(json['status']?.toString()),
@@ -277,6 +287,7 @@ class VocabItem {
         other.word == word &&
         other.phonetic == phonetic &&
         other.meaningZh == meaningZh &&
+        other.chatGlossZh == chatGlossZh &&
         other.exampleEn == exampleEn &&
         other.activeToday == activeToday &&
         other.status == status &&
@@ -290,6 +301,7 @@ class VocabItem {
     word,
     phonetic,
     meaningZh,
+    chatGlossZh,
     exampleEn,
     activeToday,
     status,
