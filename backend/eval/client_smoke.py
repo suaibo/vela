@@ -78,7 +78,7 @@ def run(voice_probe=None, language="zh", stop_after="cue"):
                     targets = (["backend/eval/long/live_provider_test.dart"] if voice_probe else
                                ["test/core_services_test.dart", "test/memory_recovery_test.dart", "--name",
                                 "personal memory saves once|personal backend asks|spoken clarification saves|"
-                                "reads a matching receipt"])
+                                r"reads a matching receipt|REST fallback binds .* \(new call\)$"])
                     result = subprocess.run([shutil.which("flutter.bat") or "flutter", "test", "--no-pub",
                                              "--reporter", "expanded", f"--dart-define-from-file={config}",
                                              *targets], cwd=ROOT)
@@ -88,9 +88,15 @@ def run(voice_probe=None, language="zh", stop_after="cue"):
                                            language, stop_after)
                         result.check_returncode()
                         return
+                    leaked = db.execute("SELECT count(*) FROM vela.taught_term WHERE term='across the meadow'").fetchone()[0]
+                    print("Stale reply teaching records:", leaked, flush=True)
                     result.check_returncode()
-                    assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 8
-                    assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 31
+                    assert leaked == 0
+                    assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 10
+                    assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 33
+                    speakers = db.execute("""SELECT fact_value,source_session_id FROM vela.fact_event
+                                             WHERE fact_key IN ('piers/home_city','tobin/home_city')""").fetchall()
+                    assert {value for value, _ in speakers} == {"Riga", "Bonn"} and len({s for _, s in speakers}) == 2
                     assert db.execute("SELECT fact_value FROM vela.latest_revision('juno/home_city',now())").fetchone() == ("Cork",)
                     for who, row in [("mira", ("York",)), ("mina", None), ("lara", (None,)), ("laura", ("York",)),
                                      ("sara", (None,)), ("sera", ("York",)),

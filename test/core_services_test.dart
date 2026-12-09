@@ -558,6 +558,70 @@ void main() {
   });
 
   group('GeminiLiveService auto-resume & GeminiRestService HTTP diagnostics', () {
+    for (final ending in ['new call', 'new call error', 'newer turn', 'same turn']) {
+      test('REST fallback binds its result to the originating turn ($ending)', () async {
+        const url = String.fromEnvironment('VELA_TEST_MEMORY_URL');
+        final pending = Completer<http.Response>();
+        final requested = Completer<void>();
+        final saves = <List<dynamic>>[];
+        final speech = _MockSpeechSynthesizer();
+        const oldReply = "Try saying 'across the meadow'.";
+        const currentReply = 'Tell me more about the new city.';
+        http.Response reply(String text) => http.Response(jsonEncode({
+          'candidates': [{'content': {'parts': [{'text': text}]}}]
+        }), 200);
+        final rest = GeminiRestService(client: MockClient((request) async {
+          final payload = jsonDecode(request.body);
+          if (payload['generationConfig']['responseMimeType'] == 'application/json') return reply('[]');
+          if (!requested.isCompleted) {
+            requested.complete();
+            return pending.future;
+          }
+          return reply(currentReply);
+        }));
+        final controller = VelaController(
+          storage: InMemoryVelaStorage(), speechSynthesizer: speech,
+          audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()),
+          // Keep setup incomplete so the normal text entry point chooses HTTP.
+          liveService: GeminiLiveService(channelFactory: (_) => _FakeWebSocketChannel()),
+          restService: rest,
+          memoryBackend: MemoryBackend(
+            baseUrl: url.isEmpty ? 'http://localhost' : url,
+            token: url.isEmpty ? 'test' : const String.fromEnvironment('VELA_TEST_MEMORY_TOKEN'),
+            client: url.isEmpty ? MockClient((request) async {
+              if (request.method == 'PUT') saves.add(jsonDecode(request.body)['turns'] as List);
+              return http.Response(request.method == 'PUT' ? '{"saved":1}' : '{"status":"unknown","evidence":[]}', 200);
+            }) : null,
+          ),
+        );
+        addTearDown(controller.dispose);
+        await controller.initialize();
+        await controller.updateSettings(controller.settings.copyWith(apiKey: 'test', preferDemoMode: false));
+        final first = controller.sendUserMessage('Tobin lives in Riga.');
+        await requested.future.timeout(const Duration(seconds: 4));
+        if (ending.startsWith('new call')) {
+          await controller.endSession();
+          await controller.startSession(voiceEnabled: false, playGreeting: false);
+        }
+        if (ending != 'same turn') await controller.sendUserMessage('Piers lives in Bonn.');
+        final priorError = controller.lastError;
+        pending.complete(ending == 'new call error' ? http.Response('', 503) : reply(oldReply));
+        await first;
+        final texts = controller.currentTranscript.map((turn) => turn.text).toList();
+        final spoken = List.of(speech.spokenTexts);
+        final lastError = controller.lastError;
+        await controller.endSession();
+        final expected = [
+          if (!ending.startsWith('new call')) 'Tobin lives in Riga.',
+          if (ending != 'same turn') ...['Piers lives in Bonn.', currentReply] else oldReply,
+        ];
+        expect(texts, expected);
+        expect(spoken, ending == 'same turn' ? [oldReply] : [currentReply]);
+        expect(lastError, priorError);
+        if (url.isEmpty) expect(saves.last.map((turn) => turn['text']), expected);
+      });
+    }
+
     test('older memory servers can ask but cannot acknowledge an unfinished name correction', () async {
       var reply = '{"message":"Did you mean Marta or Nina?"}';
       final backend = MemoryBackend(baseUrl: 'http://localhost', token: 'test',

@@ -103,6 +103,7 @@ class VelaController extends ChangeNotifier {
   double _audioAmplitude = 0.0;
   Duration _sessionElapsed = Duration.zero;
   DateTime? _sessionStartedAt;
+  String? _sessionId;
   int _trackedProgressSecondsInSession = 0;
 
   int _reconnectCount = 0;
@@ -307,6 +308,7 @@ class VelaController extends ChangeNotifier {
       _activeDemoScenario = scenario;
     }
     if (_isSessionActive || _closingSession != null) return;
+    _sessionId = _uuid.v4();
     _useBackend = _memoryBackend.enabled && !isDemoMode;
 
     _currentTranscript.clear();
@@ -613,7 +615,7 @@ class VelaController extends ChangeNotifier {
 
   /// Sends a user spoken/typed message in Demo, Live WebSocket, or REST mode.
   Future<void> sendUserMessage(String rawText) async {
-    if (_closingSession != null) return;
+    if (_isDisposed || _closingSession != null) return;
     // Synchronously seize browser user-gesture activation before any await.
     _speechSynthesizer.prime();
     unawaited(_audioEngine.unlockPlayback());
@@ -621,10 +623,11 @@ class VelaController extends ChangeNotifier {
     final text = rawText.trim();
     if (text.isEmpty) return;
 
-    if (!_isSessionActive) {
-      await startSession(voiceEnabled: false, playGreeting: false);
-      if (!_isSessionActive || _closingSession != null) return;
-    }
+    final starting = _isSessionActive ? null : startSession(voiceEnabled: false, playGreeting: false);
+    final session = _sessionId;
+    bool inSameCall() => !_isDisposed && _isSessionActive && _closingSession == null && session == _sessionId;
+    if (starting != null) await starting;
+    if (!inSameCall()) return;
 
     // Cancel any ongoing AI demo speech / synthesized voice on user turn.
     final prevDemoSub = _demoStreamSub;
@@ -632,6 +635,7 @@ class VelaController extends ChangeNotifier {
     await prevDemoSub?.cancel();
     await _stopSynthesizedSpeech();
     await _audioEngine.interruptPlayback();
+    if (!inSameCall()) return;
 
     final vocabHits = _demoEngine.detectUsedVocabulary(text, _vocab);
     final hitWords = vocabHits.map((e) => e.word).toList(growable: false);
@@ -646,6 +650,7 @@ class VelaController extends ChangeNotifier {
     );
     final userIndex = _currentTranscript.length;
     _currentTranscript.add(userTurn);
+    bool awaitingReply() => inSameCall() && _currentTranscript.lastOrNull?.id == userTurn.id;
     _orbState = OrbState.thinking;
     _safeNotify();
 
@@ -653,6 +658,7 @@ class VelaController extends ChangeNotifier {
       await _creditVocabHits(vocabHits);
     }
     await _recordProgressIncrement(addedTurns: 1, addedSeconds: 18);
+    if (!awaitingReply()) return;
 
     if (isDemoMode) {
       final userTurnCount = _currentTranscript.where((t) => t.isUser).length;
@@ -674,10 +680,7 @@ class VelaController extends ChangeNotifier {
       } catch (_) {
         // The regular conversation can continue during a memory-service outage.
       }
-      if (_closingSession != null || !_isSessionActive || _currentTranscript.isEmpty ||
-          _currentTranscript.last.id != userTurn.id) {
-        return;
-      }
+      if (!awaitingReply()) return;
       if (clarification != null) {
         _currentTranscript.add(TranscriptTurn(id: 'turn_${_uuid.v4()}', isUser:false, text:clarification, timestamp:_clock()));
         if (!_beginSynthesizedSpeech(clarification, startWaveImmediately:true)) _orbState = OrbState.listening;
@@ -706,6 +709,7 @@ class VelaController extends ChangeNotifier {
         } catch (_) {
           memory = {'status': 'unavailable'};
         }
+        if (!awaitingReply()) return;
       }
       final reply = await _restService.sendTextChat(
         settings: _settings,
@@ -714,6 +718,7 @@ class VelaController extends ChangeNotifier {
         history: historyWithoutLast,
         userMessage: text,
       );
+      if (!awaitingReply()) return;
       final cleanReply = reply.isEmpty
           ? "I'm right here with you—tell me a bit more about that."
           : reply;
@@ -735,6 +740,7 @@ class VelaController extends ChangeNotifier {
       }
       _safeNotify();
     } catch (e) {
+      if (!awaitingReply()) return;
       _lastError = '发送消息失败：$e';
       _orbState = _isSessionActive ? OrbState.listening : OrbState.idle;
       _safeNotify();
@@ -993,7 +999,7 @@ class VelaController extends ChangeNotifier {
       return null;
     }
 
-    final sessionId = _uuid.v4();
+    final sessionId = _sessionId!;
     final episodeId = isDemoMode ? 'demo_ep_$sessionId' : 'ep_$sessionId';
     var savedOnBackend = 0;
     List<MemoryItem> newMemories = const <MemoryItem>[];
