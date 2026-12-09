@@ -71,18 +71,24 @@ flutter test --no-pub
 | 独立措辞、读答边界与通话中的只读查询 | `b1d3689`、`32a5ef4`、`264e38d`、`007c9ff` |
 | 建立先调研成熟实现与 skills 的协作约定 | `36a2c0d` |
 
-## 待用户决定
-
 ## 后端首版验收台账（2026-12-09）
 
 | 必须能力 | 目前可核验的状态 |
 | --- | --- |
 | 提取、时态冲突与检索 | 实现与冻结回归见记忆文档。多人物澄清基线 `9f02110`、`b5f0272`，正常入口与事务更正 `f102717`。[澄清成绩](MEMORY_CONTEXT.md#多人物澄清2026-12-09) |
-| 会后写入与故障恢复 | 已有回执和 PostgreSQL 事务，下一项实测中断、丢回包和并发重试。 |
+| 会后写入与故障恢复 | 真实 PostgreSQL 故障注入、三请求并发、提交后重放及回执鉴权均通过。客户端九项回归由 4/9 提升至 9/9。见下节。 |
 | 维护、可观察性和数据管理 | 核对本地启停、依赖就绪检查、数据库备份恢复及个人事实管理；以能在隔离环境复现为验收。 |
 | 端到端 | 本机跨场 HTTP 链路已验证。真实长通话、设备和实际网络仍需单列验收。 |
 
-### 待本人决定或参与
+## 会后保存故障与重试（2026-12-09）
+
+采用会话 UUID 作为幂等键。原始请求在客户端内存保留到本次提交结束。连接中断、超时、HTTP 502/503/504 等待 500 毫秒后重试一次，同一地址、同一请求体。401、409、422 直接报告。服务端将依赖连接错误返回 503。带个人令牌的 `GET /v1/sessions/{uuid}/receipt` 可读取已提交的条数，404 表示查询时尚无已提交回执。PUT 相同 UUID、不同内容仍为 409。设计依据为 AWS 的重试与意图标识、PostgreSQL 原子事务、distributed-systems skill 的退避和去重。[AWS](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/) · [PostgreSQL](https://www.postgresql.org/docs/current/tutorial-transactions.html) · [skill](https://www.skills.sh/yonatangross/orchestkit/distributed-systems)
+
+先写入教学词、第一条事实及其 E5 向量，再注入数据库操作错误。修复前事务已完整回滚，但 HTTP 返回 500。复跑返回 503，事实、向量、教学词、回执四张表均为零。在该会话上同时提交三个相同请求，三个都返回已保存两条，数据库共两条事实、两个向量、一条教学词、一份回执。模拟调用方遗失回包后读回执和重发原请求，均未增加行数；关闭编码器也可重放。客户端重试单测从 4/9 到 9/9。客户端退出时，尚未提交的会话原文随进程内存释放，服务端无法恢复这部分。
+
+复跑使用隔离数据库运行 `.bench-env/Scripts/python.exe -B backend/eval/write_recovery.py`，客户端运行 `flutter test --no-pub test/memory_recovery_test.dart`。
+
+## 待本人决定或参与
 
 - 真机跨设备常用的连接方式：Windows 主机开机时使用本地服务，或在需要时启动 GCP VM。先按零新增费用验证本机链路，公网部署等待决定。
 - 实际通话的 Android 真机与一小时续聊验证需要可用设备、本人网络和模型额度，在上述条件确定后进行。

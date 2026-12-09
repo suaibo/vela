@@ -7,6 +7,7 @@ import os
 import re
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.error import URLError
 from uuid import UUID, uuid5
 
 import psycopg
@@ -34,12 +35,19 @@ def owner(authorization: Annotated[str, Header()] = ""):
 
 app = FastAPI(dependencies=[Depends(owner)], docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(?:localhost|127\.0\.0\.1)(?::\d+)?",
-                   allow_methods=["POST", "PUT"], allow_headers=["Authorization", "Content-Type"])
+                   allow_methods=["GET", "POST", "PUT"], allow_headers=["Authorization", "Content-Type"])
 
 
 @app.exception_handler(RequestValidationError)
 async def invalid_request(request, exc):
     return JSONResponse(status_code=422, content={"detail": "Invalid memory request"})
+
+
+@app.exception_handler(psycopg.OperationalError)
+@app.exception_handler(URLError)
+@app.exception_handler(TimeoutError)
+async def dependency_unavailable(request, exc):
+    return JSONResponse(status_code=503, content={"detail": "Memory service temporarily unavailable"})
 
 
 @lru_cache(maxsize=1)
@@ -66,6 +74,16 @@ class Recall(BaseModel):
 @app.post("/v1/clarification")
 def clarification(body: Session):
     return {"message": review(body.turns).message}
+
+
+@app.get("/v1/sessions/{session_id}/receipt")
+def session_receipt(session_id: UUID):
+    with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
+        row = db.execute("SELECT saved FROM vela.session_receipt WHERE session_id=%s",
+                         (session_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "No committed receipt")
+    return {"saved": row[0]}
 
 
 @app.put("/v1/sessions/{session_id}")

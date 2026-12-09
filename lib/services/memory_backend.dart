@@ -5,6 +5,11 @@ import 'package:http/http.dart' as http;
 
 import '../models/vela_models.dart';
 
+class _MemoryHttpError extends StateError {
+  _MemoryHttpError(this.status) : super('Memory request failed (HTTP $status)');
+  final int status;
+}
+
 class MemoryBackend {
   MemoryBackend({
     this.baseUrl = const String.fromEnvironment('VELA_MEMORY_URL'),
@@ -41,7 +46,7 @@ class MemoryBackend {
         .then(http.Response.fromStream)
         .timeout(timeout);
     if (response.statusCode != 200) {
-      throw StateError('Memory request failed (HTTP ${response.statusCode})');
+      throw _MemoryHttpError(response.statusCode);
     }
     return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
   }
@@ -170,8 +175,14 @@ class MemoryBackend {
           const Duration(minutes: 10),
         );
         return result['saved'] as int;
-      } on http.ClientException {
-        if (attempt > 0) rethrow;
+      } catch (error) {
+        final transient =
+            error is TimeoutException ||
+            error is http.ClientException ||
+            (error is _MemoryHttpError &&
+                {502, 503, 504}.contains(error.status));
+        if (attempt > 0 || !transient) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 500));
       }
     }
   }
