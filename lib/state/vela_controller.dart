@@ -61,6 +61,10 @@ class VelaController extends ChangeNotifier {
   Future<SessionReflectionBundle?>? _closingSession;
   bool _useBackend = false;
   final Set<String> _interruptedTurnIds = {};
+  // Live tool calls and input captions arrive on independent protocol events.
+  int _voiceTurn = 0;
+  String? _voiceInputId;
+  Completer<void>? _captionChange;
   final VelaAudioEngine _audioEngine;
   final DemoCompanionEngine _demoEngine;
   final VelaSpeechSynthesizer _speechSynthesizer;
@@ -305,6 +309,7 @@ class VelaController extends ChangeNotifier {
 
     _currentTranscript.clear();
     _interruptedTurnIds.clear();
+    _advanceVoiceTurn();
     _lastError = null;
     _lastReflection = null;
     _floorJustMetInSession = false;
@@ -375,16 +380,44 @@ class VelaController extends ChangeNotifier {
   Future<Map<String, dynamic>> _recallWithCurrentCall(String cue) =>
       _memoryBackend.recall(cue, history: _memoryTurns);
 
-  Future<String?> _clarifyVoiceTurn() {
-    final observed = [..._memoryTurns];
-    if (observed.isNotEmpty && !observed.last.isUser && observed.last.isStreaming) {
-      observed.removeLast();
+  void _signalCaptionChange() {
+    _captionChange?.complete();
+    _captionChange = null;
+  }
+
+  void _advanceVoiceTurn() {
+    _voiceTurn++;
+    _voiceInputId = null;
+    _signalCaptionChange();
+  }
+
+  Future<String?> _clarifyVoiceTurn() async {
+    const captionWait = Duration(milliseconds: 800);
+    final turn = _voiceTurn;
+    final elapsed = Stopwatch()..start();
+    while (_isSessionActive && !_isDisposed && _closingSession == null && _voiceTurn == turn) {
+      final change = _captionChange ??= Completer<void>();
+      if (_voiceInputId != null) {
+        final observed = _memoryTurns;
+        final index = observed.lastIndexWhere((t) => t.id == _voiceInputId);
+        if (index < 0) return null;
+        final input = observed[index];
+        // The read-only tool can propose a question while the caption streams.
+        // The post-call writer independently checks completed input.
+        final snapshot = [...observed.take(index), input.copyWith(isStreaming: false)];
+        final message = await _memoryBackend.clarification(snapshot);
+        if (_voiceTurn != turn) return null;
+        if (!change.isCompleted && (message != null || !input.isStreaming)) return message;
+      }
+      final remaining = captionWait - elapsed.elapsed;
+      if (remaining <= Duration.zero) return null;
+      try {
+        await change.future.timeout(remaining);
+      } on TimeoutException {
+        return null;
+      }
     }
-    if (observed.isNotEmpty && observed.last.isUser && observed.last.isStreaming) {
-      // This snapshot can suggest a question. Only finalized turns authorize a write.
-      observed[observed.length - 1] = observed.last.copyWith(isStreaming: false);
-    }
-    return _memoryBackend.clarification(observed);
+    return null;
   }
 
   Future<Map<String, dynamic>> _workingLookup(String cue) async {
@@ -435,6 +468,7 @@ class VelaController extends ChangeNotifier {
           case GeminiLiveConnectionState.reconnecting:
             _orbState = OrbState.reconnecting;
           case GeminiLiveConnectionState.failed:
+            _advanceVoiceTurn();
             _finalizeStreamingTurns(interrupted: true);
             _lastError = event.detail ?? 'Gemini Live 连接断开';
             _orbState = OrbState.idle;
@@ -446,7 +480,10 @@ class VelaController extends ChangeNotifier {
         _safeNotify();
 
       case GeminiLiveSetupCompleteEvent():
-        if (_reconnectCount > 0) _finalizeStreamingTurns(interrupted: true);
+        if (_reconnectCount > 0) {
+          _advanceVoiceTurn();
+          _finalizeStreamingTurns(interrupted: true);
+        }
         _orbState = OrbState.listening;
         _connectionBanner = 'Live · ${_settings.voiceName} · 连续会话已就绪';
         _safeNotify();
@@ -471,10 +508,12 @@ class VelaController extends ChangeNotifier {
 
       case GeminiLiveInputTranscriptEvent():
         _appendStreamingTurn(isUser: true, delta: event.text);
+        if (event.text.isNotEmpty) _voiceInputId = _currentTranscript.last.id;
         if (event.finished && _finalizeStreamingTurns(userOnly: true)) {
           unawaited(_recordProgressIncrement(addedTurns: 1));
           _safeNotify();
         }
+        _signalCaptionChange();
 
       case GeminiLiveOutputTranscriptEvent():
         _orbState = OrbState.speaking;
@@ -488,6 +527,7 @@ class VelaController extends ChangeNotifier {
         }
 
       case GeminiLiveInterruptedEvent():
+        _advanceVoiceTurn();
         unawaited(_audioEngine.interruptPlayback());
         _finalizeStreamingTurns(interrupted: true);
         _orbState = OrbState.listening;
@@ -495,6 +535,7 @@ class VelaController extends ChangeNotifier {
         _safeNotify();
 
       case GeminiLiveTurnCompleteEvent():
+        _advanceVoiceTurn();
         unawaited(_audioEngine.flushOutput());
         final hadUserTurn = _finalizeStreamingTurns();
         if (hadUserTurn) {
@@ -641,6 +682,8 @@ class VelaController extends ChangeNotifier {
       }
     }
     if (_liveService.isSetupComplete) {
+      _voiceInputId = userTurn.id;
+      _signalCaptionChange();
       _liveService.sendTextTurn(text);
       return;
     }
@@ -858,6 +901,7 @@ class VelaController extends ChangeNotifier {
   }
 
   Future<void> interruptSpeaking() async {
+    _advanceVoiceTurn();
     final prevDemoSub = _demoStreamSub;
     _demoStreamSub = null;
     await prevDemoSub?.cancel();
@@ -896,6 +940,7 @@ class VelaController extends ChangeNotifier {
 
   Future<SessionReflectionBundle?> _finishSession() async {
     if (!_isSessionActive) return null;
+    _advanceVoiceTurn();
 
     _elapsedTimer?.cancel();
     _elapsedTimer = null;
@@ -1353,6 +1398,7 @@ class VelaController extends ChangeNotifier {
   @override
   void dispose() {
     _isDisposed = true;
+    _advanceVoiceTurn();
     _elapsedTimer?.cancel();
     _speechWaveTimer?.cancel();
     unawaited(_demoStreamSub?.cancel());

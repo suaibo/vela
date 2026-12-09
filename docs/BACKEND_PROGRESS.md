@@ -164,6 +164,10 @@ $copyDir = Join-Path 'E:\VelaCopies' (Get-Date -Format 'yyyyMMdd-HHmmss')
 
 复跑命令为 `.bench-env/Scripts/python.exe -B backend/eval/transcript_boundary.py`。该测试只对合成数据启用 SQL 参数日志。测试范围是 Vela 写入服务和 PostgreSQL，第三方模型供应商的数据处理仍按各自服务约定。
 
+## 语音工具与字幕的先后顺序
+
+语音澄清已覆盖工具先于字幕的情况。旧版会错用上轮输入，现已验证缺失本轮字幕、两段延迟字幕、已取消的调用都与有效确认分开处理。框架参考、实测与等待边界见[语音事件顺序](MEMORY_CONTEXT.md#语音工具早于本轮字幕)。
+
 ## 同一短语的多种大小写
 
 一场会话里，设备词库含 `Rain Check`、`RAIN CHECK`，助手教过 `rain check`，用户随后造句并提到 Rita 住 York。旧提取器按原拼写产生两个以上观测，写库时却得到同一个事件 ID，实测 HTTP 500，住址也随整场回滚。现在提取阶段与数据库沿用相同的大小写折叠规则，模型提出的大小写变体不会覆盖已有造句证据。只统一同一话轮的事实身份，第二场亲自使用仍产生带新来源的独立观测。[Python casefold](https://docs.python.org/3/library/stdtypes.html#str.casefold) · [实体归一化 skill](https://www.skills.sh/vaquarkhan/data-engineering-agent-skills/master-data-and-entity-resolution)

@@ -147,6 +147,12 @@ flutter test --no-pub
 
 随后单测用户已经说完、模型仍在回答的分支。Google SDK 的输入转写可以单独标记 `finished`，Google ADK 也按输入转写完成信号处理用户话语。实测旧版把“对。”加空文本完成帧当成未确认，Sara → Sera 漏改，只保存了开头的 3 次观测。现在收到输入完成信号就结束该段用户字幕，保留模型仍在生成的状态。缺少该信号的连接沿用整轮完成边界。相同输入复测保存 6 条，Sara 的旧住址撤回，Sera 住 York。三种挂断时机分别得到 3、6、6 条。含其他两场的本机 HTTP 测试共 5/5，数据库有 5 份回执和 21 条观测。这里验证的是接收到相应事件时的行为，具体模型是否发送该可选标志取决于真实连接。[Google SDK 字段](https://googleapis.github.io/js-genai/release_docs/interfaces/types.Transcription.html) · [Google ADK 实现](https://github.com/google/adk-python/blob/main/src/google/adk/models/gemini_llm_connection.py)
 
+### 语音工具早于本轮字幕
+
+Google 的输入转写与工具请求可以先后独立到达。用真实 Flutter 控制器、HTTP 和数据库复现了一个旧问题：前一轮只有用户字幕、已经结束，本轮只收到工具请求，旧版却把上轮误认为当前发言，再次询问 Sara 和 Olin。现在澄清只取当前话轮的用户输入，收到字幕更新时才重新判断。如果还没有可处理的本轮字幕，最多等 800 毫秒；超时返回空结果。话轮结束、打断、换连接或关闭会话都会使旧等待失效。这个预算仅用于等字幕，个人服务的 HTTP 请求沿用自己的超时。[Live 协议](https://ai.google.dev/api/live#BidiGenerateContentServerContent) · [Google ADK 的事件处理](https://github.com/google/adk-python/blob/main/src/google/adk/models/gemini_llm_connection.py) · [Gemini Live skill](https://github.com/google-gemini/gemini-skills/blob/main/skills/gemini-live-api-dev/SKILL.md)
+
+复测保留了 37 轮中英插话，分别让工具先到、首句字幕分两段到、输入完全缺失以及工具请求被取消。缺失字幕时返回空，取消的工具没有发送响应，后续三个有效提问依次得到正确的候选、所指的人及新名确认。完整与不完整确认仍按预期分别保存或跳过。[端到端协议用例](../test/core_services_test.dart)
+
 ## 只知道搭档名字时的澄清
 
 此前七条关系用例都给出了两个人的城市。新一组只说“Nina lives in Bern. Marta is my speaking partner.”，随后照旧插入 37 轮中英问答。实测旧版的五次澄清问句都漏掉 Marta。两条确认路径未能更正搭档，另三条保留原名，因此通话内和会后各为 3/5。五条都答“搭档住址未知”，单看城市会错把两次漏改也算成成功。

@@ -557,22 +557,53 @@ void main() {
           await content({'inputTranscription': {'text': '今天接着聊画画。'},
             'outputTranscription': {'text': 'Tell me about drawing number $i.'}, 'turnComplete': true});
         }
-        Future<String> clarify(String input, String id) async {
-          await content({'inputTranscription': {'text': input}});
+        void requestClarification(String id) {
           socket.emitServerFrame(jsonEncode({'toolCall': {'functionCalls': [
             {'id': id, 'name': 'clarify_memory_name', 'args': {}}
           ]}}));
+        }
+        Future<String?> toolMessage(String id) async {
           final deadline = DateTime.now().add(const Duration(seconds: 8));
           while (!socket.sentFrames.last.contains('"id":"$id"') && DateTime.now().isBefore(deadline)) {
             await Future<void>.delayed(const Duration(milliseconds: 10));
           }
-          final message = jsonDecode(socket.sentFrames.last)['toolResponse']['functionResponses'].single['response']['message'] as String;
+          final result = jsonDecode(socket.sentFrames.last)['toolResponse']['functionResponses'].single;
+          expect(result['id'], id);
+          return result['response']['message'] as String?;
+        }
+        Future<String> clarify(String input, String id) async {
+          if (boundary == 'inputFinished') {
+            requestClarification(id);
+            await Future<void>.delayed(const Duration(milliseconds: 35));
+            if (id == 'which') {
+              await content({'inputTranscription': {'text': '刚才那个'}});
+              await Future<void>.delayed(const Duration(milliseconds: 30));
+              await content({'inputTranscription': {'text': '名字说错了。', 'finished': true}});
+            } else {
+              await content({'inputTranscription': {'text': input, 'finished': true}});
+            }
+          } else {
+            await content({'inputTranscription': {'text': input}});
+            requestClarification(id);
+          }
+          final message = await toolMessage(id);
+          expect(message, isNotNull, reason: 'Tool $id needs this turn’s user caption');
           await content({'outputTranscription': {'text': message}, 'turnComplete': true});
-          return message;
+          return message!;
+        }
+        if (boundary == 'inputFinished') {
+          // No assistant caption followed the previous input. Its text must
+          // not be mistaken for a new, still missing input.
+          await content({'inputTranscription': {'text': '刚才那个名字说错了。'}, 'turnComplete': true});
+          requestClarification('missing');
+          expect(await toolMessage('missing'), isNull);
+          requestClarification('cancelled');
+          socket.emitServerFrame(jsonEncode({'toolCallCancellation': {'ids': ['cancelled']}}));
         }
         expect(await clarify('刚才那个名字说错了。', 'which'), contains('$original、$second'));
         expect(await clarify('$original.', 'old'), contains('正确的名字'));
         expect(await clarify('$replacement.', 'new'), contains('对吗'));
+        expect(socket.sentFrames.where((s) => s.contains('"id":"cancelled"')), isEmpty);
         await content({'inputTranscription': {'text': '对。'}, if (boundary == 'turnComplete') 'turnComplete': true});
         if (boundary == 'inputFinished') {
           await content({'inputTranscription': {'finished': true}});
