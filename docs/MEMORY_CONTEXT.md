@@ -154,3 +154,9 @@ flutter test --no-pub
 查阅 Graphiti 的时态关系和来源记录，以及 memory-systems skill 对实体一致性的处理。当前会话里，已确认的搭档关系本身就能让这个人进入候选名单。明确给出正确名字即可更正；单独说出新名字时仍需再确认。缺少城市时只更新搭档。遇到同场另一人重名或目的姓名在库中已有住址记录时，提醒用户并保留原名。预览与提交共用同一条冲突规则。[Graphiti 的关系定义](https://github.com/getzep/graphiti/blob/main/graphiti_core/edges.py) · [memory-systems skill](https://www.skills.sh/muratcankoylan/agent-skills-for-context-engineering/memory-systems)
 
 同批“列出两个人”从 **0/5 到 5/5**，当前通话与会后两条检索路径均从 **3/5 到 5/5**。明确更正和裸名再确认均得到 Mara，未确认、取消和重名均保留 Marta。逐库核对始终只有 Nina 的 Bern 住址，更正前的时间点仍可查到搭档 Marta。不同会话中两个同名的人仍需要进一步的身份线索。[基线](../backend/eval/long/partner-no-city-first.json) · [复测](../backend/eval/long/partner-no-city-replay.json) · [测试脚本](../backend/eval/long/partner_repair.py)
+
+## 信息密集的一小时会后保存
+
+按 Grafana 和 k6-load-testing skill 的基线方法，固定一份负载并同时检验答案和延迟。240 条合成话轮，每条相距 15 秒，使用现有中英话题作穿插。预期 26 条观测，包括 8 位朋友的住址、8 次本人用过的表达、搭档与目标变更、改期和取消。另一个客户端在真实本地模型推理期间读取已经提交的搭档，再核验新回执和重放。这是一次本机服务测试，时间戳代表对话跨度；并未录制一小时音频。[Grafana](https://grafana.com/docs/learning-paths/establish-k6-baseline/) · [k6-load-testing skill](https://www.skills.sh/meisijiya/skills/k6-load-testing) · [复跑脚本](../backend/eval/long/dense_hour.py)
+
+首次运行 26/26、无多写，调用本地提取模型 11 次，保存 13.51 秒。写入期间另一连接在 16.6 毫秒查到上次提交的 Rome，这时还查不到新回执；完成后关系链指向 Omar 和 Lima。重放相同会话耗时 13.4 毫秒，没有再调用模型。各项耗时是单次观测，不作为其他机器的保证。
