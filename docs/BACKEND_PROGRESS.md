@@ -2,6 +2,8 @@
 
 目标是让 Windows 和 Android 的真实会话能共享用户确认或明确表达的事实，保留来源与变更历史；遇到记不清的事，允许回答不知道。长期记忆不存录音、逐字稿。语音延迟与识别质量按用户要求暂缓排查。
 
+加入词汇功能后，**41 组本机验收分段通过**。从头运行通过前 33 组，包含四组词汇检查、真实 HTTP 的 11 个 Flutter 用例和静态分析。常规 Flutter 测试发现一条旧断言没有计入词单和开场选词的 GET 请求；更新请求序列后，常规 82 项通过、8 项需专用环境。同组验收剩余的六组中英语音回放和一组 Compose 停启、持卷重建随后通过。助手在句中用词的改动又单独复跑了用户侧 10/10、助手侧 9/9、复习和真实 HTTP 集成。提示词的本地模型质量单列评分。[词汇指标](#考研词库与-vocab-接口) · [提示词实测](#vela-的对话系统提示)
+
 最新行为实现 `c61cba9` 连续通过 **36/36 组本机验收，504.4 秒**，含 30 组核心检查和 6 组中英语音回放。37 轮干扰后的七条模糊更名分支均先询问两人。十二场回放中，十场未确认均保留原值，两场明确更名均只更新选中的人。Flutter 静态分析通过，常规测试 79 项通过、8 项需专用环境跳过，另在真实本机 HTTP 和数据库上跑过 10 项集成检查。240 条话轮的合成一小时保存 26/26 条事实，用时 4.34 秒。[完整验收命令](#随整套后端验收复跑语音场景)
 
 本轮提交为 `494032f`（损坏回执）、`4a63d12`（备份恢复发布）、`8ae58b6`（练习归属）、`c61cba9`（同轮分句改期）。上一轮的 `ddff370`（迟到答复）、`80c0c20`（握手停滞）、`80cc9b5`（文字诊断）和 `ec7f48a`（英文序号选人）也在整套回归内。独立公开英文 14 题首次检查中，12 道可答题均未找回来源，2 道拒答题均返回未知。当前 ADB 设备列表为空，验收进程未配置 Gemini API Key，真实 Google 与 Android 长通话仍待实测。[独立公开样本](MEMORY_CONTEXT.md#longmemeval-公开小样本的首次来源检查) · [待本人决定或参与](#待本人决定或参与)
@@ -41,6 +43,10 @@
 
 ## 考研词库与 Vocab 接口
 
+**Vela 自己如何用词。** `assistant_context_sessions` 统计助手在对话句中用过该词的场数，`assistant_teaching_sessions` 统计显式释义、示范或要求跟读的场数。两者可在一场内同时出现。上版的 `assistant_sessions` 仍表示助手直接提及该词。逐场接口新增 `assistant_contextual_use` 和 `assistant_teaching`，从旧库升级时两者为 null，总览用 `unclassified_sessions` 单列。指标来自转录文本中的可识别结构；口吻是否自然仍要读回答或听实际通话。
+
+真实库 **9/9**。例如 “How long is your commute?” 计入句中使用，“Commute means the journey to work.” 计入讲词。用户问 commute 后，助手只回“这里指通勤”，仍可归到该词的讲解。另一条在同一句里把 commute 用在故事中、询问 budget 的意思，两个词分别归类。测试先创建有历史记录的第 11 版库再升级，旧记录保留未知。原十场用户侧观测也通过 **10/10**。[TeachingEnglish](https://www.teachingenglish.org.uk/professional-development/teachers/knowing-subject/vocabulary-and-autonomy) · [证据归属与旧库验收](../backend/eval/vocab_practice.py)
+
 **输入词卡。** 单词和批量录入都保留空释义，后端会给收录词补中文释义。自选短语可保留空白。批量支持制表符、冒号、竖线、长破折号及词与释义间的短横线，`follow-up - 后续：跟进` 会保留完整英文与中文。对照检查了纯单词、裸连字符词、连字符加释义、英文紧邻中文的短横线以及制表符短语。[Anki 导入字段](https://docs.ankiweb.net/manual/importing/text-files) · [输入验收](../test/vocab_import_test.dart)
 
 另从现有页面共用的 Flutter 控制器走真实 HTTP 测词汇闭环。先加入 sustain，开聊后取消选中，再在当前场说 “We can sustain this pace.”。模拟 Google 对端收到的开场指令含该词。会后第二个 HTTP 客户端和 PostgreSQL 均查到该词已取消选中、被带入一场、本人使用一场。该测试随 `backend/eval/client_smoke.py` 运行。[Flutter 测试分层](https://docs.flutter.dev/testing/overview) · [集成入口](../backend/eval/client_smoke.py)
@@ -49,7 +55,7 @@
 
 复习间隔是首版可解释的默认值。想不起来安排在 10 分钟后；连续想起来依次安排在 1、3、7、14、30 天后，再次忘记则从短间隔开始。借鉴 Anki 的主动回忆和到期队列；目前没有用本人数据拟合记忆曲线。已用 PostgreSQL 实测三次并发相同评分只入库一次、两个旧版本的竞争操作返回冲突、到期排序、连续答对、遗忘及移除词卡。[Anki 学习流程](https://docs.ankiweb.net/manual/studying) · [复习验收](../backend/eval/vocab_review.py)
 
-**会后证据。** 词单响应提供 `planned_sessions`、`assistant_sessions`、`asked_sessions`、`repeated_sessions`、`used_sessions`。逐场明细见 `GET /v1/vocab/targets/{word}/practice`。同场同类最多计一次，顺序按实际话轮时间，落库与保存回执共用事务。只保存词、会话 ID、时间和四项标记。会前选词在已选列表中先安排从未带进通话的词，然后轮到最久没练过的词。同一词的自评状态独立保存。
+**会后证据。** 词单响应提供 `planned_sessions`、`assistant_sessions`、`asked_sessions`、`repeated_sessions`、`used_sessions`。逐场明细见 `GET /v1/vocab/targets/{word}/practice`。同场同类最多计一次，顺序按实际话轮时间，落库与保存回执共用事务。只保存词、会话 ID、时间和词级标记。会前选词在已选列表中先安排从未带进通话的词，然后轮到最久没练过的词。同一词的自评状态独立保存。
 
 十场中英样例实测 **10/10**。其中助手提到 4 场，问词义 1 场，跟读 3 场，用户另造句 2 场。同一场可以被多个指标计入。识别 `sustained` 来自固定词库的词形字段，`sustainability` 未误算。对话内询问词义、引用他人的话和模仿助手示范分别测试；重复提交、事务回滚和移出词单也已复验。句中使用是保守的文本判定，暂未评定发音、搭配是否地道或自由对话中的召回率。[TeachingEnglish 词汇学习](https://www.teachingenglish.org.uk/professional-development/teachers/knowing-subject/vocabulary-and-autonomy) · [实测样例](../backend/eval/vocab_practice.py)
 
@@ -370,6 +376,8 @@ Live 尚未就绪时，在第一通等待文字回复期间挂断。第二通得
 旧版会把本人练习日期答给询问妹妹日程的人，提到为妹妹取消口语练习也会误撤回本人安排。已分别验证本人日程的查询、第三人未知、代办取消及明确共同参与的练习。真实服务对同一批用例的读取得分从 **6/13 到 13/13**，写入从 **3/8 到 8/8**，每个结果核对了实际来源会话。五条额外改述和原 21 条日期规则样例也通过。[归属、成熟方案与实测](MEMORY_CONTEXT.md#相对日期改期与取消)
 
 ## 待本人决定或参与
+
+- 实际 Gemini 短通话可直接沿用已冻结的用词场景。重点听目标词是否自然融入、换话题后是否停止带词，以及中文问多义词时能否用中文给出当前语境义。真实通话的理想用词频率留给本人使用后判断。当前上限为每场三个候选，允许整场不使用。[提示词实测](#vela-的对话系统提示)
 
 - 是否希望系统自动长期保存开放生活话题，例如器材偏好、工作事件和社交习惯，留待本人决定。当前能明确验证的是这类覆盖有限。公开英文小样本的 12 道可答题均没有取回所需证据，2 道应答未知的题均正确拒答。送入全部 25 个证据会话后写出 0 条事实。原始合成对话只在评测期间处理，仓库保留匿名题号和计数。[LongMemEval 来源检查](MEMORY_CONTEXT.md#longmemeval-公开小样本的首次来源检查)
 - 纠错时机已经可以跨会话存取和查回本人原先的偏好。设备设置仍独立控制当前提示词。本人在另一端说出的长期偏好与本机手选的纠错模式冲突时，哪一方优先，留待产品与前端确定。[存取验收](MEMORY_CONTEXT.md#谁要求在什么时候纠错)

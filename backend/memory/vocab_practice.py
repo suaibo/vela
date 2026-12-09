@@ -7,36 +7,79 @@ MEANING = re.compile(r"\b(?:mean(?:ing)?|pronounce|pronunciation|spell(?:ing)?|t
 MENTION = re.compile(r"\b(?:the word|the phrase|you said|she said|he said|i repeat|repeat after|example of|how to use|how (?:can|do) (?:i|you) (?:use|say))\b|这个词|这个单词|你说的是|刚才你说")
 QUOTED = re.compile(r'''["“‘「][^"”’」]*["”’」]|(?<![a-z])'[^'\n]+'(?![a-z])''')
 CLAUSE = re.compile(r"\b(?:i|we|you|he|she|they|it|my|our|this|that|these|those|what|how|can|could|please|let's)\b")
+EXERCISE = re.compile(r"\b(?:try saying|repeat after me|say it with me|practice saying)\b|跟我(?:说|读)|试着说")
+WORD_LABEL = re.compile(r"(?:\b(?:the word|the phrase|pronounce|spell|translate|what does)\s*|这个词|这个短语)['\"“‘ ]*$")
+GLOSS = re.compile(r"^['\"”’ ,，]*(?:means?\b|can mean\b|refers to\b|在这里(?:是|指)|的意思是|意思是|指的是)")
+GLOSS_REPLY = re.compile(r"^\s*(?:(?:here[, ]+)?it (?:means|refers to)|in this context[, ]+it means|这里(?:是|指)|意思是|就是)")
+ASK_PREFIX = re.compile(r"(?:\b(?:meaning of|pronounce|spell|translate|mean by)|怎么(?:读|拼)|什么叫)\s*['\"“‘]?$")
+ASK_ZH = re.compile(r"^['\"”’ ]*(?:在这里|这个词|这个短语|到底|是|\s)*(?:什么意思|啥意思|怎么读|怎么拼)")
+ASK_EN = re.compile(r"^['\"”’ ]*means?\b")
+
+
+def asks_about(sentence, term_match):
+    for hit in term_match.finditer(sentence):
+        before, after = sentence[:hit.start()], sentence[hit.end():]
+        if ASK_PREFIX.search(before) or ASK_ZH.match(after):
+            return True
+        if ASK_EN.match(after) and re.search(r"\b(?:what|know|wonder)\b", before):
+            return True
+    return False
+
+
+def assistant_observation(sentence, term_match):
+    contextual = teaching = False
+    for hit in term_match.finditer(sentence):
+        before, after = sentence[:hit.start()], sentence[hit.end():]
+        at_head = not WORDS.findall(before) or before.strip(" ,") in {"here", "in this context"}
+        if EXERCISE.search(before) or WORD_LABEL.search(before) or (
+                GLOSS.match(after) and (at_head or before.rstrip().endswith(('"', "'", "“", "‘")))):
+            teaching = True
+        elif not GLOSS_REPLY.match(sentence) and len(WORDS.findall(sentence)) >= len(WORDS.findall(hit[0])) + 2:
+            if not any(q.start() <= hit.start() < q.end() for q in QUOTED.finditer(sentence)):
+                contextual = True
+    return contextual, teaching
 
 
 def observe(turns, term):
     forms = exam_words().get(term, {}).get("forms", "").split("|")
     choices = [re.escape(f) for f in (term, *forms) if f]
-    match = re.compile(r"(?<![a-z'-])(?:" + "|".join(choices) + r")(?![a-z'-])")
-    heard = asked = repeated = used = False
+    match = re.compile(r"(?<![a-z-])(?<![a-z]')(?:" + "|".join(choices) + r")(?![a-z-]|'[a-z])")
+    heard = asked = repeated = used = contextual = teaching = False
+    previous_named_question = False
     last_model_sentences = set()
     for turn in turns:
         sentences = re.split(r"[.!?。！？；;\n]+", turn.text.lower().replace("’", "'"))
         if turn.role == "assistant":
+            if previous_named_question and GLOSS_REPLY.match(turn.text.lower()):
+                teaching = True
+            previous_named_question = False
+            for sentence in sentences:
+                in_context, explained = assistant_observation(sentence, match)
+                contextual |= in_context
+                teaching |= explained
             last_model_sentences = {" ".join(WORDS.findall(s)) for s in sentences if match.search(s)}
             for quote in QUOTED.findall(turn.text.lower()):
                 if match.search(quote):
                     last_model_sentences.add(" ".join(WORDS.findall(quote.strip("'"))))
             heard |= bool(last_model_sentences)
             continue
+        previous_named_question = False
         for sentence in sentences:
             if not match.search(sentence):
                 continue
             tokens = WORDS.findall(sentence)
             normalized = " ".join(tokens)
-            if MEANING.search(sentence):
+            if asks_about(sentence, match):
                 asked = True
+                previous_named_question = True
+            elif MEANING.search(sentence):
+                continue
             elif normalized in last_model_sentences or (match.fullmatch(normalized) and last_model_sentences):
                 repeated = True
             elif (match.search(QUOTED.sub("", sentence)) and not MENTION.search(sentence)
                   and len(tokens) >= len(term.split()) + 2 and CLAUSE.search(sentence)):
                 used = True
-    return heard, asked, repeated, used
+    return heard, asked, repeated, used, contextual, teaching
 
 
 def record_practice(db, session_id, turns, terms):
@@ -50,5 +93,6 @@ def record_practice(db, session_id, turns, terms):
     for (term,) in tracked:
         flags = observe(ordered, term)
         db.execute("""INSERT INTO vela.vocab_practice
-                   (term,session_id,practiced_at,assistant_mentioned,asked_meaning,repeated,used_in_sentence)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s)""", (term, session_id, ordered[-1].at, *flags))
+                   (term,session_id,practiced_at,assistant_mentioned,asked_meaning,repeated,used_in_sentence,
+                    assistant_contextual_use,assistant_teaching)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""", (term, session_id, ordered[-1].at, *flags))

@@ -8,6 +8,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from hybrid import ROOT, run
 from memory.api import app
+from memory import migrate
 
 
 def check(db):
@@ -55,5 +56,56 @@ def check(db):
         print("PASS: 10/10 bilingual practice cases, role, echo, inflection, meaning, replay, rotation, rollback and removal")
 
 
+def v11():
+    files = [p for p in migrate.migration_files() if p.name < "012"]
+    with patch.object(migrate, "migration_files", return_value=files):
+        migrate.migrate()
+
+
+def assistant_check(db):
+    os.environ.update(VELA_MEMORY_TOKEN=token_urlsafe(), VELA_MODELS=str(ROOT / ".bench-env"))
+    old = uuid4()
+    db.execute("""INSERT INTO vela.vocab_target (term,meaning_zh,phonetic,example_en,selected,self_status)
+                  VALUES ('commute','','','',true,'queued')""")
+    db.execute("""INSERT INTO vela.session_receipt(session_id,request_hash,saved)
+                  VALUES (%s,%s,0)""", (old, bytes(32)))
+    db.execute("INSERT INTO vela.vocab_practice VALUES ('commute',%s,now(),true,false,false,false)", (old,))
+    db.commit()
+    migrate.migrate()
+    with TestClient(app, headers={"Authorization":"Bearer " + os.environ["VELA_MEMORY_TOKEN"]}) as client:
+        client.put("/v1/vocab/targets/budget", json={}).raise_for_status()
+        old_item = client.get("/v1/vocab/targets/commute/practice").json()["items"][0]
+        assert old_item["assistant_contextual_use"] is None and old_item["assistant_teaching"] is None
+        cases = [
+            ("I'm on a train.", "How long is your commute?", (True,False)),
+            ("I'm on a train.", "Commute means the journey to work.", (False,True)),
+            ("What does commute mean?", "这里指通勤。", (False,True)),
+            ("Can we practice?", "Try saying 'My commute is short'.", (False,True)),
+            ("Tomorrow is a busy day.", "My commute means I get up early.", (True,False)),
+            ("What does commute mean?", "Here, commute means the trip to work. How long is your commute?", (True,True)),
+            ("I like trains.", "We chatted about commuter trains.", (False,False)),
+            ("What did you read?", "During my commute I looked up what 'budget' means.", (True,False)),
+            ("What does budget mean on my commute?", "It means the money set aside for the trip.", (False,False)),
+        ]
+        at = datetime.now(timezone.utc)
+        for i, (user, assistant, expected) in enumerate(cases):
+            sid = str(uuid4())
+            payload = {"practice_terms":["commute","budget"],"turns":[
+                {"role":"user","text":user,"at":(at+timedelta(seconds=2*i)).isoformat()},
+                {"role":"assistant","text":assistant,"at":(at+timedelta(seconds=2*i+1)).isoformat()}]}
+            client.put("/v1/sessions/" + sid, json=payload).raise_for_status()
+            row = client.get("/v1/vocab/targets/commute/practice").json()["items"][0]
+            assert (row["assistant_contextual_use"],row["assistant_teaching"]) == expected, (i,row)
+            if i >= 7:
+                other = client.get("/v1/vocab/targets/budget/practice").json()["items"][0]
+                assert other["assistant_teaching"] and not other["assistant_contextual_use"], (i,other)
+                assert not row["asked_meaning"]
+        progress = next(r for r in client.get("/v1/vocab/targets").json()["items"] if r["term"] == "commute")
+        assert [progress[k] for k in ("assistant_context_sessions","assistant_teaching_sessions","unclassified_sessions")] == [4,4,1]
+    print("PASS: 9/9 assistant-use cases, two targets in one sentence, populated v11 history stays unknown")
+
+
 if __name__ == "__main__":
     run(check)
+    with patch("hybrid.migrate", side_effect=v11):
+        run(assistant_check)

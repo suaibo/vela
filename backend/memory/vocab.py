@@ -101,7 +101,8 @@ def practice_history(word: str, limit: Annotated[int, Query(ge=1, le=100)] = 25)
         if not db.execute("SELECT 1 FROM vela.vocab_target WHERE term=%s", (key,)).fetchone():
             raise HTTPException(404, "Unknown vocabulary target")
         rows = db.execute("""SELECT session_id, practiced_at, assistant_mentioned, asked_meaning,
-                          repeated, used_in_sentence FROM vela.vocab_practice WHERE term=%s
+                          repeated, used_in_sentence, assistant_contextual_use, assistant_teaching
+                          FROM vela.vocab_practice WHERE term=%s
                           ORDER BY practiced_at DESC, session_id LIMIT %s""", (key, limit)).fetchall()
     return {"items": rows}
 
