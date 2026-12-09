@@ -47,6 +47,22 @@
 
 六条对话边界仍为 **3/6**。新版能用中文解释词单之外的 encore，转述亲人问词时却主动解释了 address。中文讲生活时仍可能继续用中文；没说清哪个词时仍可能猜错。验收在本机 Qwen2.5-1.5B 上执行，开发中查看过迁移结果，分数用于跨版本比较。真实 Gemini 的自动判断和语音感受仍待检验。[边界原答](../backend/eval/word-senses-boundary-after.json)
 
+### 从助手实际说出的词继续聊天
+
+参考 MT‑Eval 的追问设计与 Google 的会话路径评测。每场共享 budget、commute、telescope 三个可选词，让本机模型先接两轮自己产生的回答。第一次出现目标词后保留该时刻的上下文，从同一处分别继续聊生活、用中文追问、或转述别人曾问过这个词。如果两个回答都没有目标词，就没有问词分支。测试只保存合成语料。旧版从 Git 提取 `20de451` 的原提示，采用当时的完整词条，同台、同参数对照。[MT‑Eval](https://aclanthology.org/2024.emnlp-main.1124/) · [Google 会话评测](https://docs.cloud.google.com/gemini-enterprise-cx/cx-agent-studio/evaluation)
+
+| 本机小模型的行为 | 原版 | 当前版 |
+| --- | --- | --- |
+| 买菜与通勤两场在自己的话里用合适的词 | 2/2 | 2/2 |
+| 小猫一场顺着故事聊，整场没有硬塞三个目标词 | 1/1 | 1/1 |
+| 听到目标词后，用户继续聊生活，助手接话且没有讲词 | 2/2 | 2/2 |
+| 中文追问得到一句准确的当前语境中文释义 | 0/2 | 0/2 |
+| 转述表弟昨天问过这个词后，助手仍去讲词 | 2/2 | 2/2 |
+
+旧版在买菜的问义分支照读 budget 的整条词典释义，新版选对了开支限额却用英语回答。通勤的新回答还把 commute 收窄成所花的时间。普通接话里有改善也有偏题，例如当前版聊到周五公交时称它为一周的开始。复测重点保留“是否在答本人当前的问题”及“是否跟得上实际经历”。本人问过词的数据库记录已能独立验证，不能用数据库归属通过推断模型一定接对了话。[原版全程](../backend/eval/vocab-conversation-before.json) · [当前版全程](../backend/eval/vocab-conversation.json)
+
+在已运行的本地 llama.cpp 回环服务上运行 `.bench-env/Scripts/python.exe -B backend/eval/vocab_conversation.py <输出.json>`，加 `--baseline` 切到旧版。两版的用词决定及后续助手原话都在输出中，模型未使用的词不会被测试伪造进对话。[复跑入口](../backend/eval/vocab_conversation.py)
+
 ### 首次接入统一提示
 
 一份对话规则供 Gemini Live 和文字回退使用。角色是英语聊天伙伴，日常回应跟随用户刚说的事。适合时由 Vela 在自己的话里用一个本场目标词，聊到别的事或对方需要安慰时可全部略过。用户问义时根据前一句选词义，用提问者的语言简短回答，随后按对方的话继续。中文夹杂本身不触发讲解。温和或严格纠错由本人设置决定。通话工具只有在当前入口可调用时才进入提示，含糊更名继续要求澄清。词卡、回忆、用户起的名字采用有长度上限的 JSON 数据。会后提取保留专用的结构化任务提示。[提示源码](../lib/services/prompt_builder.dart) · [Google 提示设计](https://ai.google.dev/gemini-api/docs/prompting-strategies) · [Google Live 系统指令](https://ai.google.dev/gemini-api/docs/live-api/best-practices#system-instruction-guidelines) · [Google Gemini Live skill](https://github.com/google-gemini/gemini-skills/tree/main/skills/gemini-live-api-dev)
