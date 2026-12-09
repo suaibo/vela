@@ -10,7 +10,9 @@ from .limits import IncompleteModelOutput, PROPOSAL_INPUT_BYTES
 from .locations import spoken_self_city
 from .practice_dates import CANCELLED_PRACTICE, UNDATED_CANCEL, personal_plan_clause, resolve_dates
 from .profile import learner_update
+from .quotations import QUOTE_GAP, mask_direct_speech, quote_spans
 from .residence_intent import PERSON
+from .vocab_matching import term_pattern
 
 
 class ProposedEvent(BaseModel, extra="forbid"):
@@ -59,6 +61,10 @@ PRONOUN_PARTNER = re.compile(r"^(?:she|he|they)(?:['’]s| is| are|['’]re) my 
 TEACHING_TERM = re.compile(r"""(?:try saying|use the (?:phrase|expression)|用这个表达)\s*[:：]?\s*['‘“"]([^'’”"\n]{1,80})['’”"]""", re.I)
 DEMONSTRATION = re.compile(r"自己造.{0,3}句|我来造句|my (?:own )?(?:example|sentence)", re.I)
 TERM_QUESTION = re.compile(r"\b(?:mean|spell|pronounce)\b|怎么说|什么意思", re.I)
+OWN_EXAMPLE = r"(?:my own (?:example|sentence)|我来造句|(?:这句|这句话|这)?是我自己造的句子?)"
+LABELED_QUOTE = re.compile(
+    rf"(?:{OWN_EXAMPLE}(?: is)?\s*[:：,，]?\s*{QUOTE_GAP}|"
+    rf"{QUOTE_GAP}[\s.!?。！？,，]*(?:(?:that|this)(?: is|['’]s) )?{OWN_EXAMPLE})[\s.!?。！？]*", re.I)
 
 
 def suggested_terms(turns):
@@ -92,7 +98,22 @@ def demonstrated_terms(utterance, sentence, practice_terms):
     words = len(re.findall(r"\b[a-z]+\b", sentence, re.I))
     return tuple(term for term in sorted(practice_terms)
                  if words >= len(term.split()) + 2
-                 and re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", sentence, re.I))
+                 and term_pattern(term.casefold()).search(sentence))
+
+
+def quoted_demonstration_terms(raw, narration, targets):
+    if not targets or not LABELED_QUOTE.fullmatch(narration.strip()):
+        return set()
+    span = next(quote_spans(raw), None)
+    if span is None or not span[2]:
+        return set()
+    start, stop, _ = span
+    sample = mask_direct_speech(raw[start + 1:stop - 1])
+    used = set()
+    for clause in re.split(r"[。！？.!?;；\n]", sample):
+        if QUOTE_GAP not in clause:
+            used.update(demonstrated_terms(raw, clause, targets))
+    return used
 
 
 def proposed_events(utterances, day, unresolved_terms, propose):
@@ -163,7 +184,6 @@ def extract(turns, day, propose, *, current_practice_date=None, practice_terms=(
     # corrected identity is ambiguous, defer this utterance in its entirety.
     retracts = re.compile(r"(?:that(?:['’]s| was| is).{0,24}(?:example|fictional|made.up)|"
                           r"sorry[,， ]+(?:that was|I meant)|刚才.{0,8}(?:举例|说错|听错))", re.I)
-    utterances = [t["text"] for t in turns if t["role"] == "user" and not retracts.search(t["text"])]
     targets = {term.casefold() for term in practice_terms if term}
     changes = {}
 
@@ -174,10 +194,25 @@ def extract(turns, day, propose, *, current_practice_date=None, practice_terms=(
     # Keep terminal questions distinct from declarative statements. A user may
     # still demonstrate an English expression by asking a question.
     pieces = []
+    utterances = []
     unresolved = targets.copy()
-    for utterance in utterances:
+    for turn in turns:
+        if turn["role"] != "user":
+            continue
+        raw = turn["text"]
+        utterance = mask_direct_speech(raw)
+        if retracts.search(utterance):
+            continue
+        utterances.append(utterance)
+        # A self-authored example can establish use of the expression. Its
+        # people, addresses and events remain inside the quotation.
+        for term in sorted(quoted_demonstration_terms(raw, utterance, targets)):
+            put("user", "used_expression", term)
+            unresolved.discard(term)
         for match in re.finditer(r"([^。！？.!?;；\n]+)([。！？.!?;；\n]*)", utterance):
             sentence = match[1].strip()
+            if QUOTE_GAP in sentence:
+                continue
             used = demonstrated_terms(utterance, sentence, practice_terms)
             unresolved.difference_update(term.casefold() for term in used)
             pieces.append((utterance, sentence, match[2], used))

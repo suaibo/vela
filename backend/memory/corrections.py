@@ -5,6 +5,7 @@ from difflib import SequenceMatcher
 from .extraction import CITY, PERSON
 from .locations import city_names
 from .postgres import fact_key
+from .quotations import mask_direct_speech
 
 
 # Full utterance matches keep questions, conditional examples, quotations and
@@ -93,7 +94,7 @@ def inline_residence(text, latest):
 
 def resolve_correction(text, latest, owners, *, inline_latest=None):
     """None means ordinary input. [] means recognized but unsafe to apply."""
-    text = text.strip()
+    text = mask_direct_speech(text).strip()
     inline = inline_residence(text, inline_latest or latest)
     if inline is not None:
         return inline
