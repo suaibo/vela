@@ -158,11 +158,7 @@ class GeminiLiveService {
 
   /// Builds the exact WebSocket URI honoring custom proxy host, port, and TLS.
   static Uri buildWebSocketUri(AppSettings settings) {
-    final scheme = settings.useTls ? 'wss' : 'ws';
-    return Uri(
-      scheme: scheme,
-      host: settings.hostName,
-      port: settings.hostPort,
+    return settings.geminiOrigin(webSocket: true).replace(
       path: _wsPath,
       queryParameters: <String, String>{'key': settings.apiKey.trim()},
     );

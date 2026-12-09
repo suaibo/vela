@@ -2,6 +2,10 @@
 
 ## 单人生产 V1 收尾
 
+**2026-12-10 Gemini 凭据的传输。** 之前关闭 TLS 后仍能把密钥发送到远程域名，且 REST 请求的 URL 含密钥。现有语音和文字入口统一在连接前验证主机，只有回环地址可走明文。REST 按 Google 的接口约定把密钥放进 `x-goog-api-key` 请求头，并关闭自动跳转。自建反代需转发该请求头。Live 继续采用原有 WebSocket 握手，所选代理须避免记录含凭据的完整握手 URL；真实代理列入签收。[Google API 密钥实践](https://docs.cloud.google.com/docs/authentication/api-keys-best-practices) · [OWASP 网络要求](https://mas.owasp.org/MASVS/controls/MASVS-NETWORK-1/)
+
+用合成密钥复跑 HTTPS 代理、错误回显和本机 WebSocket 重连用例，常规测试 100 项通过、9 项需专用环境。传输与诊断专项 12/12，包括远程明文时零次 REST 发包和本机 IPv6，另用两个真实 HTTP 监听端口验证来源端收到密钥请求头、URL 无密钥、303 跳转目标收到零次请求。[传输测试](../test/rest_diagnostics_test.dart)
+
 **2026-12-10 迁移设备上的 Gemini 配置。** 旧版把密钥和反代地址一起保存于普通 JSON。Windows 与 Android 现将整份小配置存入同一个系统保护条目，重开时密钥仍匹配保存时的主机和 TLS 选择。先成功写入保护条目，再删除原设置记录。Android 读取旧 SQLite 设置时也检查曾经作为回退的 SharedPreferences。迁移完成后，旧副本重新出现也以保护条目为准。清空设置中的 API Key 并保存即可断开该密钥；普通设置导出默认省略密钥。读取保护存储失败时仍能进入离线模式，设置页提示解锁重开，避免用空配置覆盖原值。历史外部备份及 Web 开发版不在本次迁移范围。[OWASP 本机存储原则](https://mas.owasp.org/MASVS/controls/MASVS-STORAGE-1/) · [Gemini API 密钥](https://ai.google.dev/gemini-api/docs/api-key)
 
 本轮凭据专项 5/5，Flutter 静态分析通过，常规测试 98 项通过、9 项需专用环境。Windows 真实 DPAPI 配合临时目录，从旧设置读取合成密钥、保留原主机与偏好、检查密文和公开 JSON、清除再重开。故障注入覆盖保护写入失败、旧记录清理中断、已清除密钥遇到旧副本、无法解锁时编辑设置。Android Keystore 和旧 SQLite 的实际设备迁移仍列入两端签收。[可复跑用例](../test/personal_service_test.dart)

@@ -813,27 +813,17 @@ class AppSettings {
     return host.isEmpty ? defaultHost : host;
   }
 
-  /// Extracts host name without optional `:port` suffix.
-  String get hostName {
+  Uri geminiOrigin({bool webSocket = false}) {
+    final scheme = webSocket ? (useTls ? 'wss' : 'ws') : (useTls ? 'https' : 'http');
+    const invalid = FormatException('请检查 API 主机、端口及 TLS 设置。');
     final raw = normalizedHost;
-    final colonIndex = raw.lastIndexOf(':');
-    if (colonIndex > 0 && !raw.contains(']')) {
-      final maybePort = int.tryParse(raw.substring(colonIndex + 1));
-      if (maybePort != null) {
-        return raw.substring(0, colonIndex);
-      }
+    if (raw.contains(RegExp(r'[@?#%\s\\]'))) throw invalid;
+    final uri = Uri.tryParse('$scheme://$raw');
+    if (uri == null || uri.host.isEmpty || uri.port > 65535) throw invalid;
+    if (!useTls && !{'127.0.0.1', 'localhost', '::1'}.contains(uri.host)) {
+      throw const FormatException('远程 API 主机必须开启 TLS。');
     }
-    return raw;
-  }
-
-  /// Extracts optional explicit port from [normalizedHost], or null if default.
-  int? get hostPort {
-    final raw = normalizedHost;
-    final colonIndex = raw.lastIndexOf(':');
-    if (colonIndex > 0 && !raw.contains(']')) {
-      return int.tryParse(raw.substring(colonIndex + 1));
-    }
-    return null;
+    return uri;
   }
 
   AppSettings copyWith({

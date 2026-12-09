@@ -4,8 +4,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:http/testing.dart';
 import 'package:vela/models/vela_models.dart';
+import 'package:vela/services/gemini_live_service.dart';
 import 'package:vela/services/gemini_rest_service.dart';
 
 const keyMarker = 'fixture-key-private';
@@ -167,7 +169,8 @@ void main() {
     final service = GeminiRestService(
       client: MockClient((request) async {
         expect(request.url.port, 8443);
-        expect(request.url.queryParameters['key'], keyMarker);
+        expect(request.url.hasQuery, isFalse);
+        expect(request.headers['x-goog-api-key'], keyMarker);
         return http.Response(
           jsonEncode({
             'candidates': [
@@ -189,5 +192,51 @@ void main() {
     expect(result.endpoint, contains('proxy.invalid:8443'));
     expectPrivate('${result.endpoint} ${result.message}');
     expect(await chat(service), 'Thanks for clarifying.');
+  });
+
+  test('both Gemini transports reject remote cleartext before sending and allow IPv6 loopback', () async {
+    final remote = settings.copyWith(useTls: false);
+    final local = remote.copyWith(customHost: '[::1]:9000');
+    var requests = 0;
+    final service = GeminiRestService(client: MockClient((_) async {
+      requests++;
+      return http.Response('', 200);
+    }));
+    expect((await service.testConnection(remote)).ok, isFalse);
+    expect(requests, 0);
+    expect(() => GeminiLiveService.buildWebSocketUri(remote), throwsFormatException);
+    expect(GeminiRestService.buildGenerateContentUri(local).port, 9000);
+    expect(GeminiLiveService.buildWebSocketUri(local).scheme, 'ws');
+  });
+
+  test('a REST redirect fails without a second credential-bearing request', () async {
+    final source = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final destination = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final client = IOClient(HttpClient()..findProxy = (_) => 'DIRECT');
+    addTearDown(() async {
+      client.close();
+      await source.close(force: true);
+      await destination.close(force: true);
+    });
+    var forwarded = 0;
+    destination.listen((request) async {
+      forwarded++;
+      await request.response.close();
+    });
+    String? receivedKey;
+    Uri? receivedUri;
+    source.listen((request) async {
+      receivedKey = request.headers.value('x-goog-api-key');
+      receivedUri = request.uri;
+      await request.drain<void>();
+      await request.response.redirect(Uri.http('127.0.0.1:${destination.port}', '/elsewhere'), status: 303);
+    });
+    final service = GeminiRestService(client: client);
+    final result = await service.testConnection(settings.copyWith(customHost: '127.0.0.1:${source.port}', useTls: false));
+    expect(result.ok, isFalse);
+    expect(result.statusCode, 303);
+    expect(receivedKey, keyMarker);
+    expect(receivedUri?.hasQuery, isFalse);
+    expect(forwarded, 0);
   });
 }

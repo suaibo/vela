@@ -470,6 +470,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               'TLS 加密',
               style: Theme.of(context).textTheme.titleMedium,
             ),
+            subtitle: const Text('连接远程 API 时须开启，本机回环地址可关闭。'),
           ),
           const SizedBox(height: 10),
 

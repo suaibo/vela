@@ -1462,7 +1462,8 @@ void main() {
       final mockClient = MockClient((http.Request req) async {
         expect(req.url.host, 'proxy.vela.dev');
         expect(req.url.port, 8443);
-        expect(req.url.queryParameters['key'], 'rest-key');
+        expect(req.headers['x-goog-api-key'], 'rest-key');
+        expect(req.url.hasQuery, isFalse);
 
         final body = jsonDecode(req.body) as Map<String, dynamic>;
         final contents = body['contents'] as List<dynamic>;

@@ -22,7 +22,6 @@ class GeminiRestService {
 
   /// Builds the REST `generateContent` endpoint honoring custom host/port/TLS.
   static Uri buildGenerateContentUri(AppSettings settings, {String? model}) {
-    final scheme = settings.useTls ? 'https' : 'http';
     final selectedModel = (model ?? settings.restModel).trim();
     final cleanModel = selectedModel.startsWith('models/')
         ? selectedModel.substring('models/'.length)
@@ -31,20 +30,15 @@ class GeminiRestService {
               : selectedModel);
 
     const invalidEndpoint = GeminiRestException('请检查反代域名、端口和模型名称。');
-    if (settings.normalizedHost.contains(RegExp(r'[@?#%\s\\]')) ||
-        !RegExp(r'^[A-Za-z0-9._/-]+$').hasMatch(cleanModel)) {
+    if (!RegExp(r'^[A-Za-z0-9._/-]+$').hasMatch(cleanModel)) {
       throw invalidEndpoint;
     }
     try {
-      return Uri(
-        scheme: scheme,
-        host: settings.hostName,
-        port: settings.hostPort,
+      return settings.geminiOrigin().replace(
         path: '/v1beta/models/$cleanModel:generateContent',
-        queryParameters: <String, String>{'key': settings.apiKey.trim()},
       );
     } on FormatException {
-      throw invalidEndpoint;
+      throw const GeminiRestException('请检查 API 主机与端口，远程地址须开启 TLS。');
     }
   }
 
@@ -74,7 +68,7 @@ class GeminiRestService {
     final stopwatch = Stopwatch()..start();
 
     try {
-      final (status, _) = await _request(uri, <String, dynamic>{
+      final (status, _) = await _request(uri, settings.apiKey, <String, dynamic>{
         'contents': <Map<String, dynamic>>[
           <String, dynamic>{
             'role': 'user',
@@ -348,6 +342,7 @@ class GeminiRestService {
     final uri = buildGenerateContentUri(settings);
     final (_, decoded) = await _request(
       uri,
+      settings.apiKey,
       payload,
       const Duration(seconds: 25),
     );
@@ -408,19 +403,19 @@ class GeminiRestService {
 
   Future<(int, Map<String, dynamic>)> _request(
     Uri uri,
+    String key,
     Map<String, dynamic> payload,
     Duration timeout,
   ) async {
     final body = jsonEncode(payload);
     final http.Response response;
     try {
-      response = await _client
-          .post(
-            uri,
-            headers: const {'Content-Type': 'application/json'},
-            body: body,
-          )
-          .timeout(timeout);
+      final request = http.Request('POST', uri)
+        ..followRedirects = false
+        ..headers['Content-Type'] = 'application/json'
+        ..headers['x-goog-api-key'] = key.trim()
+        ..bodyBytes = utf8.encode(body);
+      response = await _client.send(request).then(http.Response.fromStream).timeout(timeout);
     } on TimeoutException {
       throw const GeminiRestException('请求超时，请稍后重试。');
     } on Exception {
