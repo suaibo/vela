@@ -5,7 +5,7 @@ import re
 from .corrections import resolve_correction
 from .clarification import review
 from .extraction import extract_updates, PERSON
-from .postgres import fact_key
+from .postgres import fact_key, permitted_updates
 
 
 NAMED_CITY = re.compile(rf"(?:(?i:where does) (?P<en>{PERSON}) (?i:(?:currently )?live)|"
@@ -25,7 +25,9 @@ def residence_preview(db, question, turns, now):
     mentions = defaultdict(set)
 
     def latest(key, at):
-        stored = db.execute("SELECT fact_value,effective_at,source_session_id FROM vela.latest_revision(%s,%s)",
+        stored = db.execute("""SELECT fact_value,effective_at,source_session_id,
+                               CASE WHEN source_session_id IS NULL THEN 'owner' ELSE 'stored' END
+                               FROM vela.latest_revision(%s,%s)""",
                             (key, at)).fetchone()
         active = pending.get(key)
         return active if active and (not stored or active[1] > stored[1]) else stored
@@ -39,15 +41,16 @@ def residence_preview(db, question, turns, now):
 
         if i in repairs:
             partner = latest("user/practice_partner", t.at)
-            updates = repairs[i].updates(city, partner[0] if partner and partner[2] is None else None)
+            updates = repairs[i].updates(city, partner[0] if partner and partner[3] == "current_call" else None)
         else:
             updates = resolve_correction(t.text, city, lambda name: mentions[name.casefold()])
+        correction = updates is not None
         if updates is None:
             updates = extract_updates([{"role":"user", "text":t.text}], t.at.date().isoformat(),
                                       lambda *_: {"events":[]})
-        for who, field, value in updates:
+        for who, field, value in permitted_updates(db, updates, t.at, atomic=correction):
             if field in {"home_city", "practice_partner"}:
-                pending[fact_key(who, field, value)] = (value, t.at, None)
+                pending[fact_key(who, field, value)] = (value, t.at, None, "current_call")
                 if field == "home_city" and value:
                     mentions[value.casefold()].add(who.casefold())
 
@@ -56,7 +59,7 @@ def residence_preview(db, question, turns, now):
         row = latest(key, now)
         if row:
             item = {"key": key, "value": row[0], "effective_at": row[1].isoformat(),
-                    "source": "stored" if row[2] else "current_call"}
+                    "source": row[3]}
             if row[2]:
                 item["source_session"] = str(row[2])
             evidence.append(item)

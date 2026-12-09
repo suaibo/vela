@@ -18,7 +18,7 @@ from ops.archive import backup, restore
 
 def contents(db):
     tables = ["vela.fact_event", "vela.fact_embedding", "vela.session_receipt",
-              "vela.taught_term", "public.vela_migration"]
+              "vela.taught_term", "public.vela_migration", "vela.forgotten_fact"]
     return {table: db.execute(sql.SQL("SELECT * FROM {} ORDER BY 1").format(
         sql.Identifier(*table.split(".")))).fetchall() for table in tables}
 
@@ -43,8 +43,16 @@ def exercise(db):
     with TestClient(app, headers={"Authorization": "Bearer " + token}) as client, TemporaryDirectory() as folder:
         response = client.put(path, json=body)
         response.raise_for_status()
+        city_entry = next(f for f in client.get("/v1/facts").json()["items"] if f["key"] == "mae/home_city")
+        client.patch("/v1/facts/" + city_entry["version"], headers={"If-Match": f'"{city_entry["version"]}"'},
+                     json={"value": "Oslo"}).raise_for_status()
+        extra = dict(body["turns"][1], text="Finn lives in Tours.")
+        client.put("/v1/sessions/" + str(uuid4()), json={"turns": [extra]}).raise_for_status()
+        erased = next(f["version"] for f in client.get("/v1/facts").json()["items"] if f["key"] == "finn/home_city")
+        client.delete("/v1/facts/" + erased, headers={"If-Match": f'"{erased}"'}).raise_for_status()
         expected = contents(db)
-        assert [len(rows) for rows in expected.values()] == [4, 3, 1, 1, len(list((ROOT / "backend/migrations").glob("*.sql")))]
+        assert [len(rows) for rows in expected.values()] == [5, 4, 2, 1,
+            len(list((ROOT / "backend/migrations").glob("*.sql"))), 1]
         directory = Path(folder) / "backup"
         backup(container, source, directory)
         try:
@@ -82,7 +90,7 @@ def exercise(db):
                         assert restored.execute("SELECT fact_value FROM vela.latest_revision('user/practice_date',%s)",
                                                 (at,)).fetchone() == (goal,)
                     city = client.post("/v1/recall", json={"question": "我现在的口语搭档住哪儿？"}).json()
-                    assert city["answer"] == "Lima" and len(city["evidence"]) == 2
+                    assert city["answer"] == "Oslo" and city["evidence"][1]["source"] == "owner"
                     assert client.post("/v1/recall", json={"question": "Mae"}).json()["evidence"]
                     assert client.put(path, json=body).json() == response.json()
                     assert contents(restored) == expected

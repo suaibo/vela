@@ -1,11 +1,9 @@
 """Single-owner memory API. Conversation text is processed only in RAM."""
 from datetime import datetime, timezone
-from functools import lru_cache
 import hashlib
 import hmac
 import os
 import re
-from pathlib import Path
 from typing import Annotated, Literal
 from urllib.error import URLError
 from uuid import UUID, uuid5
@@ -21,8 +19,9 @@ from .extraction import extract_updates, suggested_terms
 from .episodes import episode_for
 from .corrections import correction_updates
 from .clarification import confirmed_updates, review
-from .inference import TextEncoder, ask
-from .postgres import fact_key, structured_answer, write_fact
+from .inference import ask, encoder
+from .postgres import fact_key, permitted_updates, lock_timeline, provenance, structured_answer, write_fact
+from .facts import router as facts_router
 from .retrieval import hybrid
 from .preview import residence_preview
 from .readiness import dependencies
@@ -35,8 +34,17 @@ def owner(authorization: Annotated[str, Header()] = ""):
 
 
 app = FastAPI(dependencies=[Depends(owner)], docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(facts_router)
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(?:localhost|127\.0\.0\.1)(?::\d+)?",
-                   allow_methods=["GET", "POST", "PUT"], allow_headers=["Authorization", "Content-Type"])
+                   allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+                   allow_headers=["Authorization", "Content-Type", "If-Match"], expose_headers=["ETag"])
+
+
+@app.middleware("http")
+async def private_response(request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.exception_handler(RequestValidationError)
@@ -49,11 +57,6 @@ async def invalid_request(request, exc):
 @app.exception_handler(TimeoutError)
 async def dependency_unavailable(request, exc):
     return JSONResponse(status_code=503, content={"detail": "Memory service temporarily unavailable"})
-
-
-@lru_cache(maxsize=1)
-def encoder():
-    return TextEncoder(Path(os.environ["VELA_MODELS"]))
 
 
 class Turn(BaseModel):
@@ -98,7 +101,7 @@ def finish(session_id: UUID, body: Session):
     signature = hashlib.sha256(body.model_dump_json().encode()).digest()
     with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
         # One personal timeline. Readers can continue using the last committed state.
-        db.execute("SELECT pg_advisory_xact_lock(731821)")
+        lock_timeline(db)
         receipt = db.execute("SELECT request_hash,saved FROM vela.session_receipt WHERE session_id=%s",
                              (session_id,)).fetchone()
         if receipt:
@@ -129,10 +132,11 @@ def finish(session_id: UUID, body: Session):
                 updates = confirmed_updates(db, repairs[index], turn.at, session_id)
             else:
                 updates = correction_updates(db, turn.text, turn.at, session_id)
+            correction = updates is not None
             if updates is None:
                 updates = extract_updates([piece], turn.at.date().isoformat(), ask, practice_terms=terms.union(t[0] for t in taught),
                                           current_practice_date=plan[0] if plan else None)
-            for who, field, value in updates:
+            for who, field, value in permitted_updates(db, updates, turn.at, atomic=correction):
                 key = fact_key(who, field, value)
                 embedding = None if value is None else encoder().encode(
                     f"passage: {who} | {field.replace('_', ' ')} | {value}")
@@ -171,9 +175,9 @@ def recall_at(db, question, at):
     if result is None:
         ranked = hybrid(db, question, encoder().encode("query: " + question), at)
         return {"status": "candidates" if ranked else "unknown", "answer": None,
-                "evidence": [{k: row[k] for k in ("source_session", "key", "value", "effective_at")}
+                "evidence": [{k: row[k] for k in ("source_session", "source", "key", "value", "effective_at") if k in row}
                              for row in ranked]}
     answer, rows = result
     status = "unknown" if answer == "unknown" else "found"
     return {"status": status, "answer": answer, "evidence": [
-        {"source_session": str(source), "key": key, "value": value} for source, key, value in rows]}
+        {**provenance(source), "key": key, "value": value} for source, key, value in rows]}

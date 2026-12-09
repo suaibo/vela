@@ -1,5 +1,8 @@
 """Local inference for memory extraction and multilingual E5 search."""
 import json
+from functools import lru_cache
+import os
+from pathlib import Path
 from urllib.request import ProxyHandler, build_opener, Request
 
 import numpy as np
@@ -8,6 +11,11 @@ from tokenizers import Tokenizer
 
 LOCAL = build_opener(ProxyHandler({}))
 MODEL_URL = "http://127.0.0.1:56440"
+
+
+@lru_cache(maxsize=1)
+def encoder():
+    return TextEncoder(Path(os.environ["VELA_MODELS"]))
 
 
 def model_ready():

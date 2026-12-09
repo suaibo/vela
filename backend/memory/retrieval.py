@@ -3,6 +3,8 @@ import json
 import re
 from math import exp2
 
+from .postgres import provenance
+
 
 # Importance is a product prior per field, never a confidence in the user's words.
 # (importance, half-life in days). Recency affects ranking, never validity.
@@ -63,7 +65,7 @@ def hybrid(db, question, vector, at):
         importance, days = POLICY.get(key.split("/")[1], (.5, 90))
         freshness = exp2(-max(0., (at - since).total_seconds()) / (86400 * days))
         score = .54 * semantic + .36 * lexical + .06 * importance + .04 * freshness
-        ranked.append({"source_session": str(source), "key": key, "value": value,
+        ranked.append({**provenance(source), "key": key, "value": value,
                        "effective_at": since.isoformat(), "scores": {
                            "cosine": cosine, "lexical": lexical, "importance": importance,
                            "recency": freshness, "total": score}})

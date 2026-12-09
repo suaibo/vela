@@ -114,8 +114,25 @@ $copyDir = Join-Path 'E:\VelaCopies' (Get-Date -Format 'yyyyMMdd-HHmmss')
 
 在测试容器用合成会话完整还原一遍，逐行比对五张表的全部字段，四条事实历史、三个向量、教学词、回执及迁移记录一致。恢复后检查历史日期、取消后的当前安排、两跳住址、向量召回和原请求重放。另测校验失败时目标库未创建，同名目标被拒绝。复跑命令为 `.bench-env/Scripts/python.exe -B backend/eval/archive_restore.py`。实验使用的容器默认为 `vela-repair-pg`，可用 `VELA_TEST_PG_CONTAINER` 指定同一回环测试数据库所在的容器。
 
+## 个人事实的查看、更正和删除（2026-12-09）
+
+后端个人令牌可用于以下接口，浏览器响应带 `Cache-Control: no-store`。先读取条目和版本，再决定更正、撤回或彻底删除。写入与会后保存共用同一把数据库事务锁。Windows 与 Android 同时编辑同一版本时，先提交者成功，后提交者收到 412，可重新读取最新值。[HTTP If-Match](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-match) · [PostgreSQL 锁](https://www.postgresql.org/docs/18/explicit-locking.html) · [API design skill](https://www.skills.sh/victorzhuk/skills/z-go-api-design)
+
+| 调用 | 含义 |
+| --- | --- |
+| `GET /v1/facts?limit=25` | 当前有效事实，使用 `next` 作为下一页的 `after`。加 `include_withdrawn=true` 可找到已撤回的记录。 |
+| `GET /v1/facts/{version}` | 给定一条已有修订的 UUID，返回该事实的当前值、来源、时间、修订号和 ETag。 |
+| `GET /v1/facts/{version}/history` | 按生效时间倒序显示该键的修订。可用 `next` 作为下一页的 `before`。 |
+| `PATCH /v1/facts/{version}` | 发送原样的 `If-Match` 响应标签和 `{"value":"Oslo"}`。人工更正带前一版本引用及 owner 来源，结构化与向量查询均读取新值。发送 `{"value":null}` 撤回当前值并保留历史。 |
+| `DELETE /v1/facts/{version}` | 带相同版本条件，删除该事实键的所有已存修订和向量。已有回执继续去重，库中保留该键的 SHA-256 和删除时间以拦截迟到的旧话轮。本人在删除后重新陈述时可生成新的事实。 |
+
+删除粒度是单个事实键。其他事实、已有离线备份、设备上的润色卡各有自己的保存周期。跨主体改名需要人物消歧，对同一事实值的个人编辑不会批量重命名其他人物。手工改词汇表达会撤回原短语并为新短语建立独立键。日期与枚举值在写入前验证。
+
+真实数据库实测了鉴权、分页、两台模拟客户端争写、来源标注、两跳查询、向量检索、历史分页、撤回、删除及回包重放。旧会话延迟送达后写入零条，被删除的值也无法从通话内预览重新取出；后来重新声明的值可以保存。备份演练已扩展为逐行比对六张表，包含人工修订和删除截止记录。复跑用 `.bench-env/Scripts/python.exe -B backend/eval/fact_management.py` 和 `.bench-env/Scripts/python.exe -B backend/eval/archive_restore.py`。
+
 ## 待本人决定或参与
 
 - 真机跨设备常用的连接方式：Windows 主机开机时使用本地服务，或在需要时启动 GCP VM。先按零新增费用验证本机链路，公网部署等待决定。
 - 实际通话的 Android 真机与一小时续聊验证需要可用设备、本人网络和模型额度，在上述条件确定后进行。
-- 当前 Flutter 记忆页仍管理设备内旧记忆。个人后端已用于会话写入和召回。旧记忆中混有演示数据，是否迁入本人挑选的条目、是否需要跨端修改或删除，留待确认。
+- 当前 Flutter 记忆页仍管理设备内旧记忆。服务已提供单人跨端读写接口。旧演示数据是否挑选迁入、界面如何区分撤回和永久删除，留给本人和前端工作线决定。
+- 安卓本地录音的 M4A 格式已记录在后端约定，手机端实现与回放验收属于客户端工作。服务端不接收录音。

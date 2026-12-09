@@ -4,6 +4,27 @@ import json
 import re
 
 
+def lock_timeline(db):
+    db.execute("SELECT pg_advisory_xact_lock(731821)")
+
+
+def provenance(source):
+    return {"source_session": str(source)} if source else {"source": "owner"}
+
+
+def permitted_updates(db, updates, at, *, atomic):
+    """A delayed call must not recreate a deleted fact or apply half a correction."""
+    if not updates:
+        return []
+    keys = [fact_key(*update) for update in updates]
+    blocked = {row[0] for row in db.execute("""SELECT key FROM unnest(%s::text[]) AS key
+                   JOIN vela.forgotten_fact ON key_digest=sha256(convert_to(key,'UTF8'))
+                   WHERE forgotten_at >= %s""", (keys, at))}
+    if blocked and atomic:
+        return []
+    return [update for key, update in zip(keys, updates) if key not in blocked]
+
+
 def fact_key(subject, field, value):
     key = f"{subject.strip().lower()}/{field}"
     return f"{key}/{value.casefold()}" if field == "used_expression" and value else key
@@ -43,7 +64,7 @@ def structured_answer(db, question, at):
             return "unknown", []
         name, partner_source, place, city_source = row
         evidence = [(partner_source, "user/practice_partner", name)]
-        if city_source:
+        if city_source or place is not None:
             evidence.append((city_source, fact_key(name, "home_city", place), place))
         return place or "unknown", evidence
     date_query = re.search(r"\b(?:date|which day|what day|when)\b|哪天|几号|哪一天", question, re.I)
