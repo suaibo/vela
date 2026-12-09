@@ -11,7 +11,9 @@ CUE = re.compile(r"(?:(?:不好意思[,， ]*)?(?:我)?(?:刚才|之前|前面)?
                  r"(?:人名|名字)(?:我)?(?:说错|记错|写错|弄错)了|"
                  r"(?:sorry[, ]+)?I (?:got (?:one of those names|the name|one of the names) wrong|"
                  r"mixed up (?:a name|the names)))", re.I)
-SELECT = re.compile(r"(?:(?i:I meant|I mean|it was)\s+|我是说\s*|我指的是\s*)?(.+)")
+SELECT = re.compile(r"(?:(?i:I meant|I mean|it was)\s+|(?:我是说|我指的是|我是指)\s*)?(.+)")
+PARTNER_REFERENCE = re.compile(r"my (?:current )?(?:speaking|practice|conversation) partner|"
+                              r"(?:我(?:的|现在的))?(?:口语搭档|语伴|搭档)", re.I)
 REPLACE = re.compile(rf"(?:(?i:(?:her|his|their) name is|the (?:right|correct) name is|it should be)\s+|"
                      rf"(?:应该叫|其实叫|正确的名字是)\s*)(?P<name>{ZH_NAME})")
 BOTH = re.compile(rf"(?:(?i:not) |不是\s*)(?P<old>{ZH_NAME})[,，]\s*(?:(?i:I meant) |是\s*)(?P<new>{ZH_NAME})")
@@ -108,6 +110,8 @@ def review(turns):
             ordinal = ORDINAL.fullmatch(text) if not selected and 1 < len(names) <= 5 else None
             selection = SELECT.fullmatch(text)
             old = both["old"] if both else (selection[1] if selection else "")
+            if not selected and not both and partner and PARTNER_REFERENCE.fullmatch(old):
+                old = partner
             if ordinal:
                 old = names[0 if ordinal["number"] == "一" else 1]
             name = next((n for n in names if n.casefold() == old.casefold()), None)

@@ -10,6 +10,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from bench import HERE, ROOT, app, conversations, export_packets, run
+from memory.extraction import extract_updates
 
 
 QUESTION = "我现在的口语搭档住哪儿？"
@@ -29,6 +30,17 @@ WITHOUT_CITY = [
     ("name-only-unconfirmed", "Marta", ["Marta.", "Mara."], "Marta", None),
     ("name-only-cancelled", "Marta", ["Marta.", "算了。"], "Marta", None),
     ("name-only-collision", "Marta", ["Marta.", "Her name is Nina."], "Marta", None),
+]
+
+
+BY_ROLE = [
+    ("role-explicit", "Nina", ["我是指我的口语搭档。", "应该叫 Nia。"], "Nia", "Bern"),
+    ("role-confirm", "Marta", ["I meant my speaking partner.", "Mara.", "Yes."], "Mara", "Lund"),
+    ("role-only", "Marta", ["我是指我的口语搭档。"], "Marta", "Lund"),
+    ("role-bare", "Nina", ["我的语伴。", "Nia."], "Nina", "Bern"),
+    ("role-hesitation", "Marta", ["I mean my practice partner.", "Mara.", "对，但我也不确定。"], "Marta", "Lund"),
+    ("role-declined", "Nina", ["我的语伴。", "Nia.", "No."], "Nina", "Bern"),
+    ("role-foreign", "Marta", ["我同学的口语搭档。", "Mara.", "对。"], "Marta", "Lund"),
 ]
 
 
@@ -87,14 +99,47 @@ def exercise(db, client, call, packet, case):
             "preview_correct": before == gold, "saved_correct": after == gold}
 
 
-def main(output, without_city):
+def score_role(db, client, call, packet, case):
+    row = exercise(db, client, call, packet, case)
+    label, old, _, new, city = case
+    prompts = call["prompts"]
+    row["asked_for_name"] = (len(prompts) == 1 if label == "role-foreign" else
+                             len(prompts) >= 2 and old in prompts[1] and "正确的名字" in prompts[1])
+    actual = dict(db.execute("""SELECT DISTINCT ON (fact_key) fact_key, fact_value
+                                FROM vela.fact_event ORDER BY fact_key,effective_at DESC"""))
+    wanted = {"user/practice_partner": new, "marta/home_city": "Lund", "nina/home_city": "Bern"}
+    if old != new:
+        wanted[old.lower() + "/home_city"] = None
+        wanted[new.lower() + "/home_city"] = city
+    events = db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0]
+    row["stored_correct"] = actual == wanted and events == (6 if old != new else 3)
+    return row
+
+
+def check_partner_proposals():
+    for sentence, proposal, expected in [
+        ("I mean my practice partner.", "my practice partner", None),
+        ("I saw my speaking partner with Nina.", "Nina", None),
+        ("My speaking partner is actually unknown.", "unknown", None),
+        ("Actually my speaking partner is Sven.", "sven", "Sven"),
+        ("Mira, my speaking partner, lives in Chengdu.", "Mira", "Mira"),
+        ("我的语伴叫小林。", "小林", "小林"),
+    ]:
+        def propose(*_):
+            return {"events": [{"field": "practice_partner", "value": proposal, "quote": sentence}]}
+        updates = extract_updates([{"role": "user", "text": sentence}], "2026-01-02", propose)
+        assert [value for _, field, value in updates if field == "practice_partner"] == (
+            [expected] if expected else []), sentence
+
+
+def main(output, without_city, by_role):
     if output.exists():
         raise FileExistsError(output)
     token = token_urlsafe()
     os.environ.update(VELA_MODELS=str(ROOT / ".bench-env"), VELA_MEMORY_TOKEN=token)
     rows = []
     with TestClient(app, headers={"Authorization": "Bearer " + token}) as client:
-        cases = WITHOUT_CITY if without_city else CASES
+        cases = BY_ROLE if by_role else WITHOUT_CITY if without_city else CASES
         calls = []
         def prepare(db):
             calls.extend(conversation(client, case, without_city) for case in cases)
@@ -102,16 +147,25 @@ def main(output, without_city):
             assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone() == (0,)
         run(prepare)
         packets = export_packets(calls, residence_requests=True)
+        score = score_role if by_role else exercise
         for call, case in zip(calls, cases, strict=True):
-            run(lambda db: rows.append(exercise(db, client, call, packets[call["id"]][0], case)))
+            run(lambda db: rows.append(score(db, client, call, packets[call["id"]][0], case)))
     output.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
     print("correct in call / saved:", sum(r["preview_correct"] for r in rows),
           sum(r["saved_correct"] for r in rows), "of", len(rows))
+    if by_role:
+        check_partner_proposals()
+        fields = ("asked_candidates", "asked_for_name", "preview_correct", "stored_correct", "saved_correct")
+        for field in fields:
+            print(field, sum(r[field] for r in rows), "/", len(rows))
+        assert all(row[field] for row in rows for field in fields), "role-based name clarification failed"
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
-    parser.add_argument("--without-city", action="store_true")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--without-city", action="store_true")
+    group.add_argument("--by-role", action="store_true")
     args = parser.parse_args()
-    main(args.output, args.without_city)
+    main(args.output, args.without_city, args.by_role)

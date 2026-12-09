@@ -64,6 +64,8 @@ def run_all(container):
                   lambda: compare_cases(output, HERE / "long" / golden, fields))
 
         transfer = dest / "transfer.json"
+        check("partner_repair --by-role", [*python, HERE / "long/partner_repair.py",
+                                           dest / "partner-role.json", "--by-role"])
         def verify_transfer():
             rows = [p for row in read(transfer) for p in row["probes"]]
             if len(rows) != 6 or not all(p["preview_read_correct"] and p["stored_correct"] for p in rows):

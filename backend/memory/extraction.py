@@ -38,8 +38,17 @@ CITY = r"(?:[A-Z][a-zA-Z'’-]*(?:\s+[A-Z][a-zA-Z'’-]*)*|[\u4e00-\u9fff]{2,10}
 ADDRESS = re.compile(rf"(?:^|(?<=[,，:：]))\s*(?P<who>I|我(?:自己)?|{PERSON}|[\u4e00-\u9fff]{{1,4}}?)"
                      rf"(?:,\s*[^,，.]+,)?\s*(?:(?i:lives? in)\s+|住在|居住在)\s*(?P<city>{CITY})"
                      r"(?=\s*(?:[,，.!。！;；]|$))")
-PARTNER = re.compile(r"partner|搭档", re.I)
+PARTNER = re.compile(r"partner|搭档|语伴", re.I)
 NAMED_PARTNER = re.compile(rf"^(?P<name>{PERSON})\s+(?i:is my (?:new |current )?(?:speaking |practice )?partner)\b")
+_PARTNER_LABEL = r"(?i:my (?:new |current )?(?:(?:speaking|practice|conversation) )?partner)"
+_PARTNER_NAME = rf"(?:{PERSON}|[\u4e00-\u9fff]{{2,4}})"
+PARTNER_IDENTITY = re.compile(
+    rf"(?:(?i:actually|now)[, ]+)?{_PARTNER_LABEL}(?i:(?:['’]s name is| is(?: named)?| is called))\s+"
+    rf"(?P<en>{_PARTNER_NAME})(?=\s*(?:(?i:now|this month|these days)\b|[,，]|$))|"
+    rf"(?P<appositive>{PERSON})\s*,\s*{_PARTNER_LABEL}\s*(?=,|$)|"
+    rf"(?:其实|现在)?我(?:的|现在的)(?:新|现任)?(?:口语搭档|语伴)(?:的名字是|是|叫)\s*"
+    rf"(?P<zh>{_PARTNER_NAME})(?=\s*[,，]|$)"
+)
 SHARED_ACTIVITY = re.compile(rf"(?:我(?:和|跟|与)|(?i:\bwith)\s+)\s*({PERSON})(?![\w'-])", re.ASCII)
 PRONOUN_PARTNER = re.compile(r"^(?:she|he|they)(?:['’]s| is| are|['’]re) my (?:new |current )?(?:speaking |practice )?partner\b"
                             r"|^[她他]是我的(?:口语)?搭档", re.I)
@@ -212,11 +221,13 @@ def extract(turns, day, propose, *, current_practice_date=None, practice_terms=(
             quote = event["quote"].strip().strip("。！？.!?;；")
             if not quote or not value or quote.casefold() not in sentence.casefold() or (question and field != "used_expression"):
                 continue
-            if field == "practice_partner" and not named and PARTNER.search(sentence) and re.search(
-                r"\bmy\b|我的", sentence, re.I
-            ) and not re.search(r"\b(?:old|former|previous|was)\b|前任|以前|曾经", sentence, re.I):
-                if value.casefold() in quote.casefold() and value.casefold() not in {"i", "me", "user", "she", "he"}:
-                    put("user", field, value)
+            if field == "practice_partner" and not named:
+                identity = PARTNER_IDENTITY.match(sentence)
+                if identity:
+                    person = identity[identity.lastgroup]
+                    if (person.casefold() == value.casefold() and person.casefold() in quote.casefold()
+                            and person.casefold() not in {"unknown", "tbd", "she", "he", "they", "我自己", "不知道", "不确定"}):
+                        put("user", field, person)
             elif (field == "used_expression" and value.casefold() in unresolved
                   and not TERM_QUESTION.search(sentence)
                   and value.casefold() in quote.casefold() and 1 < len(value.split()) <= 6):
