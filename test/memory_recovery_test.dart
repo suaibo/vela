@@ -118,8 +118,9 @@ void main() {
             methods.add(request.method);
             if (request.method == 'PUT') {
               digests.add(sha256.convert(request.bodyBytes).toString());
-              if (digests.length == 2 && recovered)
+              if (digests.length == 2 && recovered) {
                 return http.Response('{"saved":0}', 200);
+              }
             }
             return http.Response(
               'private-fixture',
