@@ -6,6 +6,8 @@
 
 本人确定先做词条原句与通话中「借半句」。词条需要区分搭子先用、本人紧接着用和另一天本人先用。「接着聊这件事」进入备选，待有实际保存的原句后再决定入口。
 
+本轮最终验收连续通过 44/44 组，耗时 813.8 秒，包括真实 PostgreSQL、原句归属、借词候选、Flutter 集成、中英协议回放、备份恢复和个人服务持卷启停。整本词表的一小时用例在这次运行启动后加入并单独通过；现有验收入口共含 45 组。真实 Google 项目和 Android 设备的一小时通话仍待验证。[一小时词表压力测试](#词表装满时的一小时原句保留) · [本机验收入口](../backend/eval/suite.py)
+
 已接回上轮暂停的助手用词分类，沿用词条位置和邻近语句判断教学意图。本机实际会后保存与 PostgreSQL 上，同一批十三句从 6/13 提高到 13/13。原练习 10/10、助手对照 9/9、本人问义 13/13 及独立七例 7/7 再次通过。范围为规则能识别的转写，旧会话缺少原话，保留原分类。[词级规则参考](https://spacy.io/usage/rule-based-matching) · [复跑用例](../backend/eval/vocab_practice.py)
 
 ### 词条里的原句
@@ -26,7 +28,7 @@
 
 ### 词表装满时的一小时原句保留
 
-把全部 4,801 个考研词和 `put off` 放入一份个人词单。第一场聊报名时由搭子先用；三天后的合成通话共 240 轮，最后一句才由本人说出 “I kept putting it off.”，这场的对话计划是空的。原先选择最早的本人用词，认出了目标但没留下这句。现在仅在原句超出预算时查询更早会话的词级证据，优先保留以前由搭子提过而本场本人先用的句子，再考虑本场计划和其他使用。一次对话的原句预算仍为八条，同等优先级的例子仍可能略去。此排序不判断掌握程度。[有限结果的排序原则](https://www.postgresql.org/docs/18/queries-limit.html)
+把全部 4,801 个考研词和 `put off` 放入一份个人词单。第一场聊报名时由搭子先用。隔三天的合成通话共 120 组问答、240 条发言，最后一句才由本人说出 “I kept putting it off.”，这场的对话计划是空的。原先选择最早的本人用词，认出了目标但没留下这句。现在仅在原句超出预算时查询更早会话的词级证据，优先保留以前由搭子提过而本场本人先用的句子，再考虑本场计划和其他使用。一次对话的原句预算仍为八条，同等优先级的例子仍可能略去。此排序不判断掌握程度。[有限结果的排序原则](https://www.postgresql.org/docs/18/queries-limit.html)
 
 同一批输入两次都观察到 14 个词、留下 8 条原句，目标原句从缺失变为命中，来源为体检这场。HTTP 保存耗时分别为 11.38 秒和 6.14 秒；两次单次计时受机器负载影响，不据此宣称提速。可运行 `.bench-env/Scripts/python.exe -B backend/eval/long/dense_hour.py --full-shelf`，同一用例也已加入整套验收。[压力样例](../backend/eval/long/dense_hour.py)
 
@@ -148,7 +150,7 @@ Live 短测加入 `checkup` 分支。在现有连接上先发 “I knew I should
 
 复习间隔是首版可解释的默认值。想不起来安排在 10 分钟后；连续想起来依次安排在 1、3、7、14、30 天后，再次忘记则从短间隔开始。借鉴 Anki 的主动回忆和到期队列；目前没有用本人数据拟合记忆曲线。已用 PostgreSQL 实测三次并发相同评分只入库一次、两个旧版本的竞争操作返回冲突、到期排序、连续答对、遗忘及移除词卡。[Anki 学习流程](https://docs.ankiweb.net/manual/studying) · [复习验收](../backend/eval/vocab_review.py)
 
-**会后证据。** 词单响应提供 `planned_sessions`、`assistant_sessions`、`asked_sessions`、`repeated_sessions`、`used_sessions`。逐场明细见 `GET /v1/vocab/targets/{word}/practice`。同场同类最多计一次，顺序按实际话轮时间，落库与保存回执共用事务。只保存词、会话 ID、时间和词级标记。会前选词在已选列表中先安排从未带进通话的词，然后轮到最久没练过的词。同一词的自评状态独立保存。
+**会后证据。** 词单响应提供 `planned_sessions`、`assistant_sessions`、`asked_sessions`、`repeated_sessions`、`used_sessions`。逐场明细见 `GET /v1/vocab/targets/{word}/practice`。同场同类最多计一次，落库与保存回执共用事务。该接口提供词、会话 ID、时间和词级标记，选出的有限原句从[原句接口](#词条里的原句)单独读取。会前选词在已选列表中先安排从未带进通话的词，然后轮到最久没排入计划的词。同一词的自评状态独立保存。
 
 十场中英样例实测 **10/10**。其中助手提到 4 场，问词义 1 场，跟读 3 场，用户另造句 2 场。同一场可以被多个指标计入。识别 `sustained` 来自固定词库的词形字段，`sustainability` 未误算。对话内询问词义、引用他人的话和模仿助手示范分别测试；重复提交、事务回滚和移出词单也已复验。句中使用是保守的文本判定，暂未评定发音、搭配是否地道或自由对话中的召回率。[TeachingEnglish 词汇学习](https://www.teachingenglish.org.uk/professional-development/teachers/knowing-subject/vocabulary-and-autonomy) · [实测样例](../backend/eval/vocab_practice.py)
 
