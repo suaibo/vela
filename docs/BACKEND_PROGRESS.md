@@ -24,6 +24,12 @@
 
 对逐字引用又增加八条独立对照。引号内有两句话时，旧版在句号后丢失引号范围，无引号的“我妹的原话是”也会被当作本人使用。现在先在完整话轮定位引语，再挑选本人使用短语的句子；本人用英语叙述妹妹拖延、本人否定自己拖延都仍属于本人用词。同批按原句和词级计数从 4/8 提高到 8/8，原九场仍为 9/9。[转述语法](https://learnenglish.britishcouncil.org/free-resources/grammar/english-grammar-reference/reported-speech) · [归属回归](../backend/eval/vocab_examples.py)
 
+### 词表装满时的一小时原句保留
+
+把全部 4,801 个考研词和 `put off` 放入一份个人词单。第一场聊报名时由搭子先用；三天后的合成通话共 240 轮，最后一句才由本人说出 “I kept putting it off.”，这场的对话计划是空的。原先选择最早的本人用词，认出了目标但没留下这句。现在仅在原句超出预算时查询更早会话的词级证据，优先保留以前由搭子提过而本场本人先用的句子，再考虑本场计划和其他使用。一次对话的原句预算仍为八条，同等优先级的例子仍可能略去。此排序不判断掌握程度。[有限结果的排序原则](https://www.postgresql.org/docs/18/queries-limit.html)
+
+同一批输入两次都观察到 14 个词、留下 8 条原句，目标原句从缺失变为命中，来源为体检这场。HTTP 保存耗时分别为 11.38 秒和 6.14 秒；两次单次计时受机器负载影响，不据此宣称提速。可运行 `.bench-env/Scripts/python.exe -B backend/eval/long/dense_hour.py --full-shelf`，同一用例也已加入整套验收。[压力样例](../backend/eval/long/dense_hour.py)
+
 ### 聊天中借半句
 
 自选短语迁移对照覆盖 `put off`、`turn down`、`call off`、`look up`、`pick up`、`bring up`、`hand out`、`take off`。八个已知可分动词组合复用同一份词形与宾语位置规则，其他自选表达仍可按完整短语匹配。十二句全部在当日计划外，旧版 4/12，新版 12/12。识别 `I took it off` 和 `I brought it up`；`look up to my sister`、`called my friend off campus` 两个反例没有写入邻近词条。借半句收词也使用相同词形，增加 `Pick them up?` 后会后候选共 15/15。短语表覆盖有限，匹配本身不能判定已经掌握某个义项。[剑桥语法的可分与不可分结构](https://dictionary.cambridge.org/grammar/british-grammar/phrasal-verbs) · [十二条独立对照](../backend/eval/vocab_examples.py)

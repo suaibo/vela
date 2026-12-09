@@ -177,7 +177,19 @@ def record_practice(db, session_id, turns, terms):
                     assistant_contextual_use,assistant_teaching,planned)
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""", (term, session_id, ordered[-1].at, *flags, planned))
         excerpts.extend((term, e) for e in examples)
-    excerpts.sort(key=lambda pair: (pair[1].role != "user", pair[1].at, pair[0]))
+    if len(excerpts) > MAX_EXAMPLES:
+        candidates = {term for term, example in excerpts if example.kind == "user_first"}
+        heard_before = {row[0] for row in db.execute(
+            """SELECT DISTINCT term FROM vela.vocab_practice
+               WHERE term=ANY(%s) AND assistant_mentioned AND practiced_at < %s""",
+            (list(candidates), ordered[0].at))}
+
+        def priority(pair):
+            term, example = pair
+            uses_earlier_word = example.kind == "user_first" and term in heard_before
+            return (not uses_earlier_word, term not in keys, example.role != "user", example.at, term)
+
+        excerpts.sort(key=priority)
     for term, e in excerpts[:MAX_EXAMPLES]:
         db.execute("""INSERT INTO vela.vocab_example(term,session_id,spoken_at,role,kind,sentence,topic)
                       VALUES (%s,%s,%s,%s,%s,%s,%s)""", (term, session_id, e.at, e.role, e.kind, e.sentence, e.topic))

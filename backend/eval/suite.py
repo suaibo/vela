@@ -51,6 +51,7 @@ def run_all(container, *, with_voice_replay=False, with_personal_stack=False):
                  "archive_restore", "disk_restart", "vocab_catalog", "vocab_targets", "vocab_practice", "vocab_review", "vocab_examples",
                  "vocab_borrow", "client_smoke"):
         check(name, [*python, HERE / (name + ".py")])
+    check("hour with full vocabulary shelf", [*python, HERE / "long/dense_hour.py", "--full-shelf"])
     with TemporaryDirectory() as folder:
         dest = Path(folder)
         for script, args, golden, fields in (

@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import json
 import os
+import sys
 from secrets import token_urlsafe
 from threading import Event
 from time import perf_counter
@@ -15,6 +16,7 @@ from fastapi.testclient import TestClient
 from bench import HERE, ROOT, app, run
 from memory import ingestion
 from memory.extraction import extract_updates
+from memory.lexicon import exam_words
 
 
 # A fixed spoken-practice workload. The other completed question/answer pairs
@@ -143,6 +145,38 @@ def exercise(db):
         assert [item["value"] for item in proof["evidence"]] == ["Omar", "Lima"] and proof["answer"] == "Lima"
 
 
+def full_shelf(db):
+    token = token_urlsafe()
+    os.environ.update(VELA_MODELS=str(ROOT / ".bench-env"), VELA_MEMORY_TOKEN=token)
+    # The entire catalog and one custom expression belonged to the learner
+    # before both synthetic calls. Model context still contains at most three.
+    terms = [*exam_words(), "put off"]
+    with db.cursor() as cursor:
+        cursor.executemany("""INSERT INTO vela.vocab_target
+                    (term,meaning_zh,phonetic,example_en,selected,self_status,created_at)
+                    VALUES (%s,'','','',true,'queued','2025-12-01')""", [(t,) for t in terms])
+    db.commit()
+    with TestClient(app, headers={"Authorization":"Bearer " + token}) as client:
+        client.put("/v1/sessions/" + str(uuid4()), json={"practice_terms":["put off"], "turns":[
+            {"role":"user","text":"本来想报名，结果又拖到最后一天。","at":"2025-12-30T12:00:00Z"},
+            {"role":"assistant","text":"What made you put it off?","at":"2025-12-30T12:00:12Z"},
+        ]}).raise_for_status()
+        body, _ = fixture()
+        body["turns"][-1]["text"] = "I finally booked the checkup. I kept putting it off."
+        sid = str(uuid4())
+        start = perf_counter()
+        client.put("/v1/sessions/" + sid, json=body).raise_for_status()
+        elapsed = perf_counter() - start
+        rows = client.get("/v1/vocab/targets/put off/examples").json()["items"]
+        current = [(r["kind"],r["sentence"]) for r in rows if r["session_id"] == sid]
+        all_clips = db.execute("SELECT count(*) FROM vela.vocab_example WHERE session_id=%s", (sid,)).fetchone()[0]
+        observed = db.execute("SELECT count(*) FROM vela.vocab_practice WHERE session_id=%s", (sid,)).fetchone()[0]
+        print(f"{len(terms)} terms, {len(body['turns'])} turns, save {elapsed:.2f}s; "
+              f"{observed} observed terms, {all_clips} retained excerpts, prior expression {current}", flush=True)
+        assert all_clips == 8 and observed > all_clips
+        assert current == [("user_first","I kept putting it off.")]
+
+
 if __name__ == "__main__":
     check_expression_routing()
-    run(exercise)
+    run(full_shelf if "--full-shelf" in sys.argv else exercise)
