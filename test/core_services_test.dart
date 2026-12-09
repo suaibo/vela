@@ -521,6 +521,39 @@ void main() {
   });
 
   group('GeminiLiveService auto-resume & GeminiRestService HTTP diagnostics', () {
+    test('personal backend asks which person before committing a spoken name repair', () async {
+      const url = String.fromEnvironment('VELA_TEST_MEMORY_URL');
+      final channel = _FakeWebSocketChannel();
+      final controller = VelaController(
+        storage: InMemoryVelaStorage(), speechSynthesizer: _MockSpeechSynthesizer(),
+        audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()),
+        memoryBackend: MemoryBackend(baseUrl:url, token:const String.fromEnvironment('VELA_TEST_MEMORY_TOKEN')),
+        restService: GeminiRestService(client:MockClient((_) async => http.Response('',503))),
+        liveService: GeminiLiveService(channelFactory: (_) => channel),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await controller.updateSettings(controller.settings.copyWith(apiKey:'test',preferDemoMode:false));
+      await controller.startSession(voiceEnabled:false,playGreeting:false);
+      expect(channel.sentFrames.first, contains('clarify_memory_name'));
+      channel.emitServerFrame('{"setupComplete":{}}');
+      await Future<void>.delayed(Duration.zero);
+      await controller.sendUserMessage('Dora lives in Nice. Paul lives in Bern.');
+      for (var i = 0; i < 40; i++) {
+        await controller.sendUserMessage('Let us keep talking about the garden.');
+      }
+      await controller.sendUserMessage('刚才那个名字说错了。');
+      expect(controller.currentTranscript.last.text, contains('Dora、Paul'));
+      await controller.sendUserMessage('Dora.');
+      expect(controller.currentTranscript.last.text, contains('正确的名字'));
+      await controller.sendUserMessage('Doris.');
+      expect(controller.currentTranscript.last.text, contains('对吗'));
+      await controller.sendUserMessage('对。');
+      expect(controller.currentTranscript.last.text, contains('住在 Nice 的 Doris'));
+      final reflection = await controller.endSession();
+      expect(reflection!.episode.memoriesExtractedCount, 4);
+    }, skip: const String.fromEnvironment('VELA_TEST_MEMORY_URL').isEmpty);
+
     test('personal memory saves once and resolves the current partner in a new call', () async {
       const localUrl = String.fromEnvironment('VELA_TEST_MEMORY_URL');
       final mockRequests = <http.Request>[];

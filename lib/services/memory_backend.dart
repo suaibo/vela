@@ -52,36 +52,75 @@ class MemoryBackend {
   static bool isNamedResidence(String question) =>
       _namedCity.hasMatch(question.trim());
 
+  static final _nameRepair = RegExp(
+    r'名字.{0,4}(?:错|反)|人名.{0,4}(?:错|反)|names?.{0,8}wrong|mixed up (?:a name|the names)',
+    caseSensitive: false,
+  );
+  static final _location = RegExp(
+    r'住|定居|\b(?:live|lives|living)\b',
+    caseSensitive: false,
+  );
+
+  List<Map<String, String>>? _evidence(
+    List<TranscriptTurn> history, {
+    String? omitQuestion,
+  }) {
+    final rows = <Map<String, String>>[];
+    var through = -1;
+    for (var i = 0; i < history.length; i++) {
+      final turn = history[i];
+      if (turn.isUser && _nameRepair.hasMatch(turn.text)) through = i + 8;
+      if (i > through && (!turn.isUser || !_location.hasMatch(turn.text))) {
+        continue;
+      }
+      if (turn.text.trim() == omitQuestion || turn.text.trim().isEmpty) {
+        continue;
+      }
+      rows.add({
+        'role': turn.isUser ? 'user' : 'assistant',
+        'at': _timestamp(turn.timestamp),
+        'text': turn.text,
+      });
+      if (turn.isStreaming ||
+          rows.length > 32 ||
+          utf8.encode(jsonEncode(rows)).length > 6400) {
+        return null;
+      }
+    }
+    return rows;
+  }
+
+  Future<String?> clarification(List<TranscriptTurn> history) async {
+    if (history.isEmpty ||
+        !history.last.isUser ||
+        !history.reversed
+            .take(9)
+            .any((t) => t.isUser && _nameRepair.hasMatch(t.text))) {
+      return null;
+    }
+    final evidence = _evidence(history);
+    if (evidence == null) {
+      return 'Could you say the original name, the corrected name, and the city together?';
+    }
+    final result = await _request('POST', '/v1/clarification', {
+      'turns': evidence,
+    }, const Duration(seconds: 4));
+    return result['message'] as String?;
+  }
+
   Future<Map<String, dynamic>> recall(
     String question, {
     List<TranscriptTurn>? history,
   }) async {
-    final active = <Map<String, String>>[];
+    List<Map<String, String>>? active;
     if (history != null && isNamedResidence(question)) {
-      final location = RegExp(
-        r'住|定居|\b(?:live|lives|living)\b',
-        caseSensitive: false,
-      );
-      for (final turn in history) {
-        if (!turn.isUser ||
-            !location.hasMatch(turn.text) ||
-            turn.text.trim() == question.trim()) {
-          continue;
-        }
-        active.add({
-          'role': 'user',
-          'at': _timestamp(turn.timestamp),
-          'text': turn.text,
-        });
-        if (turn.isStreaming ||
-            active.length > 32 ||
-            utf8.encode(jsonEncode(active)).length > 6400) {
-          return {
-            'status': 'unavailable',
-            'scope': 'residence_lookup',
-            'evidence': [],
-          };
-        }
+      active = _evidence(history, omitQuestion: question.trim());
+      if (active == null) {
+        return {
+          'status': 'unavailable',
+          'scope': 'residence_lookup',
+          'evidence': [],
+        };
       }
     }
     final result = await _request('POST', '/v1/recall', {

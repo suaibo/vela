@@ -138,6 +138,7 @@ class GeminiLiveService {
   bool _reconnectingFromGoAway = false;
   Future<Map<String, dynamic>> Function(String)? _recall;
   FutureOr<Map<String, dynamic>> Function(String)? _workingContext;
+  Future<String?> Function()? _clarifyName;
   final _pendingTools = <String, Object>{};
   int _reconnectAttempt = 0;
   int _reconnectCount = 0;
@@ -202,6 +203,9 @@ class GeminiLiveService {
     if (memoryTools || workingMemoryTool) {
       setup['tools'] = [
         {'functionDeclarations': [
+          if (memoryTools)
+          {'name': 'clarify_memory_name', 'description': 'Ask the speaker to resolve an ambiguous name correction, or continue the current clarification after their reply. Return the message verbatim.',
+           'parameters': {'type':'OBJECT','properties':<String,dynamic>{}}},
           if (memoryTools)
           {'name': 'recall_memory', 'description': 'Look up personal facts or a recap of the last completed session.',
            'parameters': {'type': 'OBJECT', 'properties': {'question': {'type': 'STRING'}}, 'required': ['question']}},
@@ -367,9 +371,11 @@ class GeminiLiveService {
     String? initialResumptionHandle,
     Future<Map<String, dynamic>> Function(String)? recall,
     FutureOr<Map<String, dynamic>> Function(String)? workingContext,
+    Future<String?> Function()? clarifyName,
   }) async {
     _recall = recall;
     _workingContext = workingContext;
+    _clarifyName = clarifyName;
     _manualDisconnect = false;
     _reconnectTimer?.cancel();
     _reconnectAttempt = 0;
@@ -483,7 +489,9 @@ class GeminiLiveService {
     Map<String, dynamic> result = {'status': 'unavailable'};
     try {
       final args = call['args'];
-      if (name == 'recall_memory' && args is Map && args['question'] is String && _recall != null) {
+      if (name == 'clarify_memory_name' && _clarifyName != null) {
+        result = {'message':await _clarifyName!()};
+      } else if (name == 'recall_memory' && args is Map && args['question'] is String && _recall != null) {
         result = await _recall!(args['question'] as String);
       } else if (name == 'recall_session_context' && args is Map && args['question'] is String && _workingContext != null) {
         result = await _workingContext!(args['question'] as String);

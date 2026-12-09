@@ -71,6 +71,10 @@ def resolve_correction(text, latest, owners):
         if len(matches) != 1:
             return []
         wrong = next(iter(matches))
+    return reassign_residence(right, wrong, city, latest)
+
+
+def reassign_residence(right, wrong, city, latest):
     if right.casefold() == wrong.casefold():
         return []
     if any(n.casefold() in {"i", "she", "he", "they", "you", "user", "我们", "他们"} for n in (right, wrong)):

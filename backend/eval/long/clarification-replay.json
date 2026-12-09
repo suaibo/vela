@@ -1,0 +1,101 @@
+[
+  {
+    "case": "cn-confirm",
+    "prompts": [
+      "你指的是哪位，Marta、Nina？",
+      "你提到 Marta 住在 Lund，正确的名字是什么？",
+      "明白了，你指的是住在 Lund 的 Mara。"
+    ],
+    "asked_candidates": true,
+    "stored": {
+      "mara/home_city": "Lund",
+      "marta/home_city": null,
+      "nina/home_city": "Bern"
+    },
+    "correct_state": true,
+    "events": 4
+  },
+  {
+    "case": "en-confirm",
+    "prompts": [
+      "Which person did you mean, Marta or Nina?",
+      "You mentioned Nina lives in Bern. What is the correct name?",
+      "Got it, you meant Nia in Bern."
+    ],
+    "asked_candidates": true,
+    "stored": {
+      "marta/home_city": "Lund",
+      "nia/home_city": "Bern",
+      "nina/home_city": null
+    },
+    "correct_state": true,
+    "events": 4
+  },
+  {
+    "case": "stop",
+    "prompts": [
+      "你指的是哪位，Marta、Nina？"
+    ],
+    "asked_candidates": true,
+    "stored": {
+      "marta/home_city": "Lund",
+      "nina/home_city": "Bern"
+    },
+    "correct_state": true,
+    "events": 2
+  },
+  {
+    "case": "cancel",
+    "prompts": [
+      "Which person did you mean, Marta or Nina?"
+    ],
+    "asked_candidates": true,
+    "stored": {
+      "marta/home_city": "Lund",
+      "nina/home_city": "Bern"
+    },
+    "correct_state": true,
+    "events": 2
+  },
+  {
+    "case": "partial",
+    "prompts": [
+      "你指的是哪位，Marta、Nina？",
+      "你提到 Marta 住在 Lund，正确的名字是什么？"
+    ],
+    "asked_candidates": true,
+    "stored": {
+      "marta/home_city": "Lund",
+      "nina/home_city": "Bern"
+    },
+    "correct_state": true,
+    "events": 2
+  },
+  {
+    "case": "aside",
+    "prompts": [
+      "你指的是哪位，Marta、Nina？"
+    ],
+    "asked_candidates": true,
+    "stored": {
+      "marta/home_city": "Lund",
+      "nina/home_city": "Bern"
+    },
+    "correct_state": true,
+    "events": 2
+  },
+  {
+    "case": "maybe",
+    "prompts": [
+      "你指的是哪位，Marta、Nina？",
+      "你提到 Marta 住在 Lund，正确的名字是什么？"
+    ],
+    "asked_candidates": true,
+    "stored": {
+      "marta/home_city": "Lund",
+      "nina/home_city": "Bern"
+    },
+    "correct_state": true,
+    "events": 2
+  }
+]

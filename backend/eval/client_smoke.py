@@ -53,12 +53,14 @@ def run():
                                                   "VELA_TEST_MEMORY_TOKEN": token}), encoding="utf8")
                     subprocess.run([shutil.which("flutter.bat") or "flutter", "test", "--no-pub",
                                     "--reporter", "expanded", f"--dart-define-from-file={config}",
-                                    "test/core_services_test.dart", "--plain-name",
-                                    "personal memory saves once"], cwd=ROOT, check=True)
+                                    "test/core_services_test.dart", "--name",
+                                    "personal memory saves once|personal backend asks"], cwd=ROOT, check=True)
                 with psycopg.connect(base + name) as db:
-                    assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 1
-                    assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 2
-                print("PASS: Flutter writes one session and recalls two real facts via HTTP")
+                    assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 2
+                    assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 6
+                    assert db.execute("SELECT fact_value FROM vela.latest_revision('dora/home_city',now())").fetchone() == (None,)
+                    assert db.execute("SELECT fact_value FROM vela.latest_revision('doris/home_city',now())").fetchone() == ("Nice",)
+                print("PASS: Flutter reads across calls and resolves a name only after confirmation via HTTP")
             finally:
                 server.terminate()
                 server.wait(timeout=15)

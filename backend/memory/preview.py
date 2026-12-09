@@ -2,7 +2,8 @@
 from collections import defaultdict
 import re
 
-from .corrections import resolve_correction
+from .corrections import resolve_correction, reassign_residence
+from .clarification import review
 from .extraction import extract_updates, PERSON
 from .postgres import fact_key
 
@@ -27,10 +28,15 @@ def residence_preview(db, question, turns, now):
         active = pending.get(key)
         return active if active and (not stored or active[1] > stored[1]) else stored
 
-    for t in sorted(turns, key=lambda t: t.at):
+    repairs = review(turns).repairs
+    for i, t in sorted(enumerate(turns), key=lambda pair: pair[1].at):
         if t.role != "user" or t.at > now:
             continue
-        updates = resolve_correction(t.text, lambda who: latest(who, t.at), lambda city: mentions[city.casefold()])
+        if i in repairs:
+            r = repairs[i]
+            updates = reassign_residence(r.new, r.old, r.city, lambda who: latest(who, t.at))
+        else:
+            updates = resolve_correction(t.text, lambda who: latest(who, t.at), lambda city: mentions[city.casefold()])
         if updates is None:
             updates = extract_updates([{"role":"user", "text":t.text}], t.at.date().isoformat(),
                                       lambda *_: {"events":[]})

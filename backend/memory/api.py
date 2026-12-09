@@ -18,7 +18,8 @@ from pydantic import AwareDatetime, BaseModel, Field
 
 from .extraction import extract_updates, suggested_terms
 from .episodes import episode_for
-from .corrections import correction_updates
+from .corrections import correction_updates, reassign_residence
+from .clarification import review
 from .inference import TextEncoder, ask
 from .postgres import fact_key, structured_answer, write_fact
 from .retrieval import hybrid
@@ -62,6 +63,11 @@ class Recall(BaseModel):
     current_residences: list[Turn] | None = Field(default=None, max_length=32)
 
 
+@app.post("/v1/clarification")
+def clarification(body: Session):
+    return {"message": review(body.turns).message}
+
+
 @app.put("/v1/sessions/{session_id}")
 def finish(session_id: UUID, body: Session):
     signature = hashlib.sha256(body.model_dump_json().encode()).digest()
@@ -75,6 +81,7 @@ def finish(session_id: UUID, body: Session):
                 raise HTTPException(409, "Session already submitted with different input")
             return {"saved": receipt[1]}
         terms = set(body.practice_terms)
+        repairs = review(body.turns).repairs
         saved = 0
         for index, turn in sorted(enumerate(body.turns), key=lambda pair: pair[1].at):
             piece = {"role": turn.role, "text": turn.text}
@@ -93,7 +100,14 @@ def finish(session_id: UUID, body: Session):
                                    AND strpos(lower(%s), term) > 0""", (turn.at, turn.text)).fetchall()
             plan = db.execute("SELECT fact_value FROM vela.latest_revision('user/practice_date',%s)",
                               (turn.at,)).fetchone()
-            updates = correction_updates(db, turn.text, turn.at, session_id)
+            if index in repairs:
+                r = repairs[index]
+                def latest(who):
+                    return db.execute("SELECT fact_value FROM vela.latest_revision(%s,%s)",
+                                      (fact_key(who, "home_city", None), turn.at)).fetchone()
+                updates = reassign_residence(r.new, r.old, r.city, latest)
+            else:
+                updates = correction_updates(db, turn.text, turn.at, session_id)
             if updates is None:
                 updates = extract_updates([piece], turn.at.date().isoformat(), ask, practice_terms=terms.union(t[0] for t in taught),
                                           current_practice_date=plan[0] if plan else None)
