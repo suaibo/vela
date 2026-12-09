@@ -17,36 +17,137 @@ void main() {
   );
   const realUrl = String.fromEnvironment('VELA_TEST_MEMORY_URL');
   const realToken = String.fromEnvironment('VELA_TEST_MEMORY_TOKEN');
-  test('reads a matching receipt after losing real PUT replies', () async {
-    final transport = http.Client();
-    addTearDown(transport.close);
-    final methods = <String>[];
-    final backend = MemoryBackend(
-      baseUrl: realUrl,
-      token: realToken,
-      client: MockClient((request) async {
-        methods.add(request.method);
-        final forwarded = http.Request(request.method, request.url)
-          ..headers.addAll(request.headers)
-          ..bodyBytes = request.bodyBytes;
-        final result = await http.Response.fromStream(await transport.send(forwarded));
-        if (request.method == 'PUT') {
-          expect(result.statusCode, 200);
-          throw http.ClientException('test dropped a response after commit');
+  for (final damage in ['lost', 'truncated']) {
+    test(
+      'reads a matching receipt after a $damage real PUT reply',
+      () async {
+        final transport = http.Client();
+        addTearDown(transport.close);
+        final methods = <String>[];
+        final backend = MemoryBackend(
+          baseUrl: realUrl,
+          token: realToken,
+          client: MockClient((request) async {
+            methods.add(request.method);
+            final forwarded = http.Request(request.method, request.url)
+              ..headers.addAll(request.headers)
+              ..bodyBytes = request.bodyBytes;
+            final result = await http.Response.fromStream(
+              await transport.send(forwarded),
+            );
+            if (request.method == 'PUT') {
+              expect(result.statusCode, 200);
+              if (damage == 'truncated') return http.Response('{"saved":', 200);
+              throw http.ClientException(
+                'test dropped a response after commit',
+              );
+            }
+            expect(request.bodyBytes, isEmpty);
+            return result;
+          }),
+        );
+        addTearDown(backend.close);
+        final observation = TranscriptTurn(
+          id: 'ack',
+          isUser: true,
+          text: damage == 'lost'
+              ? 'Juno lives in Cork. 今天有一点累。'
+              : 'Kira lives in Graz.',
+          timestamp: DateTime.utc(2026, 1, 2),
+        );
+        final receipt = await backend.finishWithReceipt(const Uuid().v4(), [
+          observation,
+        ], []);
+        expect(receipt, (saved: 1, limitedTurns: 0));
+        expect(methods, ['PUT', 'GET']);
+      },
+      skip: realUrl.isEmpty || realToken.isEmpty,
+    );
+  }
+  for (final broken in [
+    '{"saved":',
+    '<html>private-fixture</html>',
+    '[]',
+    '{}',
+    '{"saved":-1}',
+    '{"saved":"2"}',
+    '{"saved":2,"limited_turns":-1}',
+    '{"saved":2,"limited_turns":3}',
+  ]) {
+    test(
+      'reconciles an unreadable or impossible acknowledgement $broken',
+      () async {
+        String? digest;
+        final methods = <String>[];
+        final backend = MemoryBackend(
+          baseUrl: 'http://localhost',
+          token: 'test',
+          client: MockClient((request) async {
+            methods.add(request.method);
+            if (request.method == 'PUT') {
+              digest = sha256.convert(request.bodyBytes).toString();
+              return http.Response(broken, 200);
+            }
+            expect(request.bodyBytes, isEmpty);
+            return http.Response(
+              '{"saved":2,"limited_turns":1}',
+              200,
+              headers: {'Vela-Submission-SHA256': digest!},
+            );
+          }),
+        );
+        addTearDown(backend.close);
+        expect(await backend.finishWithReceipt('same-id', [turn], []), (
+          saved: 2,
+          limitedTurns: 1,
+        ));
+        expect(methods, ['PUT', 'GET']);
+      },
+    );
+  }
+  for (final recovered in [true, false]) {
+    test(
+      'bounded recovery with corrupt PUT and receipt replies (recovered=$recovered)',
+      () async {
+        final methods = <String>[];
+        final digests = <String>[];
+        final backend = MemoryBackend(
+          baseUrl: 'http://localhost',
+          token: 'test',
+          client: MockClient((request) async {
+            methods.add(request.method);
+            if (request.method == 'PUT') {
+              digests.add(sha256.convert(request.bodyBytes).toString());
+              if (digests.length == 2 && recovered)
+                return http.Response('{"saved":0}', 200);
+            }
+            return http.Response(
+              'private-fixture',
+              200,
+              headers: {'Vela-Submission-SHA256': digests.first},
+            );
+          }),
+        );
+        addTearDown(backend.close);
+        final result = backend.finish('same-id', [turn], []);
+        if (recovered) {
+          expect(await result, 0);
+        } else {
+          await expectLater(
+            result,
+            throwsA(
+              predicate((e) => !e.toString().contains('private-fixture')),
+            ),
+          );
         }
-        expect(request.bodyBytes, isEmpty);
-        return result;
-      }),
+        expect(
+          methods,
+          recovered ? ['PUT', 'GET', 'PUT'] : ['PUT', 'GET', 'PUT', 'GET'],
+        );
+        expect(digests, [digests.first, digests.first]);
+      },
     );
-    addTearDown(backend.close);
-    final observation = TranscriptTurn(
-      id: 'ack', isUser: true, text: 'Juno lives in Cork. 今天有一点累。',
-      timestamp: DateTime.utc(2026, 1, 2),
-    );
-    final receipt = await backend.finishWithReceipt(const Uuid().v4(), [observation], []);
-    expect(receipt, (saved: 1, limitedTurns: 0));
-    expect(methods, ['PUT', 'GET']);
-  }, skip: realUrl.isEmpty || realToken.isEmpty);
+  }
   test('a committed partial extraction returns coverage without resubmission', () async {
     var attempts = 0;
     final backend = MemoryBackend(

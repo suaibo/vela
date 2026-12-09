@@ -92,8 +92,12 @@ def run(voice_probe=None, language="zh", stop_after="cue"):
                     print("Stale reply teaching records:", leaked, flush=True)
                     result.check_returncode()
                     assert leaked == 0
-                    assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 10
-                    assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 33
+                    assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 11
+                    assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 34
+                    recovered = db.execute("""SELECT e.fact_value, r.saved FROM vela.fact_event e
+                        JOIN vela.session_receipt r ON r.session_id=e.source_session_id
+                        WHERE e.fact_key='kira/home_city'""").fetchall()
+                    assert recovered == [("Graz", 1)]
                     speakers = db.execute("""SELECT fact_value,source_session_id FROM vela.fact_event
                                              WHERE fact_key IN ('piers/home_city','tobin/home_city')""").fetchall()
                     assert {value for value, _ in speakers} == {"Riga", "Bonn"} and len({s for _, s in speakers}) == 2

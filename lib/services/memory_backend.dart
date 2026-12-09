@@ -11,6 +11,10 @@ class _MemoryHttpError extends StateError {
   final int status;
 }
 
+class _InvalidReceipt extends FormatException {
+  const _InvalidReceipt() : super('Invalid memory save receipt');
+}
+
 class MemoryBackend {
   MemoryBackend({
     this.baseUrl = const String.fromEnvironment('VELA_MEMORY_URL'),
@@ -183,18 +187,32 @@ class MemoryBackend {
     Iterable<String> terms,
   ) async => (await finishWithReceipt(session, turns, terms)).saved;
 
-  ({int saved, int limitedTurns}) _receipt(http.Response response) {
-    final result = _json(response);
-    return (saved: result['saved'] as int, limitedTurns: result['limited_turns'] as int? ?? 0);
+  ({int saved, int limitedTurns}) _receipt(http.Response response, int userTurns) {
+    final Object? result;
+    try {
+      result = jsonDecode(utf8.decode(response.bodyBytes));
+    } on FormatException {
+      // A proxy's response body may quote the original conversation.
+      throw const _InvalidReceipt();
+    }
+    if (result is! Map<String, dynamic>) throw const _InvalidReceipt();
+    final saved = result['saved'];
+    final limited = result.containsKey('limited_turns') ? result['limited_turns'] : 0;
+    if (saved is! int || saved < 0 || limited is! int || limited < 0 || limited > userTurns) {
+      throw const _InvalidReceipt();
+    }
+    return (saved: saved, limitedTurns: limited);
   }
 
-  Future<({int saved, int limitedTurns})?> _committedReceipt(String path, String digest) async {
+  Future<({int saved, int limitedTurns})?> _committedReceipt(String path, String digest, int userTurns) async {
     try {
       final response = await _send('GET', '$path/receipt', const Duration(seconds: 4));
       final matches = response.headers.entries.any(
         (header) => header.key.toLowerCase() == 'vela-submission-sha256' && header.value == digest,
       );
-      if (matches) return _receipt(response);
+      if (matches) return _receipt(response, userTurns);
+    } on _InvalidReceipt {
+      return null;
     } on _MemoryHttpError catch (error) {
       if (error.status == 401 || error.status == 403) rethrow;
     } on TimeoutException {
@@ -227,20 +245,22 @@ class MemoryBackend {
     };
     final path = '/v1/sessions/$session';
     final bytes = utf8.encode(jsonEncode(body));
+    final userTurns = turns.where((t) => t.isUser && t.text.trim().isNotEmpty).length;
     String? digest;
     for (var attempt = 0; ; attempt++) {
       try {
-        return _receipt(await _send('PUT', path, const Duration(minutes: 10), bytes));
+        return _receipt(await _send('PUT', path, const Duration(minutes: 10), bytes), userTurns);
       } catch (error) {
         final transient =
             error is TimeoutException ||
+            error is _InvalidReceipt ||
             error is http.ClientException ||
             (error is _MemoryHttpError &&
                 {502, 503, 504}.contains(error.status));
         if (!transient) rethrow;
         if (attempt == 0) await Future<void>.delayed(const Duration(milliseconds: 500));
         digest ??= sha256.convert(bytes).toString();
-        final receipt = await _committedReceipt(path, digest);
+        final receipt = await _committedReceipt(path, digest, userTurns);
         if (receipt != null) return receipt;
         if (attempt > 0) rethrow;
       }
