@@ -12,7 +12,6 @@ from fastapi.testclient import TestClient
 
 from hybrid import ROOT, load, run, stamp
 from memory.api import app, recall_at
-from memory.extraction import extract_updates
 from memory.inference import ask
 from memory.postgres import fact_key
 
@@ -63,11 +62,18 @@ def evaluate(db):
             print(qid, result["status"], answer, flush=True)
         print("local answers", correct, "/ 12")
         matched = predicted = gold = passed = 0
-        for _, text, target in load("transfer.json"):
-            rows = extract_updates([{"role": "user", "text": text}], "2027-04-01", ask)
-            def canonical(values):
-                return Counter(tuple(x.casefold() if isinstance(x, str) else x for x in row) for row in values)
-            observed, wanted = canonical(rows), canonical(target)
+        for index, (label, text, target) in enumerate(load("transfer.json")):
+            session = uuid4()
+            when = stamp("2027-04-01") + timedelta(minutes=index)
+            response = client.put(f"/v1/sessions/{session}", json={"turns": [
+                {"role": "user", "text": text, "at": when.isoformat()}]})
+            response.raise_for_status()
+            rows = db.execute("SELECT fact_key,fact_value FROM vela.fact_event WHERE source_session_id=%s",
+                              (session,)).fetchall()
+            observed = Counter((k, v.casefold() if v else v) for k, v in rows)
+            wanted = Counter((fact_key(w, f, v), v.casefold() if v else v) for w, f, v in target)
+            if observed != wanted:
+                print("transfer mismatch:", label, flush=True)
             matched += sum((observed & wanted).values())
             predicted += len(rows)
             gold += len(target)
@@ -83,7 +89,7 @@ def evaluate(db):
         response.raise_for_status()
         assert response.json()["saved"] == 2 and calls.call_count == 1
         print("synthetic hour, saved, LLM calls, wall seconds:", 2, calls.call_count, round(perf_counter() - start, 2))
-        assert expected == actual and correct == 12 and (passed, matched, predicted, gold) == (12, 8, 8, 10)
+        assert expected == actual and correct == 12 and (passed, matched, predicted, gold) == (13, 9, 9, 10)
 
 
 if __name__ == "__main__":

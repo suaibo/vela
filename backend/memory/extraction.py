@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, ValidationError
 
 from .limits import IncompleteModelOutput, PROPOSAL_INPUT_BYTES
+from .locations import spoken_self_city
 from .practice_dates import CANCELLED_PRACTICE, UNDATED_CANCEL, resolve_dates
 from .profile import learner_update
 
@@ -70,6 +71,10 @@ def suggested_terms(turns):
 
 
 def location_updates(sentence):
+    spoken = spoken_self_city(sentence)
+    if spoken:
+        yield "user", "home_city", spoken
+        return
     settled = re.search(r"(?:^|[，,])\s*我(?:现在|已经)?定居(?:在)?([\u4e00-\u9fff]{2,8}?)了?$", sentence)
     if settled:
         yield "user", "home_city", settled[1]
@@ -78,6 +83,9 @@ def location_updates(sentence):
         if who.casefold() in {"he", "she", "they", "we", "you"} or who in {"他", "她", "他们", "我们", "你"}:
             continue
         subject = "user" if who in {"I", "我", "我自己"} else who
+        if subject == "user" and re.search(r"\b(?:said|says|reads?|repeat|quoted?)\b|[她他]说|引述",
+                                           sentence[:match.start()], re.I):
+            continue
         yield subject, "home_city", match["city"].strip()
 
 

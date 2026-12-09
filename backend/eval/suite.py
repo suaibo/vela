@@ -45,7 +45,7 @@ def run_all(container, *, with_voice_replay=False):
         passed.append(name)
 
     python = [sys.executable, "-B"]
-    for name in ("readiness", "api_smoke", "offline_pipeline", "hybrid", "practice_dates", "learner_profile", "feedback_timing",
+    for name in ("readiness", "api_smoke", "offline_pipeline", "hybrid", "residence_grounding", "practice_dates", "learner_profile", "feedback_timing",
                  "long/check_corrections", "long/partner_scope", "long/identity_collision", "long/spoken_choices", "long/extraction_budget",
                  "long/dense_hour", "write_recovery", "receipt_upgrade", "model_response", "transcript_boundary", "fact_management",
                  "archive_restore", "disk_restart", "client_smoke"):

@@ -259,6 +259,12 @@ $copyDir = Join-Path 'E:\VelaCopies' (Get-Date -Format 'yyyyMMdd-HHmmss')
 
 在接入真实项目之前检查了语音适配层的错误事件。用虚构密钥让测试连接器返回含握手地址的异常，旧版把地址及查询参数送到了控制器的错误提示。另两个对照中，JSON 解析异常带出原帧内容，供应商错误直接显示原始消息。参照 OWASP 对日志敏感数据的处理，适配层按握手、传输、解析或发送阶段给出诊断。供应商返回有效的数值状态码时保留该码，例如 429 会提示检查项目配额。三个相同样例由 **0/3 提升到 3/3**。测试使用虚构数据和本机连接器。[OWASP 日志指引](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude) · [Gemini API 密钥](https://ai.google.dev/gemini-api/docs/api-key) · [回归测试](../test/core_services_test.dart)
 
+## 小写住址与转述中的第一人称
+
+原 14 段混聊改为逐场调用实际保存接口，按来源会话核对落盘记录。旧版仍为 12/14，漏掉 `new08` 的 Cardiff 和 `new14` 的改口。第一次修复将无标点的第一人称住址与本地地名精确比对，去掉口头填充词，允许接独立话题。转述里的 “My friend said: I live in Cardiff” 不够证明本人住址。同批变为 **13/14**，写入的 9 条均正确。另有 14 条住址及归属对照从 **9/14 到 14/14**，逐场核对写入和查询。原 12 道跨会话问答仍为 12/12。[原始混聊](../backend/eval/mixed/transfer.json) · [住址对照](../backend/eval/residence_grounding.py)
+
+地名来自 GeoNames（CC BY 4.0）。用开发环境的 `geonamescache==3.0.2` 从其默认城市集提取标准名称，去重、排序并压缩得到 32,148 个拼写、151,811 字节。服务在首次需要时读取随仓库分发的拼写表。重建命令为 `.bench-env/Scripts/python.exe -B backend/ops/build_city_names.py`。此表只核对名称拼写，同名城市的国家、经纬度和用户的位置均不会由此推断。较小地点和别名仍会漏记。[GeoNames 数据来源](https://www.geonames.org/export/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · [离线数据包](https://pypi.org/project/geonamescache/3.0.2/)
+
 ## 待本人决定或参与
 
 - 纠错时机已经可以跨会话存取和查回本人原先的偏好。设备设置仍独立控制当前提示词。本人在另一端说出的长期偏好与本机手选的纠错模式冲突时，哪一方优先，留待产品与前端确定。[存取验收](MEMORY_CONTEXT.md#谁要求在什么时候纠错)
