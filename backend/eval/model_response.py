@@ -24,6 +24,9 @@ class ModelHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.rfile.read(int(self.headers["Content-Length"]))
         status, body = self.server.reply
+        if status is None:
+            self.close_connection = True
+            return
         payload = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Length", str(len(payload)))
@@ -53,6 +56,7 @@ def exercise(db):
         ("no-message", 200, {"choices": [{"finish_reason": "stop"}]}, 502, False),
         ("unknown-finish", 200, completion("", "upstream-diagnostic-canary"), 502, False),
         ("offline", 503, b"upstream-diagnostic-canary", 503, False),
+        ("disconnected-before-headers", None, None, 503, False),
     ]
     results = []
     with ThreadingHTTPServer(("127.0.0.1", 0), ModelHandler) as server:

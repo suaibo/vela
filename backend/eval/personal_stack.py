@@ -1,4 +1,5 @@
 """Exercise the personal Compose stack using only a disposable project, port and data volume."""
+import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from hashlib import sha256
@@ -20,6 +21,7 @@ from partner_repair import QUESTION, conversation
 from vocab_examples import CASES as VOCAB_CASES
 from ops.archive import backup, restore
 from ops.personal import exclusive_operation
+from service_outages import check_outages
 
 
 def psql(db_id):
@@ -67,7 +69,7 @@ def stop_during_save(api, request, stop, db_id, api_id):
         return result.json()
 
 
-def exercise(state_root):
+def exercise(state_root, outages_only=False):
     project = "vela-stack-test-" + uuid4().hex[:12]
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -123,6 +125,9 @@ def exercise(state_root):
             secret = json.loads((state_root / project / "service.json").read_text(encoding="utf8"))
             assert secret["password"] and secret["password"] not in client_file.read_text(encoding="utf8")
             api.headers["Authorization"] = "Bearer " + client["VELA_MEMORY_TOKEN"]
+            if outages_only:
+                check_outages(api, compose, personal)
+                return
             with exclusive_operation(state_root / project):
                 personal("stop", error="Another start or stop")
             assert api.get("/v1/ready", headers={"Authorization": ""}).status_code == 401
@@ -250,11 +255,14 @@ def exercise(state_root):
                 verify_target(True, False)
                 assert "revoked" not in {r["term"] for r in api.get("/v1/vocab/targets").json()["items"]}
             print("PASS: online and offline rotation revoked old reads and writes, preserved data and receipt", flush=True)
+            check_outages(api, compose, personal)
         finally:
             # The unique test project owns all resources named in this teardown.
             compose("down", "--volumes", "--rmi", "local")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--outages-only", action="store_true", help="Run only the dependency outage rehearsal")
     with TemporaryDirectory() as profile:
-        exercise(Path(profile))
+        exercise(Path(profile), parser.parse_args().outages_only)

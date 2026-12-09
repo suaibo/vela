@@ -1,8 +1,10 @@
 """Local inference for memory extraction and multilingual E5 search."""
 import json
 from functools import lru_cache
+from http.client import HTTPException
 import os
 from pathlib import Path
+from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener, Request
 
 import numpy as np
@@ -56,11 +58,13 @@ def complete_text(messages, *, timeout, max_tokens, schema=None, cache_prompt=Tr
             "name":"response", "strict":True, "schema":schema}}
     req = Request(MODEL_URL + "/v1/chat/completions",
                   data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
-    with LOCAL.open(req, timeout=timeout) as response:
-        try:
+    try:
+        with LOCAL.open(req, timeout=timeout) as response:
             result = json.load(response)
-        except ValueError:
-            raise ModelProtocolError("Invalid model response") from None
+    except (HTTPException, ConnectionError):
+        raise URLError("Local model connection interrupted") from None
+    except ValueError:
+        raise ModelProtocolError("Invalid model response") from None
     choices = result.get("choices") if isinstance(result, dict) else None
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
         raise ModelProtocolError("Missing model choice")

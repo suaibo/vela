@@ -341,6 +341,12 @@ python backend/ops/personal.py stop
 
 2026-12-10 的隔离 Compose 演练在服务运行时和停机后各轮换一次。旧版没有轮换入口。新版两次均拒绝旧令牌读原句及写词条（401），新令牌能读原三条原句、两跳人物关系和相同指纹的回执，被拒的词条未出现。离线轮换没有启动容器，普通启动后撤销仍有效。数据库密码与活动库名保持一致。[测试入口](../backend/eval/personal_stack.py)
 
+### 挂断保存遇到服务故障
+
+主机运行 `python backend/ops/personal.py status` 看 API、数据库和模型是否在运行。整组已停时用 `start`。API 可达时用设备上的个人服务凭据访问 `GET /v1/ready`，401 要核对当前令牌，503 的响应体会分别标出 `database`、`extraction`、`embedding`。数据库或提取模型停机后用普通 `start` 拉起依赖；向量模型不可用时先核验三个发布文件再启动。保存请求返回 503 时保留待确认，会话回执也返回 503 表示此时查不到结果。依赖恢复后先用原会话号查回执，有回执则核对指纹；返回 404 且设备仍持有话轮时才用原请求重试。关闭应用会释放尚未成功提交的话轮。
+
+2026-12-10 对独立 Compose 项目分别停止模型和数据库。旧版在模型连接尚未返回 HTTP 状态行就断开时，挂断请求得到 500。修复后两项依赖分别离线，带鉴权的就绪探测都只标错对应依赖，挂断均得 503。正常启动恢复后，两次失败提交均无回执；原请求重试后均留下匹配指纹，再发可取回同一结果。两项服务的实际日志中均未出现合成私密标记和测试令牌，模型容器已禁用日志。另从真实 HTTP 传输层测试模型响应及中断，共 14/14 场通过。复跑 `.bench-env/Scripts/python.exe -B backend/eval/personal_stack.py --outages-only`。[Google SRE 外部探测](https://sre.google/sre-book/monitoring-distributed-systems/) · [OWASP 日志指引](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude) · [Python HTTP 异常](https://docs.python.org/3/library/http.client.html#http.client.RemoteDisconnected) · [故障演练](../backend/eval/service_outages.py)
+
 默认数据库容器和卷分别为 `vela-personal-db`、`vela-personal-data`。配置遗失而卷仍存在时，应恢复备份的配置，或在启动进程中提供原 `POSTGRES_PASSWORD` 和 `VELA_MEMORY_TOKEN`。启动失败会停下本次拉起的服务，保留数据卷。已有手动启动的同名容器可以继续走下方手动流程，启动器不会自动接管。
 
 从实际 Linux API 镜像给独立 Compose 项目做了两场 37 轮干扰后的澄清。第一场只选 Nina 就挂断，停下全部三个服务，重新启动后仍是三条原事实。第二场明确将 Nina 更正为 Nia，移除容器和网络、保留同一卷，再创建三个新容器，仍查到搭档 Nia 住 Bern，Marta 住 Lund。两场都重发原提交并核对回执、住址及来源；另核对未授权访问被拒、数据库和模型均没有发布主机端口。复跑 `.bench-env/Scripts/python.exe -B backend/eval/personal_stack.py`。[实测入口](../backend/eval/personal_stack.py)
