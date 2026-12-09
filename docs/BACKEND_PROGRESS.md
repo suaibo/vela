@@ -481,13 +481,23 @@ Invoke-RestMethod 'http://127.0.0.1:56441/v1/ready' -Headers @{Authorization = "
 
 单人库按需启停，可以在通话保存完成后用容器内同版本 `pg_dump` 取得一致性备份。备份包含整个专用数据库的事实历史、教学词、向量、回执和迁移记录。只对 Vela 专用数据库运行此命令。工具创建一个新目录，导出二进制自定义归档，最后写 SHA-256。恢复先校验文件，再创建全新库，在一个事务中恢复。现有库名和已有备份目录都会被拒绝。备份内含个人事实，格式为未加密的 PostgreSQL 归档，保存在本人受保护的位置；本机数据盘故障的恢复需要一份位于另一块磁盘的副本。[pg_dump](https://www.postgresql.org/docs/18/app-pgdump.html) · [pg_restore](https://www.postgresql.org/docs/18/app-pgrestore.html) · [database-backup skill 的还原演练](https://www.skills.sh/h4vzz/awesome-ai-agent-skills/database-backup)
 
-以下示例要求个人数据库容器已启动，`E:\VelaCopies` 是本人选择的已存在的私有目录。脚本按前文个人库配置，通过容器内本地套接字以 postgres 用户连接。首次恢复用于验证时，服务仍指向原库；需要切换时，修改 `VELA_DATABASE_URL` 的数据库名，运行迁移后重启 API。自定义备份只应从本人可信来源恢复。
+以下示例要求个人数据库容器已启动，`E:\VelaCopies` 是本人选择的已存在的私有目录。脚本按前文个人库配置，通过容器内本地套接字以 postgres 用户连接。还原到新库后，运行个人启动命令选择已还原的数据库。自定义备份只应从本人可信来源恢复。
 
 ```powershell
 $copyDir = Join-Path 'E:\VelaCopies' (Get-Date -Format 'yyyyMMdd-HHmmss')
 .bench-env/Scripts/python.exe -B backend/ops/archive.py backup postgres $copyDir
 .bench-env/Scripts/python.exe -B backend/ops/archive.py restore vela_recovered $copyDir
 ```
+
+### 在正常启动入口接管恢复库
+
+选择恢复点时先结束当前通话并核对回执，在检查期间暂停发起新会话。运行 `python backend/ops/personal.py start --database vela_recovered`。启动器先通过原有备份检查确认目标具备 Vela 表，再让运行中的旧 API 结束在途请求，在个人配置记录库名，通过 Compose 启动新连接并核对就绪状态。客户端地址和令牌沿用原值。普通 `start` 会再次选用该库。旧配置未记录库名时沿用 `postgres`。[Compose 重建](https://docs.docker.com/reference/cli/docker/compose/up/) · [PostgreSQL 还原](https://www.postgresql.org/docs/current/app-pgrestore.html)
+
+接管后从 API 读取一条带来源的记忆、词条原句以及原会话回执。要退回原库，运行 `python backend/ops/personal.py start --database postgres`，再核对这些记录。接管之后的写入只存在当时提供服务的库。若已经产生新的正式数据，回退前先备份该库，并确认需要保留哪些变化。备份命令的第一个参数要写当前活动库名。
+
+目标不存在或为空库时，校验在停止正在服务的 API 之前失败。通过库校验后如新 API 启动失败，已有配置会保留所选目标，下次启动继续尝试；也可显式退回上一库。丢失整个个人配置时，沿用原凭据；有多个候选数据库时还要显式提供活动库名。
+
+同一演练在旧版成功完成备份与还原，接管时因启动命令不接受库名而失败。修复后，由正常 API 在恢复点之后向源库加词，切换至恢复库确认看不到这个词，再写入一个只属于恢复库的词。停机再启动仍连到恢复库，显式退回原库则只看见源库加的词。两库都读到了备份前的三条原句、原始回执指纹及有两条来源证据的搭档住址。错误目标、空库和配置遗失后的含糊选择均未改动当前服务。演练仅使用临时 Compose 项目与卷，结束后已清理。[完整复跑](../backend/eval/personal_stack.py)
 
 在测试容器用合成会话完整还原一遍，逐行比对五张表的全部字段，四条事实历史、三个向量、教学词、回执及迁移记录一致。恢复后检查历史日期、取消后的当前安排、两跳住址、向量召回和原请求重放。另测校验失败时目标库未创建，同名目标被拒绝。复跑命令为 `.bench-env/Scripts/python.exe -B backend/eval/archive_restore.py`。实验使用的容器默认为 `vela-repair-pg`，可用 `VELA_TEST_PG_CONTAINER` 指定同一回环测试数据库所在的容器。
 

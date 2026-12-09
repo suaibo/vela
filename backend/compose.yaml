@@ -33,7 +33,7 @@ services:
     stop_grace_period: 11m
     ports: ["127.0.0.1:${VELA_PORT:-56441}:8000"]
     environment:
-      VELA_DATABASE_URL: postgresql://postgres@db:5432/postgres
+      VELA_DATABASE_URL: postgresql://postgres@db:5432/${VELA_ACTIVE_DATABASE:-postgres}
       VELA_MODEL_URL: http://model:8080
       VELA_MODELS: /models
     secrets: [database_password, memory_token]

@@ -7,11 +7,15 @@ from pathlib import Path
 import re
 from secrets import token_urlsafe
 import subprocess
+import sys
 from tempfile import NamedTemporaryFile
 from urllib.request import ProxyHandler, Request, build_opener
 
 
 BACKEND = Path(__file__).resolve().parents[1]
+if not __package__:
+    sys.path.insert(0, str(BACKEND))
+from ops.archive import check_database_name, check_memory_schema
 
 
 def default_state():
@@ -76,6 +80,31 @@ def configuration(directory, project, port):
     return config
 
 
+def validate_database(name):
+    if not isinstance(name, str):
+        raise ValueError("Invalid database name in profile")
+    check_database_name(name)
+    if name in {"template0", "template1"} or name.startswith("vela_restore_stage_"):
+        raise ValueError("Select a published Vela database")
+
+
+def preflight_database(cmd, env, container, database, missing_selection):
+    # A restored database must already contain Vela data. Do not let the
+    # API's normal first-install migrations silently initialize an empty one.
+    subprocess.run([*cmd, "up", "--detach", "--no-recreate", "--wait", "--wait-timeout", "90", "db"],
+                   env=env, check=True)
+    if missing_selection:
+        other = subprocess.check_output([*cmd, "exec", "-T", "db", "psql", "-XAtw", "-U", "postgres",
+            "-d", "postgres", "-c", "SELECT EXISTS (SELECT FROM pg_database WHERE NOT datistemplate "
+            "AND datname <> 'postgres' AND datallowconn)"], env=env, text=True).strip()
+        if other == "t":
+            raise RuntimeError("Recovered credentials with multiple databases: specify --database explicitly.")
+    try:
+        check_memory_schema(container, database)
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError(f"Vela database check failed for {database}.") from error
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("start", "stop", "status"))
@@ -83,11 +112,19 @@ def main():
     parser.add_argument("--state-root", type=Path, default=default_state())
     parser.add_argument("--models", type=Path, default=os.environ.get("VELA_MODELS") or BACKEND.parent / ".bench-env")
     parser.add_argument("--port", type=int, help="API port on first start (default 56441)")
+    parser.add_argument("--database", help="Start on an existing Vela database and remember the selection")
     args = parser.parse_args()
     if not re.fullmatch("[a-z0-9][a-z0-9_-]{0,47}", args.project):
         parser.error("Invalid local Compose project name.")
     if args.port is not None and not 1 <= args.port <= 65535:
         parser.error("Port must be in the range 1–65535.")
+    if args.database is not None:
+        if args.action != "start":
+            parser.error("--database applies to start")
+        try:
+            validate_database(args.database)
+        except ValueError as error:
+            parser.error(str(error))
 
     directory = args.state_root / args.project
     cmd = ["docker", "compose", "-p", args.project, "-f", str(BACKEND / "compose.yaml")]
@@ -108,10 +145,27 @@ def main():
         if any(owner != f"{args.project}:db" for owner in users):
             raise SystemExit("Another container is using this data volume. Stop the previous service before switching.")
         config = configuration(directory, args.project, args.port)
+        profile = directory / "service.json"
+        recovering = not profile.exists()
+        previous = config.get("database", "postgres")
+        database = args.database or previous
+        validate_database(database)
+        switching = database != previous or (recovering and args.database is not None)
         env = dict(os.environ, POSTGRES_PASSWORD=config["password"], VELA_MEMORY_TOKEN=config["token"],
-                   VELA_PORT=str(config["port"]), VELA_MODELS=str(models))
+                   VELA_PORT=str(config["port"]), VELA_MODELS=str(models), VELA_ACTIVE_DATABASE=database)
         before = subprocess.check_output([*cmd, "ps", "--services", "--status", "running"], env=env, text=True)
+        running = set(before.splitlines())
+        selected = False
         try:
+            if switching or recovering or database != "postgres":
+                preflight_database(cmd, env, args.project + "-db", database, recovering and args.database is None)
+            if switching:
+                if "api" in running:
+                    subprocess.run([*cmd, "stop", "api"], env=env, check=True)
+                config["database"] = database
+                if not recovering:
+                    write_private(profile, config)
+                selected = True
             subprocess.run([*cmd, "up", "--detach", "--build", "--wait", "--wait-timeout", "210"], env=env, check=True)
             request = Request(f"http://127.0.0.1:{config['port']}/v1/ready",
                               headers={"Authorization": "Bearer " + config["token"]})
@@ -120,15 +174,19 @@ def main():
                     raise RuntimeError("Host readiness check failed.")
         except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError, KeyboardInterrupt):
             # Preserve any services that were running before this start request.
-            started = sorted({"api", "db", "model"} - set(before.splitlines()))
+            started = {"api", "db", "model"} - running
+            if selected:
+                # Leave a failed cutover offline. A target that briefly served
+                # writes must never silently fall back to an older snapshot.
+                started.add("api")
             if started:
-                subprocess.run([*cmd, "stop", *started], env=env, check=False)
+                subprocess.run([*cmd, "stop", *sorted(started)], env=env, check=False)
             raise
-        if not (directory / "service.json").exists():
-            write_private(directory / "service.json", config)
+        if recovering:
+            write_private(profile, config)
         client = {"VELA_MEMORY_URL": f"http://127.0.0.1:{config['port']}", "VELA_MEMORY_TOKEN": config["token"]}
         write_private(directory / "client.json", client)
-        print(f"Memory API ready on 127.0.0.1:{config['port']}. Flutter settings: {directory / 'client.json'}")
+        print(f"Memory API ready on 127.0.0.1:{config['port']} using database {database}. Flutter settings: {directory / 'client.json'}")
 
 
 if __name__ == "__main__":

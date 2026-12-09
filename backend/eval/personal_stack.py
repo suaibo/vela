@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "long"))
 from partner_repair import QUESTION, conversation
 from vocab_examples import CASES as VOCAB_CASES
+from ops.archive import backup, restore
 from ops.personal import exclusive_operation
 
 
@@ -189,6 +190,46 @@ def exercise(state_root):
                 confirm_storage(path, body, count, name, digest)
                 print(f"PASS: original receipt digest and {len(examples)} attributed excerpts survived", flush=True)
                 print(f"PASS: {'replacement' if index else 'restart'}, partner {name}, {count} observations", flush=True)
+
+            database = db_id()
+            archive = state_root / "backup"
+            backup(database, "postgres", archive)
+            restore(database, "Vela_Recovered", archive)
+            # These two markers make a mistaken connection to the original
+            # database distinguishable even when the backup itself is intact.
+            def marker(term):
+                return "/v1/vocab/targets/" + term
+
+            def verify_target(source_only, restored_only):
+                terms = {item["term"] for item in api.get("/v1/vocab/targets").json()["items"]}
+                assert ("source-only" in terms, "restored-only" in terms) == (source_only, restored_only)
+                assert db_id() == database
+                assert json.loads(client_file.read_text(encoding="utf8")) == client
+                confirm_storage(path, body, count, name, digest)
+
+            api.put(marker("source-only"), json={}).raise_for_status()
+            personal("start", "--database", "Vela_Recovered")
+            verify_target(False, False)
+            api.put(marker("restored-only"), json={}).raise_for_status()
+            personal("stop")
+            personal("start")
+            verify_target(False, True)
+            stable_api = compose("ps", "-q", "api", capture=True)
+            subprocess.run(["docker", "exec", database, "createdb", "-U", "postgres", "blank_db"], check=True)
+            for invalid in ("missing_db", "blank_db"):
+                personal("start", "--database", invalid, error="database check failed")
+                assert compose("ps", "-q", "api", capture=True) == stable_api
+                verify_target(False, True)
+            assert subprocess.check_output([*psql(database), "-d", "blank_db", "-c",
+                "SELECT to_regnamespace('vela') IS NULL"], text=True).strip() == "t"
+            lost = state_root / "lost-after-cutover"
+            credentials = {"POSTGRES_PASSWORD": secret["password"], "VELA_MEMORY_TOKEN": client["VELA_MEMORY_TOKEN"]}
+            personal("start", root=lost, credentials=credentials, error="specify --database")
+            assert not (lost / project / "service.json").exists()
+            verify_target(False, True)
+            personal("start", "--database", "postgres")
+            verify_target(True, False)
+            print("PASS: restored database took over, persisted on restart, rejected bad targets and switched back", flush=True)
         finally:
             # The unique test project owns all resources named in this teardown.
             compose("down", "--volumes", "--rmi", "local")
