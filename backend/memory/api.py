@@ -19,8 +19,8 @@ from pydantic import AwareDatetime, BaseModel, Field
 
 from .extraction import extract_updates, suggested_terms
 from .episodes import episode_for
-from .corrections import correction_updates, reassign_residence
-from .clarification import review
+from .corrections import correction_updates
+from .clarification import confirmed_updates, review
 from .inference import TextEncoder, ask
 from .postgres import fact_key, structured_answer, write_fact
 from .retrieval import hybrid
@@ -119,11 +119,7 @@ def finish(session_id: UUID, body: Session):
             plan = db.execute("SELECT fact_value FROM vela.latest_revision('user/practice_date',%s)",
                               (turn.at,)).fetchone()
             if index in repairs:
-                r = repairs[index]
-                def latest(who):
-                    return db.execute("SELECT fact_value FROM vela.latest_revision(%s,%s)",
-                                      (fact_key(who, "home_city", None), turn.at)).fetchone()
-                updates = reassign_residence(r.new, r.old, r.city, latest)
+                updates = confirmed_updates(db, repairs[index], turn.at, session_id)
             else:
                 updates = correction_updates(db, turn.text, turn.at, session_id)
             if updates is None:

@@ -1,0 +1,219 @@
+[
+  {
+    "case": "explicit",
+    "before_save": [
+      "Bern",
+      [
+        [
+          "user/practice_partner",
+          "Nia"
+        ],
+        [
+          "nia/home_city",
+          "Bern"
+        ]
+      ]
+    ],
+    "after_save": [
+      "Bern",
+      [
+        [
+          "user/practice_partner",
+          "Nia"
+        ],
+        [
+          "nia/home_city",
+          "Bern"
+        ]
+      ]
+    ],
+    "preview_correct": true,
+    "saved_correct": true
+  },
+  {
+    "case": "ordinal",
+    "before_save": [
+      "Bern",
+      [
+        [
+          "user/practice_partner",
+          "Nia"
+        ],
+        [
+          "nia/home_city",
+          "Bern"
+        ]
+      ]
+    ],
+    "after_save": [
+      "Bern",
+      [
+        [
+          "user/practice_partner",
+          "Nia"
+        ],
+        [
+          "nia/home_city",
+          "Bern"
+        ]
+      ]
+    ],
+    "preview_correct": true,
+    "saved_correct": true
+  },
+  {
+    "case": "bare-confirmed",
+    "before_save": [
+      "Lund",
+      [
+        [
+          "user/practice_partner",
+          "Mara"
+        ],
+        [
+          "mara/home_city",
+          "Lund"
+        ]
+      ]
+    ],
+    "after_save": [
+      "Lund",
+      [
+        [
+          "user/practice_partner",
+          "Mara"
+        ],
+        [
+          "mara/home_city",
+          "Lund"
+        ]
+      ]
+    ],
+    "preview_correct": true,
+    "saved_correct": true
+  },
+  {
+    "case": "bare-unconfirmed",
+    "before_save": [
+      "Lund",
+      [
+        [
+          "user/practice_partner",
+          "Marta"
+        ],
+        [
+          "marta/home_city",
+          "Lund"
+        ]
+      ]
+    ],
+    "after_save": [
+      "Lund",
+      [
+        [
+          "user/practice_partner",
+          "Marta"
+        ],
+        [
+          "marta/home_city",
+          "Lund"
+        ]
+      ]
+    ],
+    "preview_correct": true,
+    "saved_correct": true
+  },
+  {
+    "case": "cancelled",
+    "before_save": [
+      "Bern",
+      [
+        [
+          "user/practice_partner",
+          "Nina"
+        ],
+        [
+          "nina/home_city",
+          "Bern"
+        ]
+      ]
+    ],
+    "after_save": [
+      "Bern",
+      [
+        [
+          "user/practice_partner",
+          "Nina"
+        ],
+        [
+          "nina/home_city",
+          "Bern"
+        ]
+      ]
+    ],
+    "preview_correct": true,
+    "saved_correct": true
+  },
+  {
+    "case": "other-person",
+    "before_save": [
+      "Lund",
+      [
+        [
+          "user/practice_partner",
+          "Marta"
+        ],
+        [
+          "marta/home_city",
+          "Lund"
+        ]
+      ]
+    ],
+    "after_save": [
+      "Lund",
+      [
+        [
+          "user/practice_partner",
+          "Marta"
+        ],
+        [
+          "marta/home_city",
+          "Lund"
+        ]
+      ]
+    ],
+    "preview_correct": true,
+    "saved_correct": true
+  },
+  {
+    "case": "already-mentioned",
+    "before_save": [
+      "Lund",
+      [
+        [
+          "user/practice_partner",
+          "Marta"
+        ],
+        [
+          "marta/home_city",
+          "Lund"
+        ]
+      ]
+    ],
+    "after_save": [
+      "Lund",
+      [
+        [
+          "user/practice_partner",
+          "Marta"
+        ],
+        [
+          "marta/home_city",
+          "Lund"
+        ]
+      ]
+    ],
+    "preview_correct": true,
+    "saved_correct": true
+  }
+]

@@ -103,3 +103,11 @@ flutter test --no-pub
 实现依据是 Rasa 的澄清、更正和取消流程，LangGraph 的确认前隔离副作用，以及 clarify skill 的一次只问一个关键问题。Vela 根据会话内用户亲自陈述的住址列出候选。只有实际问过对应问题，后续短答才与该问题关联。只说一个新的裸人名时，还需对包含人物和地点的复述明确答“对”。确认过程不单独落盘，会话结束时按最终话轮重新验证。当前支持的是已识别的人名、住址和明确的更正措辞。语音转录或模型改写了澄清问题时，无法匹配的短答会被放弃。[Rasa](https://rasa.com/docs/reference/primitives/patterns/) · [LangGraph](https://docs.langchain.com/oss/python/langgraph/interrupts) · [clarify skill](https://www.skills.sh/tacsiazuma/skills/clarify)
 
 正常 Flutter 文字入口经临时 HTTP 服务，在 40 条插话后完成 Dora → Doris 的两次提问与确认，数据库保存四条观测。Live 已声明澄清工具，真实语音中是否按需调用仍待设备验收。[冻结样例](../backend/eval/long/clarification_cases.json) · [首次记录](../backend/eval/long/clarification-first.json) · [逐分支实测](../backend/eval/long/clarification-replay.json)
+
+### 更正之后再问口语搭档住哪儿
+
+在同一段 37 轮中英插话前明确指出 Marta 或 Nina 是搭档。输入“刚才那个名字说错了”，分别走直接更正、按候选顺序点名、裸人名后确认、未确认、取消、更正另一人、目标与另一位已知人物重名七条路径。每次都问“我现在的口语搭档住哪儿？”，同时核对答案、搭档姓名和住址的键值，答对城市但引用错人也算错。修复前，通话中 0/7，会后 4/7。典型失败是已将住址移到 Nia，但搭档仍指向 Nina。
+
+已确认的人名更正会检查更正时刻的搭档关系。仅当本次对话的有效搭档确为被更正的人，才在同一事务里把搭档名一起更新。预览复用这条更正规则；历史数据库关系与当前话轮按生效时间合并，查询本身不落盘。候选问题实际念出了顺序时支持“第二个人，她叫 Nia”。重名冲突不自动合并两人。参考 Graphiti 的关系来源及时间失效处理、memory-systems skill 对关系型记忆的区分。[Graphiti](https://github.com/getzep/graphiti/blob/main/graphiti_core/utils/maintenance/edge_operations.py) · [skill](https://www.skills.sh/muratcankoylan/agent-skills-for-context-engineering/memory-systems)
+
+同批复跑通话中 **7/7**，会后 **7/7**。七条分支的历史时点都保留原姓名和城市，原澄清组复跑也保持 7/7。预览请求由生产 Flutter 客户端生成，服务通过真实本机 PostgreSQL 与 E5/Qwen 验证。跨会话只凭相同拼写认定为同一个人仍有误合并风险，因此跨会话改名需要额外的身份依据。[基线](../backend/eval/long/partner-first.json) · [复测](../backend/eval/long/partner-replay.json) · [复跑脚本](../backend/eval/long/partner_repair.py)

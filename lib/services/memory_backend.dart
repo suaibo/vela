@@ -54,15 +54,20 @@ class MemoryBackend {
   static final _namedCity = RegExp(
     r"^(?:[Ww]here does [A-Z][\w'’-]*(?: [A-Z][\w'’-]*)* (?:currently )?live|(?:[A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*|(?![我你他她咱它])[\u3400-\u9fff]{2,4}?)(?:现在)?住(?:在哪儿|在哪里|在哪座城市|哪儿|哪里))[?？.。]?$",
   );
-  static bool isNamedResidence(String question) =>
-      _namedCity.hasMatch(question.trim());
+  static final _partnerCity = RegExp(
+    r'^(?:where does my (?:current )?(?:speaking|practice|conversation) partner (?:currently )?live|我(?:现在的|的(?:现任)?)?(?:口语搭档|语伴)(?:现在)?住(?:在哪儿|在哪里|在哪座城市|哪儿|哪里))[?？.。]?$',
+    caseSensitive: false,
+  );
+  static bool isResidenceLookup(String question) =>
+      _namedCity.hasMatch(question.trim()) ||
+      _partnerCity.hasMatch(question.trim());
 
   static final _nameRepair = RegExp(
     r'名字.{0,4}(?:错|反)|人名.{0,4}(?:错|反)|names?.{0,8}wrong|mixed up (?:a name|the names)',
     caseSensitive: false,
   );
   static final _location = RegExp(
-    r'住|定居|\b(?:live|lives|living)\b',
+    r'住|定居|搭档|语伴|\b(?:live|lives|living|partner)\b',
     caseSensitive: false,
   );
 
@@ -118,7 +123,7 @@ class MemoryBackend {
     List<TranscriptTurn>? history,
   }) async {
     List<Map<String, String>>? active;
-    if (history != null && isNamedResidence(question)) {
+    if (history != null && isResidenceLookup(question)) {
       active = _evidence(history, omitQuestion: question.trim());
       if (active == null) {
         return {
@@ -130,8 +135,7 @@ class MemoryBackend {
     }
     final result = await _request('POST', '/v1/recall', {
       'question': question,
-      if (history != null && isNamedResidence(question))
-        'current_residences': active,
+      if (active != null) 'current_residences': active,
     }, const Duration(seconds: 4));
     if (utf8.encode(jsonEncode(result)).length <= 4096) return result;
     // Never split a two-hop proof or truncate a value into a different fact.

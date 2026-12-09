@@ -373,7 +373,7 @@ class VelaController extends ChangeNotifier {
   }
 
   Future<Map<String, dynamic>> _workingLookup(String cue) async {
-    if (_useBackend && MemoryBackend.isNamedResidence(cue)) {
+    if (_useBackend && MemoryBackend.isResidenceLookup(cue)) {
       final resolved = await _recallWithCurrentCall(cue);
       if (resolved['scope'] == 'residence_lookup') return resolved;
     }
@@ -603,7 +603,8 @@ class VelaController extends ChangeNotifier {
       } catch (_) {
         // The regular conversation can continue during a memory-service outage.
       }
-      if (_closingSession != null || !_isSessionActive || _currentTranscript.last.id != userTurn.id) return;
+      if (_closingSession != null || !_isSessionActive || _currentTranscript.isEmpty ||
+          _currentTranscript.last.id != userTurn.id) return;
       if (clarification != null) {
         _currentTranscript.add(TranscriptTurn(id: 'turn_${_uuid.v4()}', isUser:false, text:clarification, timestamp:_clock()));
         if (!_beginSynthesizedSpeech(clarification, startWaveImmediately:true)) _orbState = OrbState.listening;

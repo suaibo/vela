@@ -80,6 +80,8 @@ flutter test --no-pub
 | 维护、可观察性和数据管理 | 核对本地启停、依赖就绪检查、数据库备份恢复及个人事实管理；以能在隔离环境复现为验收。 |
 | 端到端 | 本机跨场 HTTP 链路已验证。真实长通话、设备和实际网络仍需单列验收。 |
 
+会后保存与重试提交为 `c3a1d02`。另测更正后直接问现在的搭档住哪儿，通话中两跳证据由 0/7 提升到 7/7，会后由 4/7 提升到 7/7。[更正后的关系查询](MEMORY_CONTEXT.md#更正之后再问口语搭档住哪儿)
+
 ## 会后保存故障与重试（2026-12-09）
 
 采用会话 UUID 作为幂等键。原始请求在客户端内存保留到本次提交结束。连接中断、超时、HTTP 502/503/504 等待 500 毫秒后重试一次，同一地址、同一请求体。401、409、422 直接报告。服务端将依赖连接错误返回 503。带个人令牌的 `GET /v1/sessions/{uuid}/receipt` 可读取已提交的条数，404 表示查询时尚无已提交回执。PUT 相同 UUID、不同内容仍为 409。设计依据为 AWS 的重试与意图标识、PostgreSQL 原子事务、distributed-systems skill 的退避和去重。[AWS](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/) · [PostgreSQL](https://www.postgresql.org/docs/current/tutorial-transactions.html) · [skill](https://www.skills.sh/yonatangross/orchestkit/distributed-systems)
