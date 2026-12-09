@@ -54,10 +54,13 @@ def run():
                     subprocess.run([shutil.which("flutter.bat") or "flutter", "test", "--no-pub",
                                     "--reporter", "expanded", f"--dart-define-from-file={config}",
                                     "test/core_services_test.dart", "--name",
-                                    "personal memory saves once|personal backend asks"], cwd=ROOT, check=True)
+                                    "personal memory saves once|personal backend asks|spoken clarification saves"], cwd=ROOT, check=True)
                 with psycopg.connect(base + name) as db:
-                    assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 2
-                    assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 6
+                    assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 4
+                    assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 15
+                    for who, row in [("mira", ("York",)), ("mina", None), ("lara", (None,)), ("laura", ("York",))]:
+                        assert db.execute("SELECT fact_value FROM vela.latest_revision(%s,now())",
+                                          (who + "/home_city",)).fetchone() == row
                     assert db.execute("SELECT fact_value FROM vela.latest_revision('dora/home_city',now())").fetchone() == (None,)
                     assert db.execute("SELECT fact_value FROM vela.latest_revision('doris/home_city',now())").fetchone() == ("Nice",)
                 print("PASS: Flutter reads across calls and resolves a name only after confirmation via HTTP")

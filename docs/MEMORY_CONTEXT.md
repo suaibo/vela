@@ -138,3 +138,9 @@ flutter test --no-pub
 用接口允许的 12,000 字符单话轮测试本机 4K 提取模型。首句提供搭档，结尾提供城市。旧实现向模型传入 35,917 字节，返回 503，整场没有回执。现在给提取模型的用户输入预留 2,048 UTF-8 字节预算，超限后仅按完整相关句子组批。验证规则仍读取完整话轮。这条样例中实际送入 60 字节，返回 200，两条事实保存并能两跳查回 Lima。预算是当前固定本地模型的保守值。[llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) · [LangChain 上下文裁剪](https://docs.langchain.com/oss/python/langchain/short-term-memory)
 
 另在整套验收中观察到本地模型偶发用尽输出长度，先前会让整场返回错误。现将该类不完整输出丢弃，保存可由证据规则独立验证的事实。不可分的超长相关句也记录为未完整提取。回执的 `limited_turns` 是受影响话轮数，`limited_turn_indices` 对应原提交数组的零基下标；原文不随回执保存。实测注入输出截断，确定的搭档和住址都保留，首次响应、重试和查回执的内容一致。Flutter 会显示部分提取提示。连接失败仍按整场事务回滚处理。旧回执没有这类诊断数据。[真实超长输入与故障测试](../backend/eval/long/extraction_budget.py)
+
+## 语音确认中途挂断
+
+查阅 Google 官方 Live skill 的流式事件处理、Live API 的话轮结束信号，以及 LangGraph 等待人工确认后恢复的做法。本项目在通话内存中区分实时字幕和已经结束的话轮。挂断或打断时，未结束的字幕继续供屏幕显示，交给记忆模块时仅保留该处发生了中断。这样下次一句简短的“对”也不能越过中断接到更早的问题。[Gemini Live skill](https://github.com/google-gemini/gemini-skills/blob/main/skills/gemini-live-api-dev/SKILL.md) · [Live API](https://ai.google.dev/api/live) · [LangGraph interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts)
+
+两场测试都在两位不同城市的人名和搭档关系之后插入 37 轮中英问答。使用 Flutter 生产控制器、模拟 Live 协议事件、实际 HTTP 和 PostgreSQL。第一场问清 Mira 与候选新名 Mina，收到“对。”的字幕片段后立即挂断。旧版仍写出 6 次事实变动，错误地改了名字；修复后只写最初的 3 条，Mira 仍住 York，Mina 没有住址。第二场对 Lara → Laura 给出相同回复并收到话轮完成事件，写出 6 次变动，旧住址已撤回，Laura 住 York。这两场与原有文字、跨场回忆场景合计产生 4 份回执、15 条事实观测。真实 Gemini 是否会在恰当时机主动调用工具，仍须单独实测。[测试入口](../backend/eval/client_smoke.py)

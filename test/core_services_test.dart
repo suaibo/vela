@@ -521,6 +521,62 @@ void main() {
   });
 
   group('GeminiLiveService auto-resume & GeminiRestService HTTP diagnostics', () {
+    for (final complete in [false, true]) {
+      test('spoken clarification saves only a completed confirmation (completed=$complete)', () async {
+        const url = String.fromEnvironment('VELA_TEST_MEMORY_URL');
+        final original = complete ? 'Lara' : 'Mira';
+        final replacement = complete ? 'Laura' : 'Mina';
+        final second = complete ? 'Finn' : 'Ivan';
+        var at = DateTime.utc(2026, 2, complete ? 2 : 1);
+        final socket = _FakeWebSocketChannel();
+        final controller = VelaController(
+          clock: () => at,
+          storage: InMemoryVelaStorage(),
+          speechSynthesizer: _MockSpeechSynthesizer(),
+          audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()),
+          memoryBackend: MemoryBackend(baseUrl: url, token: const String.fromEnvironment('VELA_TEST_MEMORY_TOKEN')),
+          restService: GeminiRestService(client: MockClient((_) async => http.Response('', 503))),
+          liveService: GeminiLiveService(channelFactory: (_) => socket),
+        );
+        addTearDown(controller.dispose);
+        await controller.initialize();
+        await controller.updateSettings(controller.settings.copyWith(apiKey: 'test', preferDemoMode: false));
+        await controller.startSession(voiceEnabled: false, playGreeting: false);
+        socket.emitServerFrame('{"setupComplete":{}}');
+        Future<void> content(Map<String, dynamic> fields) async {
+          at = at.add(const Duration(seconds: 15));
+          socket.emitServerFrame(jsonEncode({'serverContent': fields}));
+          await Future<void>.delayed(Duration.zero);
+        }
+        await content({'inputTranscription': {'text':
+            '$original lives in York. $second lives in Rome. $original is my speaking partner.'},
+          'turnComplete': true});
+        for (var i = 0; i < 37; i++) {
+          await content({'inputTranscription': {'text': '今天接着聊画画。'},
+            'outputTranscription': {'text': 'Tell me about drawing number $i.'}, 'turnComplete': true});
+        }
+        Future<String> clarify(String input, String id) async {
+          await content({'inputTranscription': {'text': input}});
+          socket.emitServerFrame(jsonEncode({'toolCall': {'functionCalls': [
+            {'id': id, 'name': 'clarify_memory_name', 'args': {}}
+          ]}}));
+          final deadline = DateTime.now().add(const Duration(seconds: 8));
+          while (!socket.sentFrames.last.contains('"id":"$id"') && DateTime.now().isBefore(deadline)) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+          final message = jsonDecode(socket.sentFrames.last)['toolResponse']['functionResponses'].single['response']['message'] as String;
+          await content({'outputTranscription': {'text': message}, 'turnComplete': true});
+          return message;
+        }
+        expect(await clarify('刚才那个名字说错了。', 'which'), contains('$original、$second'));
+        expect(await clarify('$original.', 'old'), contains('正确的名字'));
+        expect(await clarify('$replacement.', 'new'), contains('对吗'));
+        await content({'inputTranscription': {'text': '对。'}, if (complete) 'turnComplete': true});
+        final result = await controller.endSession();
+        expect(result!.episode.memoriesExtractedCount, complete ? 6 : 3);
+      }, skip: const String.fromEnvironment('VELA_TEST_MEMORY_URL').isEmpty);
+    }
+
     test('hour-long call waits for a resumable turn and keeps the last reply across a pause', () async {
       final channels = <_FakeWebSocketChannel>[];
       final storage = InMemoryVelaStorage();

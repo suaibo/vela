@@ -60,6 +60,7 @@ class VelaController extends ChangeNotifier {
   final MemoryBackend _memoryBackend;
   Future<SessionReflectionBundle?>? _closingSession;
   bool _useBackend = false;
+  final Set<String> _interruptedTurnIds = {};
   final VelaAudioEngine _audioEngine;
   final DemoCompanionEngine _demoEngine;
   final VelaSpeechSynthesizer _speechSynthesizer;
@@ -303,6 +304,7 @@ class VelaController extends ChangeNotifier {
     _useBackend = _memoryBackend.enabled && !isDemoMode;
 
     _currentTranscript.clear();
+    _interruptedTurnIds.clear();
     _lastError = null;
     _lastReflection = null;
     _floorJustMetInSession = false;
@@ -357,11 +359,24 @@ class VelaController extends ChangeNotifier {
     }
   }
 
+  List<TranscriptTurn> get _memoryTurns {
+    if (_interruptedTurnIds.isEmpty) return _currentTranscript;
+    // Preserve the break in the dialogue so a later short answer cannot attach
+    // to an earlier question. Keep partial captions available for display only.
+    return [
+      for (final turn in _currentTranscript)
+        if (_interruptedTurnIds.contains(turn.id))
+          turn.copyWith(text: '…', highlightedVocab: const [], isStreaming: false)
+        else
+          turn,
+    ];
+  }
+
   Future<Map<String, dynamic>> _recallWithCurrentCall(String cue) =>
-      _memoryBackend.recall(cue, history: _currentTranscript);
+      _memoryBackend.recall(cue, history: _memoryTurns);
 
   Future<String?> _clarifyVoiceTurn() {
-    final observed = [..._currentTranscript];
+    final observed = [..._memoryTurns];
     if (observed.isNotEmpty && !observed.last.isUser && observed.last.isStreaming) {
       observed.removeLast();
     }
@@ -377,7 +392,7 @@ class VelaController extends ChangeNotifier {
       final resolved = await _recallWithCurrentCall(cue);
       if (resolved['scope'] == 'residence_lookup') return resolved;
     }
-    return WorkingContext.select(_currentTranscript, cue);
+    return WorkingContext.select(_memoryTurns, cue);
   }
 
   Future<void> _attachMicrophoneToLive() async {
@@ -420,6 +435,7 @@ class VelaController extends ChangeNotifier {
           case GeminiLiveConnectionState.reconnecting:
             _orbState = OrbState.reconnecting;
           case GeminiLiveConnectionState.failed:
+            _finalizeStreamingTurns(interrupted: true);
             _lastError = event.detail ?? 'Gemini Live 连接断开';
             _orbState = OrbState.idle;
           case GeminiLiveConnectionState.disconnected:
@@ -430,6 +446,7 @@ class VelaController extends ChangeNotifier {
         _safeNotify();
 
       case GeminiLiveSetupCompleteEvent():
+        if (_reconnectCount > 0) _finalizeStreamingTurns(interrupted: true);
         _orbState = OrbState.listening;
         _connectionBanner = 'Live · ${_settings.voiceName} · 连续会话已就绪';
         _safeNotify();
@@ -468,7 +485,7 @@ class VelaController extends ChangeNotifier {
 
       case GeminiLiveInterruptedEvent():
         unawaited(_audioEngine.interruptPlayback());
-        _finalizeStreamingTurns();
+        _finalizeStreamingTurns(interrupted: true);
         _orbState = OrbState.listening;
         _audioAmplitude = 0.0;
         _safeNotify();
@@ -512,11 +529,16 @@ class VelaController extends ChangeNotifier {
     _safeNotify();
   }
 
-  bool _finalizeStreamingTurns() {
+  bool _finalizeStreamingTurns({bool interrupted = false}) {
     var finalizedUserTurn = false;
     for (var i = 0; i < _currentTranscript.length; i++) {
       final turn = _currentTranscript[i];
       if (!turn.isStreaming) continue;
+      if (interrupted && !isDemoMode) {
+        _interruptedTurnIds.add(turn.id);
+        _currentTranscript[i] = turn.copyWith(isStreaming: false);
+        continue;
+      }
       if (turn.isUser) {
         finalizedUserTurn = true;
         final hits = _demoEngine.detectUsedVocabulary(turn.text, _vocab);
@@ -599,7 +621,7 @@ class VelaController extends ChangeNotifier {
     if (_useBackend) {
       String? clarification;
       try {
-        clarification = await _memoryBackend.clarification(_currentTranscript);
+        clarification = await _memoryBackend.clarification(_memoryTurns);
       } catch (_) {
         // The regular conversation can continue during a memory-service outage.
       }
@@ -621,8 +643,9 @@ class VelaController extends ChangeNotifier {
 
     // Fallback to Gemini REST text chat when Live socket is unavailable.
     try {
-      final historyWithoutLast = _currentTranscript.length > 1
-          ? _currentTranscript.sublist(0, _currentTranscript.length - 1)
+      final memoryTurns = _memoryTurns;
+      final historyWithoutLast = memoryTurns.length > 1
+          ? memoryTurns.sublist(0, memoryTurns.length - 1)
           : const <TranscriptTurn>[];
       Map<String, dynamic>? memory;
       if (_useBackend) {
@@ -836,7 +859,7 @@ class VelaController extends ChangeNotifier {
     await prevDemoSub?.cancel();
     await _stopSynthesizedSpeech();
     await _audioEngine.interruptPlayback();
-    _finalizeStreamingTurns();
+    _finalizeStreamingTurns(interrupted: true);
     _audioAmplitude = 0.0;
     if (_isSessionActive) {
       _orbState = OrbState.listening;
@@ -886,7 +909,7 @@ class VelaController extends ChangeNotifier {
     await _liveService.disconnect();
     if (_useBackend) _sessionResumptionHandle = null;
 
-    _finalizeStreamingTurns();
+    _finalizeStreamingTurns(interrupted: true);
 
     final remainingSeconds = math.max(
       0,
@@ -901,7 +924,7 @@ class VelaController extends ChangeNotifier {
       _sessionElapsed.inSeconds,
       _currentTranscript.where((t) => t.isUser).length * 18,
     );
-    final transcriptSnapshot = List<TranscriptTurn>.from(_currentTranscript);
+    final transcriptSnapshot = List<TranscriptTurn>.from(_memoryTurns);
     final userTurns = transcriptSnapshot.where((t) => t.isUser).toList();
     final floorWasNewlyMet = _floorJustMetInSession;
 
