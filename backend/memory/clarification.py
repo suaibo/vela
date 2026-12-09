@@ -19,7 +19,8 @@ REPLACE = re.compile(rf"(?:(?i:(?:her|his|their) name is|the (?:right|correct) n
 BOTH = re.compile(rf"(?:(?i:not) |不是\s*)(?P<old>{ZH_NAME})[,，]\s*(?:(?i:I meant) |是\s*)(?P<new>{ZH_NAME})")
 CANCEL = re.compile(r"never mind|nevermind|forget it|cancel|算了|先不改|别改了", re.I)
 ORDINAL = re.compile(rf"(?:我指的是|我是说)?第(?P<number>[一二])(?:个人|位|个)"
-                     rf"(?:[，,]\s*(?:她|他)(?:其实|应该)?叫\s*(?P<new>{ZH_NAME}))?")
+                     rf"(?:[，,]\s*(?:她|他)(?:其实|应该)?叫\s*(?P<new>{ZH_NAME}))?"
+                     r"|(?i:(?:I mean(?:t)?\s+)?(?:the\s+)?(?P<english>first|second)\s+(?:one|person|name))")
 SPOKEN_PAIR = re.compile(r"(?:(?:did|do) you mean\s+(.+?)\s*,?\s+or\s+(.+?)|"
                         r"你(?:是说|说的是|指的是)\s*(.+?)\s*还是\s*(.+?))", re.I)
 
@@ -160,7 +161,8 @@ def review(turns, *, known_person=None, stored_city=None):
             if not selected and not both and partner and PARTNER_REFERENCE.fullmatch(old):
                 old = partner
             if ordinal:
-                old = offered_order[0 if ordinal["number"] == "一" else 1]
+                first = ordinal["number"] == "一" or (ordinal["english"] or "").casefold() == "first"
+                old = offered_order[0 if first else 1]
             name = next((n for n in names if n.casefold() == old.casefold()), None)
             if not selected and name and not both and not (ordinal and ordinal["new"]):
                 selected, asked = name, False

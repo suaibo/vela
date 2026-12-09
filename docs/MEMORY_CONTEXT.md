@@ -126,6 +126,12 @@ flutter test --no-pub
 
 同批复跑通话中 **7/7**，会后 **7/7**。七条分支的历史时点都保留原姓名和城市，原澄清组复跑也保持 7/7。预览请求由生产 Flutter 客户端生成，服务通过真实本机 PostgreSQL 与 E5/Qwen 验证。跨会话只凭相同拼写认定为同一个人仍有误合并风险，因此跨会话改名需要额外的身份依据。[基线](../backend/eval/long/partner-first.json) · [复测](../backend/eval/long/partner-replay.json) · [复跑脚本](../backend/eval/long/partner_repair.py)
 
+## 听到英文序号后再问正确姓名
+
+沿用 Marta 住 Lund、Nina 住 Bern 且为当前搭档的设定，中间隔 37 轮中英问答。此前首次追问能列出两个人，但用户说 “The second one.” 后没有得到下一问。采用 Rasa 的澄清流程和 LangGraph 的确认前暂停原则，复用已有后端对实际候选顺序的校验。只有整句明确指向第一个或第二个人时才据此选人。交换提问顺序后，用户说 “I meant the first person.” 就指向新顺序的首位。[Rasa](https://rasa.com/docs/reference/primitives/patterns/) · [LangGraph](https://docs.langchain.com/oss/python/langgraph/interrupts)
+
+同批英文序号用例从 **3/7 到 7/7**。两条明确给出新名的分支在通话中和会后都查到搭档 Nia 住 Bern，Marta 仍住 Lund。另五条覆盖只选人、提出裸人名后结束、犹豫、否定和上一个问题无关，数据库均只有最初三条事实。只选人时另核对助手确实询问 Nina 的正确名字。原首次候选问题保持 **9/9**，针对已选人物的姓名追问保持 **11/11**。调用生产澄清、检索及写入接口和临时 PostgreSQL，助手问法由样例给出。[逐分支复跑](../backend/eval/long/spoken_choices.py)
+
 ## 一小时上下文与短暂停顿的协议测试
 
 生产控制器接收 120 对中英用户与助手话轮，测试时钟每次推进 15 秒。最后一句是 “We left the lantern by the blue door.”。模拟 Google 先发旧恢复句柄，再表示当前不可恢复，并给出还剩 4 秒的连接轮换通知。旧实现 150 毫秒后断开，因此没等到结束这句话的新句柄。

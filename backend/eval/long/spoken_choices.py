@@ -39,6 +39,18 @@ NAME_QUESTIONS = [
     ("quoted", "请翻译：Nina 的正确名字是什么？", ["应该叫 Nia。"], "Nina"),
 ]
 
+# Only an ordinal referring to the question actually asked selects a person.
+# The final column checks the follow-up even when the call ends before a change.
+ORDINAL_ANSWERS = [
+    ("ordinal-second", "Did you mean Marta or Nina?", ["The second one.", "Her name is Nia."], "Nia", True),
+    ("ordinal-reverse", "Do you mean Nina or Marta?", ["I meant the first person.", "应该叫 Nia。"], "Nia", True),
+    ("ordinal-only", "你是说 Marta 还是 Nina？", ["The second one."], "Nina", True),
+    ("ordinal-bare", "Do you mean Nina or Marta?", ["The first one.", "Nia."], "Nina", True),
+    ("ordinal-hesitant", "Did you mean Marta or Nina?", ["Maybe the second one.", "Her name is Nia."], "Nina", False),
+    ("ordinal-negated", "Did you mean Marta or Nina?", ["Not the second one.", "Her name is Nia."], "Nina", False),
+    ("ordinal-wrong-question", "Did Nina finish second?", ["The second one.", "Her name is Nia."], "Nina", False),
+]
+
 
 def dialogue(client, label, spoken, replies, name_question=None):
     turns = conversations()[0]["turns"][:76]
@@ -77,9 +89,12 @@ if __name__ == "__main__":
             calls.extend(dialogue(client, *case[:3]) for case in CASES)
             for label, spoken, replies, _ in NAME_QUESTIONS:
                 calls.append(dialogue(client, label, None, ["Nina.", *replies], spoken))
+            calls.extend(dialogue(client, *case[:3]) for case in ORDINAL_ANSWERS)
         run(prepare)
         packets = export_packets(calls, residence_requests=True)
-        for call, (label, _, _, expected) in zip(calls, CASES + NAME_QUESTIONS, strict=True):
+        ordinal_prompts = {row[0]: row[4] for row in ORDINAL_ANSWERS}
+        cases = CASES + NAME_QUESTIONS + [row[:4] for row in ORDINAL_ANSWERS]
+        for call, (label, _, _, expected) in zip(calls, cases, strict=True):
             def score(db):
                 row = exercise(db, client, call, packets[label][0], (label, "Nina", [], expected, "Bern"))
                 events = db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0]
@@ -87,11 +102,17 @@ if __name__ == "__main__":
                       and events == (6 if expected == "Nia" else 3))
                 if label in {"no-confirm", "bare-only", "hesitation"}:
                     ok = ok and len(call["prompts"]) == 3 and "对吗" in call["prompts"][-1]
+                if label in ordinal_prompts:
+                    prompts = call["prompts"]
+                    asks_for_nina = len(prompts) > 1 and "Nina" in prompts[1] and "正确的名字" in prompts[1]
+                    ok = ok and asks_for_nina == ordinal_prompts[label]
                 other = db.execute("SELECT fact_value FROM vela.latest_revision('marta/home_city',now())").fetchone()
                 ok = ok and other == ("Lund",)
                 outcomes.append(ok)
                 print(label, ok, "events", events)
             run(score)
+    split = len(CASES) + len(NAME_QUESTIONS)
     print(f"candidate questions {sum(outcomes[:len(CASES)])}/{len(CASES)}, "
-          f"selected person's name {sum(outcomes[len(CASES):])}/{len(NAME_QUESTIONS)}")
+          f"selected person's name {sum(outcomes[len(CASES):split])}/{len(NAME_QUESTIONS)}, "
+          f"English ordinal {sum(outcomes[split:])}/{len(ORDINAL_ANSWERS)}")
     assert all(outcomes), "clarification was not bound to the two candidates actually spoken"
