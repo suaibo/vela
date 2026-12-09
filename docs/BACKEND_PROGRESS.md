@@ -65,6 +65,10 @@
 
 ### 首次接入统一提示
 
+下次核验真实模型时，可直接使用应用的 Gemini Live WebSocket 客户端和同一份提示，选择问义、转述或继续聊天中的一条路径。用固定文字聊通勤，最多两个开场回合，只在收到带 commute 词形的实际语音转写后发送一条后续问题。每个回答都检查非静音音频、转写与回合结束。只有未出现目标词也能正常结束。输出提供合成场景的实际回答供判断，录音不落盘。此项评测提供无须开麦的验收入口。[Google Live 能力说明](https://ai.google.dev/gemini-api/docs/live-guide) · [短测入口](../backend/eval/vocab_live_test.dart)
+
+默认运行 `flutter test --no-pub backend/eval/vocab_live_test.dart` 使用回环模拟对端。四种发送路径通过，缺音频、缺字幕两项均被正确拒绝，共 **6/6**，已纳入本机整套回归。已确认项目零自费并向当前进程提供该项目的 `GEMINI_API_KEY` 后，运行同一条命令并加 `--dart-define=VELA_VOCAB_PROVIDER=google-free-project --dart-define=VELA_VOCAB_BRANCH=ask`。后一个参数可取 `reported` 或 `carry_on`，每次单独开一场。此轮实际 Google 调用数为零。
+
 一份对话规则供 Gemini Live 和文字回退使用。角色是英语聊天伙伴，日常回应跟随用户刚说的事。适合时由 Vela 在自己的话里用一个本场目标词，聊到别的事或对方需要安慰时可全部略过。用户问义时根据前一句选词义，用提问者的语言简短回答，随后按对方的话继续。中文夹杂本身不触发讲解。温和或严格纠错由本人设置决定。通话工具只有在当前入口可调用时才进入提示，含糊更名继续要求澄清。词卡、回忆、用户起的名字采用有长度上限的 JSON 数据。会后提取保留专用的结构化任务提示。[提示源码](../lib/services/prompt_builder.dart) · [Google 提示设计](https://ai.google.dev/gemini-api/docs/prompting-strategies) · [Google Live 系统指令](https://ai.google.dev/gemini-api/docs/live-api/best-practices#system-instruction-guidelines) · [Google Gemini Live skill](https://github.com/google-gemini/gemini-skills/tree/main/skills/gemini-live-api-dev)
 
 在本机 Qwen2.5-1.5B-Instruct Q4_K_M 上用 Flutter 实际生成的基础提示复跑，temperature 0，seed 51，最多生成 110 tokens。固定七例旧版和新版的脚本指标均为 **5/7**。新版在通勤时自然使用 commute；谈失去宠物和包饺子时均略过无关词。谈备考强度时没有用 sustain。中文问 sustain 的意思，旧版自称没听过，新版正确给出英文释义，仍未满足中文作答要求。七例是开发集，词形命中不能单独证明对话自然。[旧版回答](../backend/eval/chat-behavior-before.json) · [新版回答](../backend/eval/chat-behavior-after.json)

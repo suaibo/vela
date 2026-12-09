@@ -75,6 +75,7 @@ def run_all(container, *, with_voice_replay=False, with_personal_stack=False):
         check("transfer", [*python, HERE / "long/transfer.py", "replay", transfer], verify_transfer)
     check("analyze", [flutter, "analyze", "--no-pub"])
     check("flutter tests", [flutter, "test", "--no-pub", "--reporter", "expanded"])
+    check("Live vocabulary replay", [flutter, "test", "--no-pub", HERE / "vocab_live_test.dart"])
     if with_voice_replay:
         for language in ("zh", "en"):
             for stage in ("cue", "selection", "correction"):
