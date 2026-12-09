@@ -25,10 +25,11 @@ from .inference import TextEncoder, ask
 from .postgres import fact_key, structured_answer, write_fact
 from .retrieval import hybrid
 from .preview import residence_preview
+from .readiness import dependencies
 
 
 def owner(authorization: Annotated[str, Header()] = ""):
-    token = os.environ["VELA_MEMORY_TOKEN"]
+    token = os.environ.get("VELA_MEMORY_TOKEN", "")
     if not token or not hmac.compare_digest(authorization.encode(), ("Bearer " + token).encode()):
         raise HTTPException(401, "Memory access denied")
 
@@ -69,6 +70,12 @@ class Session(BaseModel):
 class Recall(BaseModel):
     question: str = Field(min_length=1, max_length=1500)
     current_residences: list[Turn] | None = Field(default=None, max_length=32)
+
+
+@app.get("/v1/ready")
+def readiness():
+    checks = dependencies(encoder)
+    return JSONResponse(status_code=200 if all(checks.values()) else 503, content=checks)
 
 
 @app.post("/v1/clarification")

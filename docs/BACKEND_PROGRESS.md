@@ -77,7 +77,7 @@ flutter test --no-pub
 | --- | --- |
 | 提取、时态冲突与检索 | 实现与冻结回归见记忆文档。多人物澄清基线 `9f02110`、`b5f0272`，正常入口与事务更正 `f102717`。[澄清成绩](MEMORY_CONTEXT.md#多人物澄清2026-12-09) |
 | 会后写入与故障恢复 | 真实 PostgreSQL 故障注入、三请求并发、提交后重放及回执鉴权均通过。客户端九项回归由 4/9 提升至 9/9。见下节。 |
-| 维护、可观察性和数据管理 | 核对本地启停、依赖就绪检查、数据库备份恢复及个人事实管理；以能在隔离环境复现为验收。 |
+| 维护和数据管理 | 本机启停命令、三项就绪检查与备份恢复演练见本文。备份实现 `4956480`。跨端个人记忆管理界面及旧条目迁移仍待决定。 |
 | 端到端 | 本机跨场 HTTP 链路已验证。真实长通话、设备和实际网络仍需单列验收。 |
 
 会后保存与重试提交为 `c3a1d02`。另测更正后直接问现在的搭档住哪儿，通话中两跳证据由 0/7 提升到 7/7，会后由 4/7 提升到 7/7。[更正后的关系查询](MEMORY_CONTEXT.md#更正之后再问口语搭档住哪儿)
@@ -89,6 +89,16 @@ flutter test --no-pub
 先写入教学词、第一条事实及其 E5 向量，再注入数据库操作错误。修复前事务已完整回滚，但 HTTP 返回 500。复跑返回 503，事实、向量、教学词、回执四张表均为零。在该会话上同时提交三个相同请求，三个都返回已保存两条，数据库共两条事实、两个向量、一条教学词、一份回执。模拟调用方遗失回包后读回执和重发原请求，均未增加行数；关闭编码器也可重放。客户端重试单测从 4/9 到 9/9。客户端退出时，尚未提交的会话原文随进程内存释放，服务端无法恢复这部分。
 
 复跑使用隔离数据库运行 `.bench-env/Scripts/python.exe -B backend/eval/write_recovery.py`，客户端运行 `flutter test --no-pub test/memory_recovery_test.dart`。
+
+## 启动后确认依赖就绪（2026-12-09）
+
+在设置过个人访问令牌的终端执行下列命令。200 时三项均为 true；503 正文分别报告 `database`（迁移清单、关键表和向量运算符）、`extraction`（llama.cpp 的就绪状态）、`embedding`（E5 编出 384 个有限数值）。初次调用会加载编码器。401 表示鉴权失败。该接口没有会话输入，不写事实或回执。按需启动时检查一次即可。[Kubernetes 就绪语义](https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/) · [llama.cpp 服务](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) · [health-check skill](https://www.skills.sh/cleanexpo/unite-hub/health-check)
+
+```powershell
+Invoke-RestMethod 'http://127.0.0.1:56441/v1/ready' -Headers @{Authorization = "Bearer $env:VELA_MEMORY_TOKEN"}
+```
+
+本机测试先查三项均就绪，再分别把请求指向离线模型端口、空编码器目录、离线数据库端口，并在测试库实际移走一条迁移记录。每次都只有相应项为 false。恢复配置与记录后为 200，事实与回执仍为零。复跑命令为 `.bench-env/Scripts/python.exe -B backend/eval/readiness.py`。
 
 ## 本机备份和恢复（2026-12-09）
 

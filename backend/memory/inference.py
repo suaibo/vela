@@ -7,6 +7,12 @@ import onnxruntime as ort
 from tokenizers import Tokenizer
 
 LOCAL = build_opener(ProxyHandler({}))
+MODEL_URL = "http://127.0.0.1:56440"
+
+
+def model_ready():
+    with LOCAL.open(MODEL_URL + "/health", timeout=2) as response:
+        return json.load(response).get("status") == "ok"
 
 
 class TextEncoder:
@@ -33,7 +39,7 @@ def ask(instructions, content, schema):
                "temperature": 0, "seed": 17, "max_tokens": 384,
                "response_format": {"type": "json_schema", "json_schema": {
                    "name": "response", "strict": True, "schema": schema}}}
-    req = Request("http://127.0.0.1:56440/v1/chat/completions",
+    req = Request(MODEL_URL + "/v1/chat/completions",
                   data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
     with LOCAL.open(req, timeout=180) as response:
         result = json.load(response)
