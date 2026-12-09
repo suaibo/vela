@@ -16,6 +16,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 if not __package__:
     sys.path.insert(0, str(BACKEND))
 from ops.archive import check_database_name, check_memory_schema
+from ops.models import verify_models
 
 
 def default_state():
@@ -110,7 +111,8 @@ def main():
     parser.add_argument("action", choices=("start", "stop", "status"))
     parser.add_argument("--project", default="vela-personal")
     parser.add_argument("--state-root", type=Path, default=default_state())
-    parser.add_argument("--models", type=Path, default=os.environ.get("VELA_MODELS") or BACKEND.parent / ".bench-env")
+    parser.add_argument("--models", type=Path, default=os.environ.get("VELA_MODELS") or None,
+                        help="Release model directory (default: models under the state root)")
     parser.add_argument("--port", type=int, help="API port on first start (default 56441)")
     parser.add_argument("--database", help="Start on an existing Vela database and remember the selection")
     args = parser.parse_args()
@@ -135,10 +137,15 @@ def main():
         if args.action == "stop":
             subprocess.run([*cmd, "stop"], check=True)
             return
-        models = args.models.resolve()
-        for filename in ("qwen.gguf", "e5.onnx", "e5-tokenizer.json"):
-            if not (models / filename).is_file():
-                raise SystemExit(f"Missing model file: {models / filename}")
+        models = args.models or args.state_root / "models"
+        legacy = BACKEND.parent / ".bench-env"
+        if args.models is None and not models.exists() and (legacy / "qwen.gguf").is_file():
+            models = legacy
+        models = models.resolve()
+        try:
+            verify_models(models)
+        except (OSError, ValueError) as error:
+            raise SystemExit(f"{error}. Prepare the release files with: python backend/ops/models.py \"{models}\"") from None
         users = subprocess.check_output(["docker", "ps", "--filter", f"volume={args.project}-data",
                                         "--format", '{{.Label "com.docker.compose.project"}}:{{.Label "com.docker.compose.service"}}'],
                                        text=True).splitlines()

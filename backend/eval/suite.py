@@ -87,6 +87,7 @@ def run_all(container, *, with_voice_replay=False, with_personal_stack=False):
                     "--language", language, "--stop-after", stage,
                 ])
     if with_personal_stack:
+        check("model installation and clean startup", [*python, HERE / "model_assets.py", "--deploy", "offline"])
         check("personal stack", [*python, HERE / "personal_stack.py"])
     print(f"\nPASS: {len(passed)} local acceptance groups in {monotonic()-started:.1f}s")
 

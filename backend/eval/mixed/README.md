@@ -70,9 +70,7 @@ Graphiti 原生建图为 12 场会话额外发起 66 次本地模型请求，写
 ```powershell
 uv venv --python 3.11 .bench-env
 uv pip install --python .bench-env/Scripts/python.exe -r backend/eval/mixed/requirements.txt
-curl.exe -fL -o .bench-env/qwen.gguf https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf
-curl.exe -fL -o .bench-env/e5.onnx https://huggingface.co/Xenova/multilingual-e5-small/resolve/main/onnx/model_quantized.onnx
-curl.exe -fL -o .bench-env/e5-tokenizer.json https://huggingface.co/Xenova/multilingual-e5-small/resolve/main/tokenizer.json
+.bench-env/Scripts/python.exe backend/ops/models.py .bench-env
 docker run -d --rm --name vela-bench-pg-1208 -p 127.0.0.1:56438:5432 -e POSTGRES_HOST_AUTH_METHOD=trust pgvector/pgvector@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
 docker run -d --rm --name vela-bench-falkor-1208 -p 127.0.0.1:56439:6379 falkordb/falkordb@sha256:56160275dcd432daf441e761873c0747016ae222d9be4218433f5d009bf02079
 docker run -d --rm --name vela-bench-llm-1208 -p 127.0.0.1:56440:8080 --mount "type=bind,source=$PWD/.bench-env/qwen.gguf,target=/models/qwen.gguf,readonly" ghcr.io/ggml-org/llama.cpp@sha256:fd349ea1bebb5b2eb1e31987260d955261d6c9f2d72bf7768d7922e76f0dcb1a -m /models/qwen.gguf -t 6 -c 4096 -np 1 --host 0.0.0.0

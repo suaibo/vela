@@ -320,15 +320,20 @@ Vocab 页适合串起会前选词、会中练习、会后回顾。公共候选�
 
 [Compose 配置](../backend/compose.yaml)一起运行个人 API、pgvector 和 llama.cpp。API 在数据库就绪后执行已有迁移，启动检查会实际探测数据库、Qwen 和 E5。只向主机的 `127.0.0.1:56441` 发布 API，模型文件只读挂载，数据库使用具名卷。采用 Docker Compose 的依赖就绪顺序和停止服务保留容器数据的做法。[启动顺序](https://docs.docker.com/compose/how-tos/startup-order/) · [停止服务](https://docs.docker.com/reference/cli/docker/compose/stop/) · [docker-database skill](https://www.skills.sh/mwguerra/claude-code-plugins/docker-database)
 
-日常使用时先启动 Docker Desktop，在仓库根目录运行以下 PowerShell 命令。首次启动需要本地的 `qwen.gguf`、`e5.onnx`、`e5-tokenizer.json`。默认从仓库的 `.bench-env` 读取，也可在 start 命令后加 `--models D:\VelaModels`。启动器只依赖 Python 标准库和 Docker Compose。[模型准备与校验](../backend/eval/mixed/README.md) · [启动器](../backend/ops/personal.py)
+Windows 主机需要 Python 3.11 或更新版本和已启动的 Docker Desktop（含 Compose）。在含 `backend` 的发布目录运行以下 PowerShell 命令。首次准备约 1.25 GB 的公开权重，日常启停只校验本地文件。[模型准备工具](../backend/ops/models.py) · [启动器](../backend/ops/personal.py)
 
 ```powershell
-.\.bench-env\Scripts\python.exe -B backend/ops/personal.py start
-.\.bench-env\Scripts\python.exe -B backend/ops/personal.py status
-flutter run -d chrome --dart-define-from-file="$env:LOCALAPPDATA/Vela/vela-personal/client.json"
+$models = "$env:LOCALAPPDATA/Vela/models"
+python backend/ops/models.py "$models"
+python backend/ops/personal.py start
+python backend/ops/personal.py status
 # 通话结束并收到保存回执后
-.\.bench-env\Scripts\python.exe -B backend/ops/personal.py stop
+python backend/ops/personal.py stop
 ```
+
+离线安装可将第二行换成 `python backend/ops/models.py "$models" --from-directory D:\VelaModels`，源目录应有 `qwen.gguf`、`e5.onnx`、`e5-tokenizer.json`。单独核验用 `--verify`。自定义服务模型路径用 `start --models <目录>` 或 `VELA_MODELS`。既有开发环境在默认模型目录缺失时仍可读取仓库的 `.bench-env`。联调时可用 `flutter run -d chrome --dart-define-from-file="$env:LOCALAPPDATA/Vela/vela-personal/client.json"` 连接本机服务。
+
+**干净发布目录安装验收（2026-12-10）。** 原入口在离线导入后仍寻找发布目录里不存在的 `.bench-env/qwen.gguf`，启动失败。现从 Hugging Face 两个仓库的固定提交取文件，逐个校验大小和 SHA-256，临时文件通过检查后才替换。对照实测了截断、同长度错误内容、超长、修复重试和重复安装跳过下载。用同一台 Windows 主机的 Docker 镜像缓存，在两个独立的全新目录和数据卷分别完成官方全量下载与离线导入，普通启动命令都通过了带令牌的数据库、提取模型和向量模型就绪检查。复跑 `python backend/eval/model_assets.py --deploy online` 或 `--deploy offline`；后者使用本机评测文件。目标主机首次获取 Docker 镜像仍需在选定环境验证。[Hugging Face 固定版本下载](https://huggingface.co/docs/huggingface_hub/guides/download) · [Qwen 固定版本](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/91cad51170dc346986eccefdc2dd33a9da36ead9) · [E5 固定版本](https://huggingface.co/Xenova/multilingual-e5-small/tree/761b726dd34fb83930e26aab4e9ac3899aa1fa78) · [验收代码](../backend/eval/model_assets.py)
 
 新库首次启动会生成密码和单人令牌。把当前用户目录 `%LOCALAPPDATA%\Vela\vela-personal\service.json` 与数据库备份分别保管。该文件含明文凭据，Flutter 专用的 `client.json` 只含回环地址和访问令牌。启动器从主机用该令牌检查数据库、提取模型和向量模型都已就绪再报告成功。两个并发的启停操作会互斥。[Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/) · [docker-compose skill](https://www.skills.sh/danieldxd/myapp-skills/docker-compose)
 
