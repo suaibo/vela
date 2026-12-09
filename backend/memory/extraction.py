@@ -45,6 +45,7 @@ PRONOUN_PARTNER = re.compile(r"^(?:she|he|they)(?:['’]s| is| are|['’]re) my 
                             r"|^[她他]是我的(?:口语)?搭档", re.I)
 TEACHING_TERM = re.compile(r"""(?:try saying|use the (?:phrase|expression)|用这个表达)\s*[:：]?\s*['‘“"]([^'’”"\n]{1,80})['’”"]""", re.I)
 DEMONSTRATION = re.compile(r"自己造.{0,3}句|我来造句|my (?:own )?(?:example|sentence)", re.I)
+TERM_QUESTION = re.compile(r"\b(?:mean|spell|pronounce)\b|怎么说|什么意思", re.I)
 
 
 def suggested_terms(turns):
@@ -64,16 +65,26 @@ def location_updates(sentence):
         yield subject, "home_city", match["city"].strip()
 
 
-def proposed_events(utterances, day, targets, propose):
+def demonstrated_terms(utterance, sentence, practice_terms):
+    if (not DEMONSTRATION.search(utterance) or UNCERTAIN.search(sentence)
+            or TERM_QUESTION.search(sentence)):
+        return ()
+    words = len(re.findall(r"\b[a-z]+\b", sentence, re.I))
+    return tuple(term for term in sorted(practice_terms)
+                 if words >= len(term.split()) + 2
+                 and re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", sentence, re.I))
+
+
+def proposed_events(utterances, day, unresolved_terms, propose):
     # Reserve the rest of the local 4K context for instructions, framing and generation.
     # UTF-8 bytes provide a conservative bound for Qwen's byte-level tokenizer.
     prefix = f"Session date: {day}\n"
     budget = PROPOSAL_INPUT_BYTES - len(prefix.encode())
 
     def relevant(text):
-        return (PARTNER.search(text) or DEMONSTRATION.search(text) or
+        return (PARTNER.search(text) or
                 re.search(r"数据库|database|纠错|correct|feedback", text, re.I) or
-                any(term in text.casefold() for term in targets))
+                any(term in text.casefold() for term in unresolved_terms))
 
     if not any(map(relevant, utterances)):
         return [], False
@@ -132,9 +143,6 @@ def extract(turns, day, propose, *, current_practice_date=None, practice_terms=(
                           r"sorry[,， ]+(?:that was|I meant)|刚才.{0,8}(?:举例|说错|听错))", re.I)
     utterances = [t["text"] for t in turns if t["role"] == "user" and not retracts.search(t["text"])]
     targets = {term.casefold() for term in practice_terms if term}
-    # Only four fields consume model proposals below. Dates and residences
-    # already have deterministic parsers; ordinary chatter needs no LLM call.
-    proposed, limited = proposed_events(utterances, day, targets, propose)
     changes = {}
 
     def put(subject, field, value):
@@ -142,20 +150,26 @@ def extract(turns, day, propose, *, current_practice_date=None, practice_terms=(
 
     # Keep terminal questions distinct from declarative statements. A user may
     # still demonstrate an English expression by asking a question.
-    pieces = [(u, match.group(1).strip(), match.group(2)) for u in utterances
-              for match in re.finditer(r"([^。！？.!?;；\n]+)([。！？.!?;；\n]*)", u)]
-    for utterance, sentence, ending in pieces:
+    pieces = []
+    unresolved = targets.copy()
+    for utterance in utterances:
+        for match in re.finditer(r"([^。！？.!?;；\n]+)([。！？.!?;；\n]*)", utterance):
+            sentence = match[1].strip()
+            used = demonstrated_terms(utterance, sentence, practice_terms)
+            unresolved.difference_update(term.casefold() for term in used)
+            pieces.append((utterance, sentence, match[2], used))
+    # Only grounded target expressions can be credited. Already-proven
+    # expressions need no model pass; other facts in the same turn still do.
+    proposed, limited = proposed_events(utterances, day, unresolved, propose)
+    for utterance, sentence, ending, used in pieces:
         question = "?" in ending or "？" in ending
         profile = learner_update(sentence, utterance) if not question else None
         if profile and (profile[2] is None or not UNCERTAIN.search(sentence)):
             put(*profile)
         if UNCERTAIN.search(sentence):
             continue
-        if DEMONSTRATION.search(utterance) and not re.search(r"\b(?:mean|spell|pronounce)\b|怎么说|什么意思", sentence, re.I):
-            for term in sorted(practice_terms):
-                used = re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", sentence, re.I)
-                if used and len(re.findall(r"\b[a-z]+\b", sentence, re.I)) >= len(term.split()) + 2:
-                    put("user", "used_expression", term)
+        for term in used:
+            put("user", "used_expression", term)
         if not question:
             for update in location_updates(sentence):
                 put(*update)
@@ -203,7 +217,7 @@ def extract(turns, day, propose, *, current_practice_date=None, practice_terms=(
                 if value.casefold() in quote.casefold() and value.casefold() not in {"i", "me", "user", "she", "he"}:
                     put("user", field, value)
             elif (field == "used_expression" and value.casefold() in targets
-                  and not re.search(r"\b(?:mean|spell|pronounce)\b|怎么说|什么意思", sentence, re.I)
+                  and not TERM_QUESTION.search(sentence)
                   and value.casefold() in quote.casefold() and 1 < len(value.split()) <= 6):
                 put("user", field, value)
             elif field == "feedback_timing" and re.search(r"纠错|correct|feedback", sentence, re.I):

@@ -46,7 +46,7 @@ def run_all(container):
 
     python = [sys.executable, "-B"]
     for name in ("readiness", "api_smoke", "offline_pipeline", "hybrid", "practice_dates", "learner_profile",
-                 "long/check_corrections", "long/extraction_budget", "write_recovery", "transcript_boundary", "fact_management",
+                 "long/check_corrections", "long/extraction_budget", "long/dense_hour", "write_recovery", "transcript_boundary", "fact_management",
                  "archive_restore", "disk_restart", "client_smoke"):
         check(name, [*python, HERE / (name + ".py")])
     with TemporaryDirectory() as folder:

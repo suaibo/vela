@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from bench import HERE, ROOT, app, run
 from memory import ingestion
+from memory.extraction import extract_updates
 
 
 # A fixed spoken-practice workload. The other completed question/answer pairs
@@ -43,6 +44,27 @@ EVENTS = {
     107: ("我现在的英语口语目标改成主持小组讨论。", "user/speaking_goal", "主持小组讨论"),
 }
 QUESTION = {"question": "我现在的口语搭档住哪儿？"}
+
+
+def check_expression_routing():
+    calls = []
+    term = "rain check"
+    statement = "Can I take a rain check on dinner? 这次是我自己造的句。"
+
+    def propose(_instructions, content, _schema):
+        calls.append(content)
+        return {"events": [{"field": "practice_partner", "value": "Sven", "quote": "my speaking partner is Sven"}]}
+
+    def extract(text):
+        return set(extract_updates([{"role": "user", "text": text}], "2026-01-02", propose,
+                                   practice_terms=[term, "at ease"]))
+
+    usage = ("user", "used_expression", term)
+    assert extract(statement) == {usage} and not calls
+    assert extract(statement + " Actually my speaking partner is Sven.") == {usage, ("user", "practice_partner", "Sven")}
+    assert len(calls) == 1
+    assert extract(statement + " What does at ease mean?") == {usage} and len(calls) == 2
+    assert extract("What does rain check mean?") == set() and len(calls) == 3
 
 
 def fixture():
@@ -122,4 +144,5 @@ def exercise(db):
 
 
 if __name__ == "__main__":
+    check_expression_routing()
     run(exercise)
