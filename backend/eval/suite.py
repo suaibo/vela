@@ -28,7 +28,7 @@ def compare_cases(result, golden, fields):
                 raise ValueError(f"{result.name}: {row['case']} differs on {field}")
 
 
-def run_all(container, *, with_voice_replay=False):
+def run_all(container, *, with_voice_replay=False, with_personal_stack=False):
     flutter = shutil.which("flutter.bat") or shutil.which("flutter")
     if not flutter:
         raise RuntimeError("Flutter SDK not found")
@@ -81,6 +81,8 @@ def run_all(container, *, with_voice_replay=False):
                     *python, HERE / "client_smoke.py", "--voice-probe", "replay",
                     "--language", language, "--stop-after", stage,
                 ])
+    if with_personal_stack:
+        check("personal stack", [*python, HERE / "personal_stack.py"])
     print(f"\nPASS: {len(passed)} local acceptance groups in {monotonic()-started:.1f}s")
 
 
@@ -90,5 +92,7 @@ if __name__ == "__main__":
                         help="Disposable PostgreSQL container published on localhost:56438")
     parser.add_argument("--with-voice-replay", action="store_true",
                         help="Also exercise all six local voice paths using Windows English and Mandarin voices")
+    parser.add_argument("--with-personal-stack", action="store_true",
+                        help="Also build and exercise the personal Docker Compose stack on an isolated volume")
     args = parser.parse_args()
-    run_all(args.pg_container, with_voice_replay=args.with_voice_replay)
+    run_all(args.pg_container, with_voice_replay=args.with_voice_replay, with_personal_stack=args.with_personal_stack)

@@ -41,6 +41,8 @@ Vocab 页适合串起会前选词、会中练习、会后回顾。公共候选�
 
 ### 个人服务的 Compose 入口
 
+部署提交 `a543ce3`、启停入口提交 `9961bb9`。在原整套验收命令末尾同时添加 `--with-voice-replay --with-personal-stack` 可复跑 **37/37 组**。本次用时 681.9 秒，含两场保卷恢复，后者还验证了凭据缺失、错误和更正后的恢复。常规 Flutter 79 项通过、8 项在专用环境单跑；真实本机 HTTP 组通过 10 项。240 条文字话轮保留预期 26/26 条事实。
+
 [Compose 配置](../backend/compose.yaml)一起运行个人 API、pgvector 和 llama.cpp。API 在数据库就绪后执行已有迁移，启动检查会实际探测数据库、Qwen 和 E5。只向主机的 `127.0.0.1:56441` 发布 API，模型文件只读挂载，数据库使用具名卷。采用 Docker Compose 的依赖就绪顺序和停止服务保留容器数据的做法。[启动顺序](https://docs.docker.com/compose/how-tos/startup-order/) · [停止服务](https://docs.docker.com/reference/cli/docker/compose/stop/) · [docker-database skill](https://www.skills.sh/mwguerra/claude-code-plugins/docker-database)
 
 日常使用时先启动 Docker Desktop，在仓库根目录运行以下 PowerShell 命令。首次启动需要本地的 `qwen.gguf`、`e5.onnx`、`e5-tokenizer.json`。默认从仓库的 `.bench-env` 读取，也可在 start 命令后加 `--models D:\VelaModels`。启动器只依赖 Python 标准库和 Docker Compose。[模型准备与校验](../backend/eval/mixed/README.md) · [启动器](../backend/ops/personal.py)
