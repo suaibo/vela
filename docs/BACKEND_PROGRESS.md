@@ -35,6 +35,10 @@
 
 ### 考研词库与 Vocab 接口
 
+**会后证据。** 词单响应提供 `planned_sessions`、`assistant_sessions`、`asked_sessions`、`repeated_sessions`、`used_sessions`。逐场明细见 `GET /v1/vocab/targets/{word}/practice`。同场同类最多计一次，顺序按实际话轮时间，落库与保存回执共用事务。只保存词、会话 ID、时间和四项标记。会前选词在已选列表中先安排从未带进通话的词，然后轮到最久没练过的词。同一词的自评状态独立保存。
+
+十场中英样例实测 **10/10**。其中助手提到 4 场，问词义 1 场，跟读 3 场，用户另造句 2 场。同一场可以被多个指标计入。识别 `sustained` 来自固定词库的词形字段，`sustainability` 未误算。对话内询问词义、引用他人的话和模仿助手示范分别测试；重复提交、事务回滚和移出词单也已复验。句中使用是保守的文本判定，暂未评定发音、搭配是否地道或自由对话中的召回率。[TeachingEnglish 词汇学习](https://www.teachingenglish.org.uk/professional-development/teachers/knowing-subject/vocabulary-and-autonomy) · [实测样例](../backend/eval/vocab_practice.py)
+
 **个人词单和本场目标。** 搜到词后，`PUT /v1/vocab/targets/sustain` 配空 JSON 对象即可采用词库中的释义。自选短语使用同一接口，可提供 `meaning_zh`、`phonetic`、`example_en`、`selected` 和 `self_status`。PUT 是完整替换。`GET /v1/vocab/targets` 用 `after`、`limit` 分页，`DELETE /v1/vocab/targets/{word}` 移出个人词单。重复添加大小写变体保留同一条。个人模式下原页面的新增、选择、状态和删除都走这个接口。已有仅在设备上的词保留在本地库，个人服务的词单独立维护。
 
 `GET /v1/vocab/plan` 返回最多 3 个已选词，可在适合的话题中择机引入。个人模式开聊时固定这份列表，语音和文字共用它，会后仍按当时的词提交。个人服务暂时不可达时可继续聊天。选词与用户自评分别保存，演示数据不参与个人选词。[Anki 筛选词组](https://github.com/ankitects/anki/blob/main/docs-site/manual/filtered-decks.mdx) · [双客户端和 PostgreSQL 验收](../backend/eval/vocab_targets.py)

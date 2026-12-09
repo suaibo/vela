@@ -1,8 +1,5 @@
 """Single-owner vocabulary catalog and study endpoints."""
-import csv
-from functools import lru_cache
 import os
-from pathlib import Path
 import re
 from typing import Annotated, Literal
 
@@ -10,16 +7,10 @@ from fastapi import APIRouter, HTTPException, Query
 import psycopg
 from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field
+from .lexicon import exam_words
 
 router = APIRouter(prefix="/v1/vocab")
-CATALOG = Path(__file__).parent / "data/kaoyan.csv"
 SOURCE = "ECDICT ky @ 39cfb967"
-
-
-@lru_cache(maxsize=1)
-def exam_words():
-    with CATALOG.open(encoding="utf8", newline="") as data:
-        return {r["word"].casefold(): r for r in csv.DictReader(data)}
 
 
 @router.get("/catalog")
@@ -87,7 +78,7 @@ def delete_target(word: str):
 def targets(limit: Annotated[int, Query(ge=1, le=100)] = 50,
             after: Annotated[str, Query(max_length=100)] = ""):
     with connection() as db:
-        rows = db.execute("SELECT * FROM vela.vocab_target WHERE term > %s ORDER BY term LIMIT %s",
+        rows = db.execute("SELECT * FROM vela.vocab_progress WHERE term > %s ORDER BY term LIMIT %s",
                           (after, limit + 1)).fetchall()
     return {"items": [target_item(r) for r in rows[:limit]],
             "next": rows[limit - 1]["term"] if len(rows) > limit else None}
@@ -96,6 +87,18 @@ def targets(limit: Annotated[int, Query(ge=1, le=100)] = 50,
 @router.get("/plan")
 def plan():
     with connection() as db:
-        rows = db.execute("""SELECT * FROM vela.vocab_target WHERE selected
-                          ORDER BY updated_at DESC, term LIMIT 3""").fetchall()
+        rows = db.execute("""SELECT * FROM vela.vocab_progress WHERE selected
+                          ORDER BY last_practiced_at ASC NULLS FIRST, updated_at DESC, term LIMIT 3""").fetchall()
     return {"items": [target_item(r) for r in rows]}
+
+
+@router.get("/targets/{word}/practice")
+def practice_history(word: str, limit: Annotated[int, Query(ge=1, le=100)] = 25):
+    key = term_key(word)
+    with connection() as db:
+        if not db.execute("SELECT 1 FROM vela.vocab_target WHERE term=%s", (key,)).fetchone():
+            raise HTTPException(404, "Unknown vocabulary target")
+        rows = db.execute("""SELECT session_id, practiced_at, assistant_mentioned, asked_meaning,
+                          repeated, used_in_sentence FROM vela.vocab_practice WHERE term=%s
+                          ORDER BY practiced_at DESC, session_id LIMIT %s""", (key, limit)).fetchall()
+    return {"items": rows}

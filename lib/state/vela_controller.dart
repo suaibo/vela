@@ -1038,6 +1038,7 @@ class VelaController extends ChangeNotifier {
             sessionId, transcriptSnapshot, _sessionVocab.map((v) => v.word),
           );
           savedOnBackend = receipt.saved;
+          if (_sessionVocab.isNotEmpty) await _refreshSharedVocab();
           if (receipt.limitedTurns > 0) {
             _lastError = '已保存 $savedOnBackend 条记忆，有 ${receipt.limitedTurns} 段发言未完整提取。';
           }
