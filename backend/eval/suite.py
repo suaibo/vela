@@ -48,7 +48,7 @@ def run_all(container, *, with_voice_replay=False, with_personal_stack=False):
     for name in ("readiness", "api_smoke", "offline_pipeline", "hybrid", "residence_grounding", "quoted_facts", "practice_dates", "learner_profile", "feedback_timing",
                  "long/check_corrections", "long/partner_scope", "long/identity_collision", "long/inline_name", "long/spoken_choices", "long/extraction_budget",
                  "long/dense_hour", "write_recovery", "receipt_upgrade", "model_response", "transcript_boundary", "fact_management",
-                 "archive_restore", "disk_restart", "vocab_catalog", "vocab_targets", "vocab_practice", "vocab_review", "vocab_examples",
+                 "archive_restore", "disk_restart", "vocab_catalog", "vocab_targets", "vocab_practice", "vocab_review", "vocab_examples", "vocab_quotes",
                  "vocab_borrow", "wording_hint", "wording_context", "wording_cache", "vocab_recall", "vocab_first", "client_smoke"):
         check(name, [*python, HERE / (name + ".py")])
     check("hour with full vocabulary shelf", [*python, HERE / "long/dense_hour.py", "--full-shelf"])

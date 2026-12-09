@@ -3,7 +3,7 @@ import re
 
 from .inference import complete_text
 from .limits import IncompleteModelOutput
-from .vocab_practice import QUOTED, REPORTED
+from .vocab_practice import outside_quotes, REPORTED
 from .vocab_matching import offered_term
 
 REQUEST = re.compile(
@@ -29,7 +29,7 @@ REPORT_END = re.compile(r"(?:\b(?:said|says|wrote|replied|texted)|[他她]说|�
 
 def direct_request(text):
     text = text.replace("...", "…")
-    visible = QUOTED.sub(lambda q: " " * len(q[0]), text).replace("’", "'")
+    visible = outside_quotes(text).replace("’", "'")
     # A quoted or reported cancellation belongs to the other speaker.
     cut = 0
     for change in WITHDRAWAL.finditer(visible):

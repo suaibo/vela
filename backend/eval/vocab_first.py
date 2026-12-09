@@ -30,6 +30,7 @@ def current(db):
         ("learner asked the meaning", [("user", "put off 是什么意思？"), ("assistant", "Why did you put it off?")], False),
         ("assistant taught it", [("assistant", "Try saying 'put it off'. Why did you put it off?")], False),
         ("quoted first", [("assistant", 'He said "I put it off", but why did you put it off?')], False),
+        ("attribution with comma", [("assistant", 'He said, “I put it off”, but why did you put it off?')], False),
         ("unmarked quotation", [("assistant", "Her exact words were I put it off. Why did you put it off?")], False),
         ("same timestamp", CASES[2][2], None),
         ("target added during call", CASES[0][2], None),

@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 import re
 from typing import NamedTuple
+from .quotations import quote_spans
 from .vocab_matching import head_forms, term_pattern
 
 WORDS = re.compile(r"[a-z]+(?:['-][a-z]+)*")
@@ -15,7 +16,6 @@ CONVERSATIONAL_MEAN = re.compile(
     r"|\byou know what i mean\b(?=\s*(?:$|[,，.!?。！？]))"
 )
 MENTION = re.compile(r"\b(?:the word|the phrase|you said|she said|he said|i repeat|repeat after|example of|how to use|how (?:can|do) (?:i|you) (?:use|say))\b|这个词|这个单词|你说的是|刚才你说")
-QUOTED = re.compile(r'''"[^"]*"|“[^”]*”|「[^」]*」|‘.*?’(?![a-zA-Z])|(?<![a-zA-Z])'.+?'(?![a-zA-Z])''')
 CLAUSE = re.compile(r"\b(?:i|we|you|he|she|they|it|my|our|this|that|these|those|what|how|can|could|please|let's)\b")
 EXERCISE = re.compile(r"\b(?:try saying|repeat after me|say it with me|practice saying)\b|跟我(?:说|读)|试着说")
 WORD_LABEL = re.compile(r"(?:\b(?:the word|the phrase)|这个词|这个短语)['\"“‘ ]*$")
@@ -46,10 +46,27 @@ def question_target(sentence, hit):
             or (ASK_EN.match(after) and re.search(r"\b(?:what|know|wonder)\b", before)))
 
 
+def outside_quotes(text, keep_term=None):
+    """Preserve offsets into the original wording for excerpts and requests."""
+    parts = []
+    copied = 0
+    for start, stop, closed in quote_spans(text):
+        parts.append(text[copied:start])
+        inside = text[start + 1:stop - 1]
+        if closed and keep_term and keep_term.fullmatch(inside.strip()):
+            parts.append(" " + inside + " ")
+        else:
+            parts.append(" " * (stop - start))
+        copied = stop
+    if not parts:
+        return text
+    parts.append(text[copied:])
+    return "".join(parts)
+
+
 def learner_question(text, term_match):
-    # Preserve quotation marks around a word being asked about. A quoted
-    # utterance as a whole is not evidence of a question addressed to Vela.
-    unquoted = QUOTED.sub(lambda q: q[0] if term_match.fullmatch(q[0][1:-1].strip()) else " ", text)
+    # A quoted word can name the target. An entire quoted question belongs to the quoted speaker.
+    unquoted = outside_quotes(text, keep_term=term_match)
     for clause in QUESTION_CLAUSES.split(unquoted):
         for hit in term_match.finditer(clause):
             if question_target(clause, hit) and not REPORTED.search(clause[:hit.start()]):
@@ -57,20 +74,24 @@ def learner_question(text, term_match):
     return False
 
 
-def assistant_observation(sentence, term_match):
+def assistant_observation(sentence, visible, term_match):
     contextual = teaching = first_contextual = False
     for index, hit in enumerate(term_match.finditer(sentence)):
-        before, after = sentence[:hit.start()], sentence[hit.end():]
+        before, after = visible[:hit.start()], visible[hit.end():]
         at_head = not WORDS.findall(before) or before.strip(" ,") in {"here", "in this context"}
         label = WORD_LABEL.search(before)
-        question = question_target(sentence, hit)
+        question = question_target(visible, hit)
         if question and (REPORTED.search(before) or LOOKUP.search(before)):
             continue
         if EXERCISE.search(before) or PRESENT_WORD.search(before) or question or (
                 GLOSS.match(after) and (at_head or label or before.rstrip().endswith(('"', "'", "“", "‘")))):
             teaching = True
         elif not label and not GLOSS_REPLY.match(sentence) and len(WORDS.findall(sentence)) >= len(WORDS.findall(hit[0])) + 2:
-            if not QUOTING.search(before) and not any(q.start() <= hit.start() < q.end() for q in QUOTED.finditer(sentence)):
+            # A reporting cue covers unmarked speech. A delimited quotation
+            # between "he said" and this hit has already ended.
+            reported = any(sentence[m.start():hit.start()] == before[m.start():]
+                           for m in QUOTING.finditer(before))
+            if not reported and term_match.match(visible, hit.start()):
                 contextual = True
                 first_contextual |= index == 0
     return contextual, teaching, first_contextual
@@ -124,7 +145,7 @@ def observe(turns, term, *, complete_call=True):
         text = turn.text.lower().replace("’", "'")
         spans = list(SENTENCES.finditer(turn.text))
         sentences = [s[0].strip() for s in spans]
-        visible = QUOTED.sub(lambda q: " " * len(q[0]), turn.text)
+        visible = outside_quotes(turn.text)
         topic = topic_for(turn.text)
         def remember(kind, sentence, assistant_first=None):
             if len(sentence) <= 240 and kind not in examples:
@@ -135,9 +156,9 @@ def observe(turns, term, *, complete_call=True):
                 teaching = True
             previous_named_question = False
             for span, original in zip(spans, sentences):
-                sentence = original.lower()
-                in_context, explained, first_contextual = assistant_observation(sentence, match)
-                in_context = in_context and bool(match.search(visible, span.start(), span.end()))
+                sentence = span[0].lower()
+                in_context, explained, first_contextual = assistant_observation(
+                    sentence, visible[span.start():span.end()].lower(), match)
                 contextual |= in_context
                 teaching |= explained
                 if in_context:
@@ -151,9 +172,10 @@ def observe(turns, term, *, complete_call=True):
                                          and first_contextual)
                     remember("assistant_use", original, first)
             last_model_sentences = {" ".join(WORDS.findall(s.lower())) for s in sentences if match.search(s)}
-            for quote in QUOTED.findall(turn.text.lower()):
-                if match.search(quote):
-                    last_model_sentences.add(" ".join(WORDS.findall(quote.strip("'"))))
+            for start, stop, closed in quote_spans(turn.text):
+                quote = turn.text[start + 1:stop - 1].lower()
+                if closed and match.search(quote):
+                    last_model_sentences.add(" ".join(WORDS.findall(quote)))
             preceding_cue = bool(last_model_sentences)
             heard |= preceding_cue
             last_topic = (topic or last_topic) if preceding_cue else topic
@@ -180,8 +202,8 @@ def observe(turns, term, *, complete_call=True):
             elif normalized in last_model_sentences or (match.fullmatch(normalized) and (last_model_sentences or tied)):
                 repeated |= not uncertain_order
                 remember("user_order_unknown" if uncertain_order else "user_followup", original)
-            elif (match.search(QUOTED.sub("", sentence)) and not MENTION.search(sentence)
-                  and len(tokens) >= len(term.split()) + 2 and CLAUSE.search(sentence)):
+            elif (not MENTION.search(sentence) and len(tokens) >= len(term.split()) + 2
+                  and CLAUSE.search(sentence)):
                 if uncertain_order:
                     remember("user_order_unknown", original)
                 else:
