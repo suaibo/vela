@@ -113,6 +113,7 @@ class GeminiLiveService {
   GeminiLiveService({
     WebSocketChannelFactory? channelFactory,
     int maxReconnectAttempts = 5,
+    this.connectionTimeout = const Duration(seconds: 15),
   }) : _channelFactory = channelFactory ?? WebSocketChannel.connect,
        _maxReconnectAttempts = maxReconnectAttempts;
 
@@ -121,6 +122,7 @@ class GeminiLiveService {
 
   final WebSocketChannelFactory _channelFactory;
   final int _maxReconnectAttempts;
+  final Duration connectionTimeout;
 
   final StreamController<GeminiLiveEvent> _eventController =
       StreamController<GeminiLiveEvent>.broadcast();
@@ -128,6 +130,7 @@ class GeminiLiveService {
   WebSocketChannel? _channel;
   StreamSubscription<dynamic>? _subscription;
   Timer? _reconnectTimer;
+  Timer? _setupTimer;
 
   AppSettings? _activeSettings;
   String? _activeSystemInstruction;
@@ -429,17 +432,20 @@ class GeminiLiveService {
       _channel = channel;
 
       // Wait for socket handshake readiness if supported by platform channel.
-      await channel.ready;
+      await channel.ready.timeout(connectionTimeout);
       if (_manualDisconnect || generation != _socketGeneration) return;
 
       _subscription = channel.stream.listen(
-        _handleIncomingFrame,
+        (frame) {
+          if (generation == _socketGeneration) _handleIncomingFrame(frame);
+        },
         onError: (Object _) {
+          if (generation != _socketGeneration) return;
           _emit(const GeminiLiveErrorEvent('Live WebSocket transport failed.'));
           _transportEnded('WebSocket transport error');
         },
         onDone: () {
-          _transportEnded('Connection closed by remote server');
+          if (generation == _socketGeneration) _transportEnded('Connection closed by remote server');
         },
         cancelOnError: false,
       );
@@ -453,11 +459,16 @@ class GeminiLiveService {
             ? _resumptionHandle
             : null,
       );
+      _setupTimer = Timer(connectionTimeout, () {
+        if (generation == _socketGeneration) _transportEnded('Live setup timed out');
+      });
       channel.sink.add(jsonEncode(setupPayload));
+    } on TimeoutException {
+      if (generation == _socketGeneration) _transportEnded('WebSocket handshake timed out');
     } catch (_) {
       if (_manualDisconnect || generation != _socketGeneration) return;
       _emit(const GeminiLiveErrorEvent('Failed to connect to Gemini Live.'));
-      _scheduleReconnect(reason: 'Handshake failed');
+      _transportEnded('Handshake failed');
     }
   }
 
@@ -474,6 +485,7 @@ class GeminiLiveService {
         continue;
       }
       if (event is GeminiLiveSetupCompleteEvent) {
+        _setupTimer?.cancel();
         _setupComplete = true;
         _reconnectAttempt = 0;
         _setState(
@@ -560,7 +572,10 @@ class GeminiLiveService {
   }
 
   void _transportEnded(String reason) {
+    if (_manualDisconnect) return;
+    _socketGeneration++;
     _setupComplete = false;
+    unawaited(_closeSocketOnly());
     if (_reconnectingFromGoAway) {
       _handoff();
     } else if (_reconnectTimer?.isActive != true) {
@@ -654,23 +669,30 @@ class GeminiLiveService {
   /// Gracefully closes the Live session without triggering auto-reconnect.
   Future<void> disconnect() async {
     _manualDisconnect = true;
-    _socketGeneration++;
+    _setupComplete = false;
+    final generation = ++_socketGeneration;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     await _closeSocketOnly();
-    _setupComplete = false;
+    if (generation != _socketGeneration) return;
     _setState(GeminiLiveConnectionState.disconnected);
   }
 
   Future<void> _closeSocketOnly() async {
+    _setupTimer?.cancel();
+    _setupTimer = null;
     _pendingTools.clear();
     final sub = _subscription;
     _subscription = null;
     final ch = _channel;
     _channel = null;
-    await sub?.cancel();
     try {
-      await ch?.sink.close();
+      // An unresponsive peer must not keep a hang-up or a retry waiting for
+      // the close handshake. Both operations only refer to the retired socket.
+      await Future.wait<void>([
+        if (sub != null) sub.cancel(),
+        if (ch != null) ch.sink.close().then<void>((_) {}),
+      ]).timeout(const Duration(seconds: 1));
     } catch (_) {
       // Ignore already-closed sink.
     }

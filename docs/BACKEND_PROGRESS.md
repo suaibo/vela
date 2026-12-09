@@ -281,6 +281,12 @@ Live 尚未就绪时，在第一通等待文字回复期间挂断。第二通得
 
 四个对照覆盖换通话后成功、换通话后报错、同一通话中旧答复被新问题超越、原话轮正常完成。修复前 **1/4**，修复后 **4/4**。核对了实际文字、朗读调用、错误状态和提交内容。独立 HTTP 集成组共九项通过，两人的住址分别带各自的会话来源，迟到回复生成的错误教学记录由 **1 条降到 0 条**。[数据库核验入口](../backend/eval/client_smoke.py)
 
+## 连接升级或服务就绪停滞时续聊
+
+已建立的 Live 连接意外断开时，下一次尝试可能停在 WebSocket 升级，也可能已连通但一直等不到 Google 的 `setupComplete`。现在这两个阶段各限时 15 秒，超时后结束该次尝试并用最近一次有效的恢复句柄重连。已就绪通话的静默时长不受这两个期限约束。[Google Live 协议](https://ai.google.dev/api/live) · [Google Gemini Live skill](https://github.com/google-gemini/gemini-skills/tree/main/skills/gemini-live-api-dev) · [Dart 超时语义](https://api.dart.dev/dart-async/Future/timeout.html)
+
+本机测试通过真实 HTTP 和 WebSocket 连接模拟服务对端，将期限缩短为 400 毫秒。两种停滞分别测自动恢复和用户主动挂断，共 **2/4 → 4/4**。两条恢复路径都用断开前的句柄发起第三次连接，并成功发送“继续聊灯塔。”；两条挂断路径都停在第二次尝试。模拟旧连接的迟到事件也未进入当前字幕。[四条可复跑用例](../test/live_transport_test.dart)
+
 ## 待本人决定或参与
 
 - 是否希望系统自动长期保存开放生活话题，例如器材偏好、工作事件和社交习惯，留待本人决定。当前能明确验证的是这类覆盖有限。公开英文小样本的 12 道可答题均没有取回所需证据，2 道应答未知的题均正确拒答。送入全部 25 个证据会话后写出 0 条事实。原始合成对话只在评测期间处理，仓库保留匿名题号和计数。[LongMemEval 来源检查](MEMORY_CONTEXT.md#longmemeval-公开小样本的首次来源检查)
