@@ -12,6 +12,7 @@ POLICY = {
     "feedback_timing": (.95, 365), "home_city": (.75, 365),
     "practice_partner": (.85, 120), "practice_date": (.8, 14),
     "used_expression": (.65, 90), "database_exam": (.6, 60),
+    "speaking_goal": (.9, 180), "preferred_topic": (.75, 180),
 }
 FIELD_CUES = {
     "feedback_timing": r"纠错|反馈|\b(?:feedback|corrections?|correct)\b",
@@ -20,6 +21,8 @@ FIELD_CUES = {
     "used_expression": r"短语|地道表达|自己用|\b(?:phrase|expression|idiom)\b",
     "practice_date": r"练习日期|练习时间|\bpractice date\b",
     "database_exam": r"数据库考试|\bdatabase exam\b",
+    "speaking_goal": r"口语目标|\bspeaking goal\b",
+    "preferred_topic": r"喜欢聊|聊天话题|\b(?:conversation|discussion) topic\b",
 }
 STOP = set("a an and are as at be by can chat conversation do does for from had have how i in is it "
            "last me my of on our previously remember said tell that the to we what when where which "

@@ -3,6 +3,8 @@
 import json
 import re
 
+from .profile import profile_question
+
 
 def lock_timeline(db):
     db.execute("SELECT pg_advisory_xact_lock(731821)")
@@ -69,7 +71,7 @@ def structured_answer(db, question, at):
         return place or "unknown", evidence
     date_query = re.search(r"\b(?:date|which day|what day|when)\b|哪天|几号|哪一天", question, re.I)
     practice = re.search(r"speaking|practice|practise|口语|练习|搭档", question, re.I)
-    key = None
+    key = profile_question(question)
     used_phrase = re.search(r"\b(?:which|what) (?:English )?(?:phrase|expression) (?:have I|did I) (?:already |actually )?use[d]?\b|"
                             r"我(?:自己|已经|独立|以前|曾经|亲自|实际|之前|曾|都)*(?:用对过|用过|用对了)"
                             r"(?:哪个|哪一个|什么)(?:英语|英文)?(?:短语|表达)", question, re.I)

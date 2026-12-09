@@ -97,7 +97,7 @@ def valid_value(field, value):
     elif field == "used_expression":
         valid = bool(re.fullmatch(r"[a-zA-Z]+(?:['’-][a-zA-Z]+)*(?: [a-zA-Z]+(?:['’-][a-zA-Z]+)*){0,5}", value))
         value = value.casefold()
-    elif field not in {"home_city", "practice_partner"}:
+    elif field not in {"home_city", "practice_partner", "speaking_goal", "preferred_topic"}:
         valid = False
     if not valid:
         raise HTTPException(422, "Invalid value for this kind of fact")

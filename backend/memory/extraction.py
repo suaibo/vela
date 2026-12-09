@@ -3,6 +3,7 @@
 import re
 
 from .practice_dates import CANCELLED_PRACTICE, UNDATED_CANCEL, resolve_dates
+from .profile import learner_update
 
 
 FIELDS = ("practice_date", "practice_partner", "home_city", "feedback_timing",
@@ -85,9 +86,12 @@ def extract_updates(turns, day, propose, *, current_practice_date=None, practice
     pieces = [(u, match.group(1).strip(), match.group(2)) for u in utterances
               for match in re.finditer(r"([^。！？.!?;；\n]+)([。！？.!?;；\n]*)", u)]
     for utterance, sentence, ending in pieces:
+        question = "?" in ending or "？" in ending
+        profile = learner_update(sentence, utterance) if not question else None
+        if profile and (profile[2] is None or not UNCERTAIN.search(sentence)):
+            put(*profile)
         if UNCERTAIN.search(sentence):
             continue
-        question = "?" in ending or "？" in ending
         if DEMONSTRATION.search(utterance) and not re.search(r"\b(?:mean|spell|pronounce)\b|怎么说|什么意思", sentence, re.I):
             for term in sorted(practice_terms):
                 used = re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", sentence, re.I)
