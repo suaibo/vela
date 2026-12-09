@@ -89,3 +89,17 @@ flutter test --no-pub
 ```
 
 **下一项值得验证的边界**是用户只说“刚才那个名字错了”，而前文同时有两位候选人。当前规则能在部分明确纠正中更新，歧义时保留原值；尚未验证助手能否在合适的时机问一句澄清，再安全更新。开放域纠错、真实语音转录和 Gemini 自主调工具的成功率仍需独立证据。
+
+## 多人物澄清（2026-12-09）
+
+冻结两位住址候选和 37 轮间隔，分支覆盖中英完整确认、中途结束、取消、只选择旧人名、换话题后孤立说一个名字、表示不确定。首次评测用生产 Flutter 上下文与本地 Qwen 来回答模糊句，再用真实会话写入服务检查最终状态。两种起始措辞重复用于七条分支，本地读答从未点出两人。初始写入状态正确 5/7，均为无需修改的分支。基线没有真正对 Gemini 发起通话。
+
+| 分支 | 原版本 | 新版本 |
+| --- | --- | --- |
+| “刚才那个名字说错了” / “I got one of those names wrong” | 0/7 同时点出 Marta 与 Nina，有一次误问了植物名字 | 7/7 询问是哪一位 |
+| 明确选定旧人名并说明正确人名 | 0/2 正确更新 | 2/2 正确更新。旧归属撤回和新归属在同一事务生效 |
+| 取消、未确认、或已换话题 | 5/5 保留原值 | 5/5 保留原值；重复提交无额外修订 |
+
+实现依据是 Rasa 的澄清、更正和取消流程，LangGraph 的确认前隔离副作用，以及 clarify skill 的一次只问一个关键问题。Vela 根据会话内用户亲自陈述的住址列出候选。只有实际问过对应问题，后续短答才与该问题关联。只说一个新的裸人名时，还需对包含人物和地点的复述明确答“对”。确认过程不单独落盘，会话结束时按最终话轮重新验证。当前支持的是已识别的人名、住址和明确的更正措辞。语音转录或模型改写了澄清问题时，无法匹配的短答会被放弃。[Rasa](https://rasa.com/docs/reference/primitives/patterns/) · [LangGraph](https://docs.langchain.com/oss/python/langgraph/interrupts) · [clarify skill](https://www.skills.sh/tacsiazuma/skills/clarify)
+
+正常 Flutter 文字入口经临时 HTTP 服务，在 40 条插话后完成 Dora → Doris 的两次提问与确认，数据库保存四条观测。Live 已声明澄清工具，真实语音中是否按需调用仍待设备验收。[冻结样例](../backend/eval/long/clarification_cases.json) · [首次记录](../backend/eval/long/clarification-first.json) · [逐分支实测](../backend/eval/long/clarification-replay.json)
