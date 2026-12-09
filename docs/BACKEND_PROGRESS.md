@@ -2,6 +2,10 @@
 
 ## 单人生产 V1 收尾
 
+**2026-12-10 设备运行时个人服务凭据。** 旧版从编译参数读取个人令牌，轮换后需要重新打包。Windows 和 Android 现在从设置的「个人记忆服务」验证 `/v1/ready` 后，将地址与令牌作为一个条目存入 `flutter_secure_storage`。错误令牌保留原配置。通话或挂断保存期间无法更换服务。清除此设备连接后重开应用仍断开；个人服务主机和其他设备可继续使用。开发构建可沿用既有编译参数，发布构建只使用运行时配置。[安全存储插件](https://pub.dev/packages/flutter_secure_storage) · [Flutter 包内凭据说明](https://docs.flutter.dev/deployment/obfuscate) · [Android 备份规则](https://developer.android.com/identity/data/autobackup)
+
+Windows 测试使用真实 DPAPI 与独立临时目录，经过本机 HTTP 检查首次保存、保存在磁盘上的内容、错误令牌、轮换、重建控制器读取和清除后重开。Flutter 静态分析通过，常规 95 项通过、9 项需专用环境。Android release APK 已实际构建。解包检查 433 个条目和 3 份 Dart 原生库，均未找到作为编译令牌传入的合成标记，三份库均找到安全存储键名作正对照。清单包含云备份与设备迁移排除配置。APK 沿用工程的调试签名，正式签名密钥由本人保管。Windows 桌面发布构建因缺少 Flutter 可用的 Visual Studio C++ 工具链未生成，两端真实设备上的配置、清除与访问仍待联调。[可复跑用例](../test/personal_service_test.dart)
+
 **2026-12-10 联调候选 `11109e1`。** 在同一干净 Git 提交上执行 `backend/eval/suite.py --pg-container vela-rc-pg-1210 --with-voice-replay --with-personal-stack`，全部 **56/56 组通过，1121.2 秒**。Flutter 静态分析通过，常规测试 93 项通过、9 项有专用环境要求；另跑真实 Flutter → HTTP → PostgreSQL 的 14/14 项集成。另在隔离 PostgreSQL 18.6 实例复跑 8 项时态 SQL 检查，全部通过。临时测试栈及专用评测容器已清理。
 
 240 条中英发言中的事实准确写入 26/26。在含 4,802 个词条的独立通话里，保存用时 5.43 秒，八条保留原句包含本人先说的 “I kept putting it off.”。词条原句的角色、措辞、来源或未知 14/14。37 轮后的模糊更名、六组中英语音协议回放、挂断等待写入时停机、恢复库接管与退回、已撤销令牌拒绝读写、模型和数据库离线两类故障都通过。生产代码提交依次为 `a77ecf0`（恢复库切换）、`9c200d4`（固定模型安装）、`ef50c82`（令牌轮换）、`efe1862`（模型断线）和 `11109e1`（发布依赖）。合成语音对端运行在本机。目标主机异盘副本、手机私网入口、两端凭据保管、真实 Gemini 及约一小时通话列为待签收。[收尾范围与剩余估算](BACKEND_PLAN.md#单人生产-v1-的收尾范围) · [全量验收入口](../backend/eval/suite.py)
@@ -343,7 +347,7 @@ python backend/ops/personal.py stop
 
 新库首次启动会生成密码和单人令牌。把当前用户目录 `%LOCALAPPDATA%\Vela\vela-personal\service.json` 与数据库备份分别保管。该文件含明文凭据，Flutter 专用的 `client.json` 只含回环地址和访问令牌。启动器从主机用该令牌检查数据库、提取模型和向量模型都已就绪再报告成功。两个并发的启停操作会互斥。[Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/) · [docker-compose skill](https://www.skills.sh/danieldxd/myapp-skills/docker-compose)
 
-**撤销旧设备的访问。** 在个人服务主机执行 `python backend/ops/personal.py rotate-token`。运行中的 API 先完成已经接收的请求，随后移除持有旧令牌的 API 容器，生成新的随机令牌并以原数据库启动。服务原本已停时只轮换配置，下次普通启动生效。若轮换完成后启动失败，修复依赖并执行普通 `start`。使用当次新生成的 `client.json` 更新仍由本人持有的两台设备，同时更新单独保管的主机配置备份。现有客户端从编译配置获得个人令牌，联调包需重新提供该配置。此操作只轮换 Vela 访问令牌，Google 项目密钥由其签发方管理。[OWASP 凭据生命周期](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html) · [Compose 服务重建](https://docs.docker.com/reference/cli/docker/compose/up/)
+**撤销旧设备的访问。** 在个人服务主机执行 `python backend/ops/personal.py rotate-token`。运行中的 API 先完成已经接收的请求，随后移除持有旧令牌的 API 容器，生成新的随机令牌并以原数据库启动。服务原本已停时只轮换配置，下次普通启动生效。若轮换完成后启动失败，修复依赖并执行普通 `start`。使用当次新生成的 `client.json` 更新仍由本人持有的两台设备，同时更新单独保管的主机配置备份。在 Windows 和 Android 的设置页打开「个人记忆服务」，输入地址和新令牌，再选「验证并保存」。手机使用已授权的 HTTPS 地址。清除本机连接可立即断开，服务端撤销使用上述轮换命令。此操作只轮换 Vela 访问令牌，Google 项目密钥由其签发方管理。[OWASP 凭据生命周期](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html) · [Compose 服务重建](https://docs.docker.com/reference/cli/docker/compose/up/)
 
 2026-12-10 的隔离 Compose 演练在服务运行时和停机后各轮换一次。旧版没有轮换入口。新版两次均拒绝旧令牌读原句及写词条（401），新令牌能读原三条原句、两跳人物关系和相同指纹的回执，被拒的词条未出现。离线轮换没有启动容器，普通启动后撤销仍有效。数据库密码与活动库名保持一致。[测试入口](../backend/eval/personal_stack.py)
 

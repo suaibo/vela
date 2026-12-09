@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/services.dart';
 
 import 'screens/home_shell.dart';
+import 'data/personal_service_credentials.dart';
 import 'state/vela_controller.dart';
 import 'theme/vela_theme.dart';
 import 'widgets/vela_lottie_orb.dart';
@@ -34,7 +36,11 @@ class _VelaAppState extends State<VelaApp> {
   void initState() {
     super.initState();
     _ownsController = widget.controller == null;
-    _controller = widget.controller ?? VelaController();
+    final nativePersonal = !kIsWeb && (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.windows);
+    _controller = widget.controller ?? VelaController(
+      personalCredentials: nativePersonal ? const PersonalServiceCredentials() : null,
+    );
     _controller.initialize();
   }
 

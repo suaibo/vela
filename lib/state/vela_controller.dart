@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../data/vela_storage.dart';
+import '../data/personal_service_credentials.dart';
 import '../models/vela_models.dart';
 import '../services/audio_engine.dart';
 import '../services/demo_companion_engine.dart';
@@ -40,6 +41,7 @@ class VelaController extends ChangeNotifier {
     GeminiLiveService? liveService,
     GeminiRestService? restService,
     MemoryBackend? memoryBackend,
+    PersonalServiceCredentials? personalCredentials,
     VelaAudioEngine? audioEngine,
     DemoCompanionEngine? demoEngine,
     VelaSpeechSynthesizer? speechSynthesizer,
@@ -47,6 +49,7 @@ class VelaController extends ChangeNotifier {
   }) : _storage = storage ?? createPlatformVelaStorage(),
        _liveService = liveService ?? GeminiLiveService(),
        _restService = restService ?? GeminiRestService(),
+       _personalCredentials = personalCredentials,
        _memoryBackend = memoryBackend ?? MemoryBackend(),
        _audioEngine = audioEngine ?? VelaAudioEngine(),
        _demoEngine = demoEngine ?? DemoCompanionEngine(),
@@ -57,7 +60,11 @@ class VelaController extends ChangeNotifier {
   final VelaStorage _storage;
   final GeminiLiveService _liveService;
   final GeminiRestService _restService;
-  final MemoryBackend _memoryBackend;
+  MemoryBackend _memoryBackend;
+  final PersonalServiceCredentials? _personalCredentials;
+  bool _changingService = false;
+  bool get supportsServiceSettings => _personalCredentials != null;
+  String get personalServiceUrl => _memoryBackend.baseUrl;
   Future<SessionReflectionBundle?>? _closingSession;
   bool _useBackend = false;
   List<VocabItem> _sessionVocab = const [];
@@ -251,6 +258,20 @@ class VelaController extends ChangeNotifier {
     _episodes = await _storage.loadEpisodes();
     _dailyProgress = await _storage.loadDailyProgress();
     _settings = await _storage.loadSettings();
+    if (_personalCredentials != null) {
+      try {
+        final saved = await _personalCredentials.read();
+        if (saved != null) {
+          final origin = saved.url.isEmpty && saved.token.isEmpty ? '' : MemoryBackend.serviceOrigin(saved.url);
+          _memoryBackend.close();
+          _memoryBackend = MemoryBackend(baseUrl: origin, token: saved.token);
+        }
+      } catch (_) {
+        _memoryBackend.close();
+        _memoryBackend = MemoryBackend(baseUrl: '', token: '');
+        _lastError = '无法读取个人服务配置，请在设置中重新连接。';
+      }
+    }
     if (_usesSharedVocab) {
       await _refreshSharedVocab();
       await _reconcilePendingReceipts();
@@ -316,7 +337,7 @@ class VelaController extends ChangeNotifier {
     if (scenario != null) {
       _activeDemoScenario = scenario;
     }
-    if (_isSessionActive || _closingSession != null) return;
+    if (_isSessionActive || _closingSession != null || _changingService) return;
     _sessionId = _uuid.v4();
     _useBackend = _memoryBackend.enabled && !isDemoMode;
     _sessionVocab = activeTodayVocab.where((v) => !v.id.startsWith('seed_')).take(3).toList();
@@ -1344,10 +1365,12 @@ class VelaController extends ChangeNotifier {
   // --- Vocabulary CRUD ---
 
   Future<void> _refreshSharedVocab() async {
+    final backend = _memoryBackend;
     try {
-      _sharedVocab = await _memoryBackend.vocabularyTargets();
+      final items = await backend.vocabularyTargets();
+      if (backend == _memoryBackend) _sharedVocab = items;
     } catch (_) {
-      _lastError = '个人词单暂时无法读取，可以继续聊天。';
+      if (backend == _memoryBackend) _lastError = '个人词单暂时无法读取，可以继续聊天。';
     }
     _safeNotify();
   }
@@ -1450,6 +1473,45 @@ class VelaController extends ChangeNotifier {
   }
 
   // --- Settings & Data Management ---
+
+  /// Passing no endpoint disconnects this device. Changes take effect after
+  /// the secure write succeeds, so a failed rotation preserves the old pair.
+  Future<void> configurePersonalService({String? url, String token = ''}) async {
+    final store = _personalCredentials;
+    if (store == null || !_isInitialized || _isDisposed || _isSessionActive ||
+        _closingSession != null || _changingService) {
+      throw StateError('请在通话与保存结束后更换个人服务。');
+    }
+    final origin = url == null ? '' : MemoryBackend.serviceOrigin(url);
+    final bearer = token.trim();
+    if (url != null && !RegExp(r'^[!-~]+$').hasMatch(bearer)) {
+      throw const FormatException('请输入个人服务访问令牌。');
+    }
+    _changingService = true;
+    final next = MemoryBackend(baseUrl: origin, token: bearer);
+    try {
+      if (url == null) {
+        await store.clear();
+      } else {
+        await next.checkConnection();
+        await store.write(origin, bearer);
+      }
+      if (_isDisposed) return;
+      _memoryBackend.close();
+      _memoryBackend = next;
+      _useBackend = false;
+      _sessionVocab = const [];
+      _sharedVocab = [];
+      _safeNotify();
+      if (_usesSharedVocab) {
+        await _refreshSharedVocab();
+        await _reconcilePendingReceipts();
+      }
+    } finally {
+      if (_memoryBackend != next) next.close();
+      _changingService = false;
+    }
+  }
 
   Future<void> updateSettings(AppSettings next) async {
     final previouslyShared = _usesSharedVocab;

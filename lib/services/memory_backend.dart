@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:http/http.dart' as http;
 
 import '../models/vela_models.dart';
@@ -17,8 +18,8 @@ class _InvalidReceipt extends FormatException {
 
 class MemoryBackend {
   MemoryBackend({
-    this.baseUrl = const String.fromEnvironment('VELA_MEMORY_URL'),
-    this.token = const String.fromEnvironment('VELA_MEMORY_TOKEN'),
+    this.baseUrl = kDebugMode ? const String.fromEnvironment('VELA_MEMORY_URL') : '',
+    this.token = kDebugMode ? const String.fromEnvironment('VELA_MEMORY_TOKEN') : '',
     http.Client? client,
   }) : _client = client ?? http.Client();
 
@@ -26,6 +27,25 @@ class MemoryBackend {
   final String token;
   final http.Client _client;
   bool get enabled => baseUrl.isNotEmpty && token.isNotEmpty;
+
+  static String serviceOrigin(String input) {
+    final uri = Uri.tryParse(input.trim());
+    if (uri == null || uri.host.isEmpty || uri.authority.contains('@') ||
+        uri.hasQuery || uri.hasFragment || (uri.path.isNotEmpty && uri.path != '/') ||
+        !(uri.scheme == 'https' || (uri.scheme == 'http' &&
+            {'127.0.0.1', 'localhost', '::1'}.contains(uri.host)))) {
+      throw const FormatException('请输入个人服务的 HTTPS 地址，本机调试可用回环地址。');
+    }
+    return uri.origin;
+  }
+
+  Future<void> checkConnection() async {
+    final response = _json(await _send('GET', '/v1/ready', const Duration(seconds: 12)));
+    if (response['database'] != true || response['extraction'] != true ||
+        response['embedding'] != true) {
+      throw StateError('个人服务尚未就绪。');
+    }
+  }
 
   static VocabItem _vocabularyItem(Map<String, dynamic> row) => VocabItem(
         id: 'shared_${row['term']}', word: row['term'] as String,

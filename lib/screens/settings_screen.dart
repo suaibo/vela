@@ -21,6 +21,61 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
+class _PersonalServiceDialog extends StatefulWidget {
+  const _PersonalServiceDialog({required this.controller});
+  final VelaController controller;
+
+  @override
+  State<_PersonalServiceDialog> createState() => _PersonalServiceDialogState();
+}
+
+class _PersonalServiceDialogState extends State<_PersonalServiceDialog> {
+  late final url = TextEditingController(text: widget.controller.personalServiceUrl);
+  final token = TextEditingController();
+  bool busy = false;
+  String? error;
+
+  @override
+  void dispose() {
+    url.dispose();
+    token.dispose();
+    super.dispose();
+  }
+
+  Future<void> save({bool clear = false}) async {
+    setState(() { busy = true; error = null; });
+    try {
+      await widget.controller.configurePersonalService(url: clear ? null : url.text, token: clear ? '' : token.text);
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = clear ? '清除失败，请在通话结束后重试。'
+              : '连接失败。请核对服务地址、访问令牌和主机状态，并在通话结束后重试。';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('个人记忆服务'),
+    content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      TextField(controller: url, enabled: !busy, keyboardType: TextInputType.url,
+          decoration: const InputDecoration(labelText: '服务地址')),
+      TextField(controller: token, enabled: !busy, obscureText: true, autocorrect: false,
+          enableSuggestions: false, decoration: const InputDecoration(labelText: '个人服务访问令牌')),
+      if (error != null) Text(error!),
+    ])),
+    actions: [
+      TextButton(onPressed: busy ? null : () => save(clear: true), child: const Text('清除此设备连接')),
+      TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: const Text('取消')),
+      FilledButton(onPressed: busy ? null : () => save(), child: Text(busy ? '处理中…' : '验证并保存')),
+    ],
+  );
+}
+
 class _SettingsScreenState extends State<SettingsScreen>
     with SingleTickerProviderStateMixin {
   late final TextEditingController _apiKeyCtrl;
@@ -220,6 +275,18 @@ class _SettingsScreenState extends State<SettingsScreen>
                 // Section 1: Gemini Live & Proxy Config
                 _buildConnectionCard(context, c, s, p),
                 const SizedBox(height: 18),
+                if (c.supportsServiceSettings) ...[
+                  ListTile(
+                    title: const Text('个人记忆服务'),
+                    subtitle: Text(c.personalServiceUrl.isEmpty ? '未连接' : c.personalServiceUrl),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => _PersonalServiceDialog(controller: c),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                ],
 
                 // Section 2: Companion Persona & Editorial Theme
                 _buildPersonaAndThemeCard(context, c, s, p),
