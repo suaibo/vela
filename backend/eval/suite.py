@@ -54,6 +54,7 @@ def run_all(container, *, with_voice_replay=False, with_personal_stack=False):
     check("hour with full vocabulary shelf", [*python, HERE / "long/dense_hour.py", "--full-shelf"])
     with TemporaryDirectory() as folder:
         dest = Path(folder)
+        check("frontend HTTP contract", [*python, HERE / "client_smoke.py", "--frontend-contract", dest / "http.json"])
         for script, args, golden, fields in (
             ("clarification_bench", ["--service"], "clarification-replay.json",
              ("asked_candidates", "correct_state", "stored", "events")),

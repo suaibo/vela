@@ -1,0 +1,784 @@
+[
+  {
+    "label": "ready",
+    "method": "GET",
+    "path": "/v1/ready",
+    "status": 200,
+    "response": {
+      "database": true,
+      "extraction": true,
+      "embedding": true
+    }
+  },
+  {
+    "label": "owner token missing",
+    "method": "GET",
+    "path": "/v1/facts",
+    "status": 401,
+    "response": {
+      "detail": "Memory access denied"
+    }
+  },
+  {
+    "label": "fresh memories",
+    "method": "GET",
+    "path": "/v1/facts",
+    "status": 200,
+    "response": {
+      "items": [],
+      "next": null
+    }
+  },
+  {
+    "label": "exam catalog",
+    "method": "GET",
+    "path": "/v1/vocab/catalog?q=sustain&limit=1",
+    "status": 200,
+    "response": {
+      "source": "ECDICT ky @ 39cfb967",
+      "total": 1,
+      "items": [
+        {
+          "word": "sustain",
+          "phonetic": "sә'stein",
+          "meaning_zh": "vt. 承受, 支持, 供养, 继续, 忍受, 蒙受, 证实, 准许 / [电] 持续",
+          "forms": "sustained|sustaining|sustains"
+        }
+      ],
+      "next_offset": null
+    }
+  },
+  {
+    "label": "choose a phrase",
+    "method": "PUT",
+    "path": "/v1/vocab/targets/put%20off",
+    "status": 200,
+    "response": {
+      "term": "put off",
+      "meaning_zh": "推迟",
+      "phonetic": "",
+      "example_en": "",
+      "selected": true,
+      "self_status": "queued",
+      "created_at": "2026-12-09T15:56:58.364648+00:00",
+      "updated_at": "2026-12-09T15:56:58.364648+00:00",
+      "source": "custom",
+      "chat_gloss_zh": "推迟"
+    },
+    "request": {
+      "meaning_zh": "推迟",
+      "selected": true
+    }
+  },
+  {
+    "label": "personal word list",
+    "method": "GET",
+    "path": "/v1/vocab/targets?limit=25",
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "term": "put off",
+          "meaning_zh": "推迟",
+          "phonetic": "",
+          "example_en": "",
+          "selected": true,
+          "self_status": "queued",
+          "created_at": "2026-12-09T15:56:58.364648+00:00",
+          "updated_at": "2026-12-09T15:56:58.364648+00:00",
+          "planned_sessions": 0,
+          "assistant_sessions": 0,
+          "asked_sessions": 0,
+          "repeated_sessions": 0,
+          "used_sessions": 0,
+          "last_practiced_at": null,
+          "assistant_context_sessions": 0,
+          "assistant_teaching_sessions": 0,
+          "unclassified_sessions": 0,
+          "source": "custom",
+          "chat_gloss_zh": "推迟"
+        }
+      ],
+      "next": null
+    }
+  },
+  {
+    "label": "call plan",
+    "method": "GET",
+    "path": "/v1/vocab/plan",
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "term": "put off",
+          "meaning_zh": "推迟",
+          "phonetic": "",
+          "example_en": "",
+          "selected": true,
+          "self_status": "queued",
+          "created_at": "2026-12-09T15:56:58.364648+00:00",
+          "updated_at": "2026-12-09T15:56:58.364648+00:00",
+          "planned_sessions": 0,
+          "assistant_sessions": 0,
+          "asked_sessions": 0,
+          "repeated_sessions": 0,
+          "used_sessions": 0,
+          "last_practiced_at": null,
+          "assistant_context_sessions": 0,
+          "assistant_teaching_sessions": 0,
+          "unclassified_sessions": 0,
+          "source": "custom",
+          "chat_gloss_zh": "推迟"
+        }
+      ]
+    }
+  },
+  {
+    "label": "clarify before changing a name",
+    "method": "POST",
+    "path": "/v1/clarification",
+    "status": 200,
+    "response": {
+      "message": "你指的是哪位，Marta、Nina？",
+      "is_question": true
+    },
+    "request": {
+      "turns": [
+        {
+          "role": "user",
+          "text": "Marta lives in Lund. Nina lives in Bern.",
+          "at": "2026-12-09T15:56:58.396845+00:00"
+        },
+        {
+          "role": "user",
+          "text": "刚才那个名字说错了。",
+          "at": "2026-12-09T15:56:58.396846+00:00"
+        }
+      ]
+    }
+  },
+  {
+    "label": "borrow wording on request",
+    "method": "POST",
+    "path": "/v1/vocab/wording",
+    "status": 200,
+    "response": {
+      "status": "fragment",
+      "fragment": "put off my appointment"
+    },
+    "request": {
+      "utterance": "往后拖，用英语怎么说？",
+      "context": "The clinic kept reminding me to book my annual checkup. It was weeks before I made an appointment."
+    }
+  },
+  {
+    "label": "hang up",
+    "method": "PUT",
+    "path": "/v1/sessions/944ebf03-8787-47e0-a27c-ac1d972329d7",
+    "status": 200,
+    "response": {
+      "saved": 2
+    },
+    "request": {
+      "practice_terms": [
+        "put off"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "text": "Mae lives in Lima. Mae is my speaking partner.",
+          "at": "2026-12-09T15:56:59.392842+00:00"
+        },
+        {
+          "role": "user",
+          "text": "本来想报名，结果又拖到最后一天。",
+          "at": "2026-12-09T15:56:59.392843+00:00"
+        },
+        {
+          "role": "assistant",
+          "text": "What made you put it off?",
+          "at": "2026-12-09T15:56:59.392844+00:00"
+        },
+        {
+          "role": "user",
+          "text": "Yeah, I put it off.",
+          "at": "2026-12-09T15:56:59.392845+00:00"
+        }
+      ]
+    }
+  },
+  {
+    "label": "hang up replay",
+    "method": "PUT",
+    "path": "/v1/sessions/944ebf03-8787-47e0-a27c-ac1d972329d7",
+    "status": 200,
+    "response": {
+      "saved": 2
+    },
+    "request": {
+      "practice_terms": [
+        "put off"
+      ],
+      "turns": [
+        {
+          "role": "user",
+          "text": "Mae lives in Lima. Mae is my speaking partner.",
+          "at": "2026-12-09T15:56:59.392842+00:00"
+        },
+        {
+          "role": "user",
+          "text": "本来想报名，结果又拖到最后一天。",
+          "at": "2026-12-09T15:56:59.392843+00:00"
+        },
+        {
+          "role": "assistant",
+          "text": "What made you put it off?",
+          "at": "2026-12-09T15:56:59.392844+00:00"
+        },
+        {
+          "role": "user",
+          "text": "Yeah, I put it off.",
+          "at": "2026-12-09T15:56:59.392845+00:00"
+        }
+      ]
+    }
+  },
+  {
+    "label": "read receipt",
+    "method": "GET",
+    "path": "/v1/sessions/944ebf03-8787-47e0-a27c-ac1d972329d7/receipt",
+    "status": 200,
+    "response": {
+      "saved": 2
+    },
+    "Vela-Submission-SHA256": "eeaec6e7f79d4e7d9c7a9ea89de168dd17791ddc38768d8a53969796bea1cf31"
+  },
+  {
+    "label": "reopen after lost reply",
+    "method": "POST",
+    "path": "/v1/sessions/receipts",
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "session": "944ebf03-8787-47e0-a27c-ac1d972329d7",
+          "digest": "eeaec6e7f79d4e7d9c7a9ea89de168dd17791ddc38768d8a53969796bea1cf31",
+          "saved": 2,
+          "limited_turns": 0
+        }
+      ]
+    },
+    "request": {
+      "sessions": [
+        "944ebf03-8787-47e0-a27c-ac1d972329d7"
+      ]
+    }
+  },
+  {
+    "label": "leave out of next plan",
+    "method": "PUT",
+    "path": "/v1/vocab/targets/put%20off",
+    "status": 200,
+    "response": {
+      "term": "put off",
+      "meaning_zh": "推迟",
+      "phonetic": "",
+      "example_en": "",
+      "selected": false,
+      "self_status": "queued",
+      "created_at": "2026-12-09T15:56:58.364648+00:00",
+      "updated_at": "2026-12-09T15:57:00.806216+00:00",
+      "source": "custom",
+      "chat_gloss_zh": "推迟"
+    },
+    "request": {
+      "meaning_zh": "推迟",
+      "selected": false
+    }
+  },
+  {
+    "label": "empty plan",
+    "method": "GET",
+    "path": "/v1/vocab/plan",
+    "status": 200,
+    "response": {
+      "items": []
+    }
+  },
+  {
+    "label": "checkup and requested wording",
+    "method": "PUT",
+    "path": "/v1/sessions/86a0147e-032e-45b0-980b-abe8dcb26f78",
+    "status": 200,
+    "response": {
+      "saved": 0
+    },
+    "request": {
+      "practice_terms": [],
+      "turns": [
+        {
+          "role": "user",
+          "text": "I finally booked my checkup. I kept putting it off.",
+          "at": "2026-12-09T15:57:00.822703+00:00"
+        },
+        {
+          "role": "user",
+          "text": "I had to… 喘口气，用英语怎么接？",
+          "at": "2026-12-09T15:57:00.822704+00:00"
+        },
+        {
+          "role": "assistant",
+          "text": "Catch my breath.",
+          "at": "2026-12-09T15:57:00.822705+00:00"
+        },
+        {
+          "role": "user",
+          "text": "What's the English for 暂缓？",
+          "at": "2026-12-09T15:57:00.822706+00:00"
+        },
+        {
+          "role": "assistant",
+          "text": "Postpone.",
+          "at": "2026-12-09T15:57:00.822707+00:00"
+        }
+      ]
+    }
+  },
+  {
+    "label": "practice by call",
+    "method": "GET",
+    "path": "/v1/vocab/targets/put%20off/practice",
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "session_id": "86a0147e-032e-45b0-980b-abe8dcb26f78",
+          "practiced_at": "2026-12-09T15:57:00.822707+00:00",
+          "assistant_mentioned": false,
+          "asked_meaning": false,
+          "repeated": false,
+          "used_in_sentence": true,
+          "assistant_contextual_use": false,
+          "assistant_teaching": false,
+          "planned": false
+        },
+        {
+          "session_id": "944ebf03-8787-47e0-a27c-ac1d972329d7",
+          "practiced_at": "2026-12-09T15:56:59.392845+00:00",
+          "assistant_mentioned": true,
+          "asked_meaning": false,
+          "repeated": true,
+          "used_in_sentence": false,
+          "assistant_contextual_use": true,
+          "assistant_teaching": false,
+          "planned": true
+        }
+      ]
+    }
+  },
+  {
+    "label": "who said each sentence",
+    "method": "GET",
+    "path": "/v1/vocab/targets/put%20off/examples",
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "id": "4d855530-fea4-4b7e-b5bd-69e55e9a764b",
+          "term": "put off",
+          "session_id": "86a0147e-032e-45b0-980b-abe8dcb26f78",
+          "spoken_at": "2026-12-09T15:57:00.822703+00:00",
+          "role": "user",
+          "kind": "user_first",
+          "sentence": "I kept putting it off.",
+          "topic": "体检",
+          "revision": 1,
+          "assistant_first": null
+        },
+        {
+          "id": "76bc3067-9173-4784-8582-23815562f39c",
+          "term": "put off",
+          "session_id": "944ebf03-8787-47e0-a27c-ac1d972329d7",
+          "spoken_at": "2026-12-09T15:56:59.392845+00:00",
+          "role": "user",
+          "kind": "user_followup",
+          "sentence": "Yeah, I put it off.",
+          "topic": "报名",
+          "revision": 1,
+          "assistant_first": null
+        },
+        {
+          "id": "5d0689d4-c67d-4a70-a36a-1585810adc84",
+          "term": "put off",
+          "session_id": "944ebf03-8787-47e0-a27c-ac1d972329d7",
+          "spoken_at": "2026-12-09T15:56:59.392844+00:00",
+          "role": "assistant",
+          "kind": "assistant_use",
+          "sentence": "What made you put it off?",
+          "topic": "报名",
+          "revision": 1,
+          "assistant_first": true
+        }
+      ],
+      "next_offset": null
+    }
+  },
+  {
+    "label": "edit my example",
+    "method": "PATCH",
+    "path": "/v1/vocab/targets/put%20off/examples/4d855530-fea4-4b7e-b5bd-69e55e9a764b",
+    "status": 200,
+    "response": {
+      "id": "4d855530-fea4-4b7e-b5bd-69e55e9a764b",
+      "term": "put off",
+      "session_id": "86a0147e-032e-45b0-980b-abe8dcb26f78",
+      "spoken_at": "2026-12-09T15:57:00.822703+00:00",
+      "role": "user",
+      "kind": "user_first",
+      "sentence": "I kept putting it off again.",
+      "topic": "体检",
+      "revision": 2,
+      "assistant_first": null
+    },
+    "request": {
+      "sentence": "I kept putting it off again.",
+      "revision": 1
+    }
+  },
+  {
+    "label": "stale example revision",
+    "method": "PATCH",
+    "path": "/v1/vocab/targets/put%20off/examples/4d855530-fea4-4b7e-b5bd-69e55e9a764b",
+    "status": 409,
+    "response": {
+      "detail": "Example changed on another device"
+    },
+    "request": {
+      "sentence": "I kept putting it off again.",
+      "revision": 1
+    }
+  },
+  {
+    "label": "invalid example",
+    "method": "PATCH",
+    "path": "/v1/vocab/targets/put%20off/examples/4d855530-fea4-4b7e-b5bd-69e55e9a764b",
+    "status": 422,
+    "response": {
+      "detail": "Expected one sentence containing the expression"
+    },
+    "request": {
+      "sentence": "Hello.",
+      "revision": 2
+    }
+  },
+  {
+    "label": "remove example",
+    "method": "DELETE",
+    "path": "/v1/vocab/targets/put%20off/examples/4d855530-fea4-4b7e-b5bd-69e55e9a764b",
+    "status": 204,
+    "response": null
+  },
+  {
+    "label": "phrases offered after I asked",
+    "method": "GET",
+    "path": "/v1/vocab/borrowed?session_id=86a0147e-032e-45b0-980b-abe8dcb26f78",
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "id": "58d5b6fc-fff5-4cab-b7b3-39c3413b496a",
+          "session_id": "86a0147e-032e-45b0-980b-abe8dcb26f78",
+          "offered_at": "2026-12-09T15:57:00.822707+00:00",
+          "fragment": "Postpone",
+          "term": "postpone",
+          "saved": false
+        },
+        {
+          "id": "6f9e4d5c-55a1-4339-bb82-00b4a99b54f8",
+          "session_id": "86a0147e-032e-45b0-980b-abe8dcb26f78",
+          "offered_at": "2026-12-09T15:57:00.822705+00:00",
+          "fragment": "Catch my breath",
+          "term": "catch my breath",
+          "saved": false
+        }
+      ]
+    }
+  },
+  {
+    "label": "dismiss a pending phrase",
+    "method": "DELETE",
+    "path": "/v1/vocab/borrowed/58d5b6fc-fff5-4cab-b7b3-39c3413b496a",
+    "status": 204,
+    "response": null
+  },
+  {
+    "label": "save offered phrase",
+    "method": "PUT",
+    "path": "/v1/vocab/borrowed/6f9e4d5c-55a1-4339-bb82-00b4a99b54f8/accept",
+    "status": 200,
+    "response": {
+      "term": "catch my breath",
+      "saved": true
+    }
+  },
+  {
+    "label": "source of saved phrase",
+    "method": "GET",
+    "path": "/v1/vocab/targets/catch%20my%20breath/borrowed",
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "id": "6f9e4d5c-55a1-4339-bb82-00b4a99b54f8",
+          "term": "catch my breath",
+          "fragment": "Catch my breath",
+          "offered_at": "2026-12-09T15:57:00.822705+00:00",
+          "session_id": "86a0147e-032e-45b0-980b-abe8dcb26f78",
+          "role": "assistant"
+        }
+      ],
+      "next_offset": null
+    }
+  },
+  {
+    "label": "review queue",
+    "method": "GET",
+    "path": "/v1/vocab/review",
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "term": "catch my breath",
+          "meaning_zh": "",
+          "phonetic": "",
+          "example_en": "",
+          "selected": true,
+          "self_status": "queued",
+          "created_at": "2026-12-09T15:57:00.954779+00:00",
+          "updated_at": "2026-12-09T15:57:00.954779+00:00",
+          "planned_sessions": 0,
+          "assistant_sessions": 0,
+          "asked_sessions": 0,
+          "repeated_sessions": 0,
+          "used_sessions": 0,
+          "last_practiced_at": null,
+          "assistant_context_sessions": 0,
+          "assistant_teaching_sessions": 0,
+          "unclassified_sessions": 0,
+          "last_review_id": null,
+          "due_at": null,
+          "reason": "new",
+          "source": "custom",
+          "chat_gloss_zh": ""
+        },
+        {
+          "term": "put off",
+          "meaning_zh": "推迟",
+          "phonetic": "",
+          "example_en": "",
+          "selected": false,
+          "self_status": "queued",
+          "created_at": "2026-12-09T15:56:58.364648+00:00",
+          "updated_at": "2026-12-09T15:57:00.806216+00:00",
+          "planned_sessions": 1,
+          "assistant_sessions": 1,
+          "asked_sessions": 0,
+          "repeated_sessions": 1,
+          "used_sessions": 1,
+          "last_practiced_at": "2026-12-09T15:56:59.392845+00:00",
+          "assistant_context_sessions": 1,
+          "assistant_teaching_sessions": 0,
+          "unclassified_sessions": 0,
+          "last_review_id": null,
+          "due_at": null,
+          "reason": "used_in_chat",
+          "source": "custom",
+          "chat_gloss_zh": "推迟"
+        }
+      ]
+    }
+  },
+  {
+    "label": "submit own rating",
+    "method": "PUT",
+    "path": "/v1/vocab/targets/put%20off/reviews/bc0db8f3-886a-4401-aa76-b905226eb9ca",
+    "status": 200,
+    "response": {
+      "term": "put off",
+      "review_id": "bc0db8f3-886a-4401-aa76-b905226eb9ca",
+      "previous_review": null,
+      "rating": "recalled",
+      "step": 1,
+      "reviewed_at": "2026-12-09T15:57:01.016456+00:00",
+      "due_at": "2026-12-10T15:57:01.016456+00:00"
+    },
+    "request": {
+      "rating": "recalled",
+      "previous_review": null
+    }
+  },
+  {
+    "label": "current personal memories",
+    "method": "GET",
+    "path": "/v1/facts",
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "version": "7076a6cf-5c07-5f93-a772-c3db7a75f2fe",
+          "key": "mae/home_city",
+          "value": "Lima",
+          "effective_at": "2026-12-09T15:56:59.392842+00:00",
+          "source_session": "944ebf03-8787-47e0-a27c-ac1d972329d7",
+          "revises": null
+        },
+        {
+          "version": "894c417d-1979-516c-8c79-421b005c8e8a",
+          "key": "user/practice_partner",
+          "value": "Mae",
+          "effective_at": "2026-12-09T15:56:59.392842+00:00",
+          "source_session": "944ebf03-8787-47e0-a27c-ac1d972329d7",
+          "revises": null
+        }
+      ],
+      "next": null
+    }
+  },
+  {
+    "label": "read current version",
+    "method": "GET",
+    "path": "/v1/facts/7076a6cf-5c07-5f93-a772-c3db7a75f2fe",
+    "status": 200,
+    "response": {
+      "version": "7076a6cf-5c07-5f93-a772-c3db7a75f2fe",
+      "key": "mae/home_city",
+      "value": "Lima",
+      "effective_at": "2026-12-09T15:56:59.392842+00:00",
+      "source_session": "944ebf03-8787-47e0-a27c-ac1d972329d7",
+      "revises": null
+    },
+    "ETag": "\"7076a6cf-5c07-5f93-a772-c3db7a75f2fe\""
+  },
+  {
+    "label": "missing edit condition",
+    "method": "PATCH",
+    "path": "/v1/facts/7076a6cf-5c07-5f93-a772-c3db7a75f2fe",
+    "status": 428,
+    "response": {
+      "detail": "A current fact version is required"
+    },
+    "request": {
+      "value": "Oslo"
+    }
+  },
+  {
+    "label": "owner correction",
+    "method": "PATCH",
+    "path": "/v1/facts/7076a6cf-5c07-5f93-a772-c3db7a75f2fe",
+    "status": 200,
+    "response": {
+      "version": "6043255c-f5d3-4d6b-8234-e8d4dd108312",
+      "key": "mae/home_city",
+      "value": "Oslo",
+      "effective_at": "2026-12-09T15:57:01.083803+00:00",
+      "source": "owner",
+      "revises": "7076a6cf-5c07-5f93-a772-c3db7a75f2fe"
+    },
+    "request": {
+      "value": "Oslo"
+    },
+    "if_match": "\"7076a6cf-5c07-5f93-a772-c3db7a75f2fe\"",
+    "ETag": "\"6043255c-f5d3-4d6b-8234-e8d4dd108312\""
+  },
+  {
+    "label": "fact revisions",
+    "method": "GET",
+    "path": "/v1/facts/7076a6cf-5c07-5f93-a772-c3db7a75f2fe/history",
+    "status": 200,
+    "response": {
+      "items": [
+        {
+          "version": "6043255c-f5d3-4d6b-8234-e8d4dd108312",
+          "key": "mae/home_city",
+          "value": "Oslo",
+          "effective_at": "2026-12-09T15:57:01.083803+00:00",
+          "source": "owner",
+          "revises": "7076a6cf-5c07-5f93-a772-c3db7a75f2fe"
+        },
+        {
+          "version": "7076a6cf-5c07-5f93-a772-c3db7a75f2fe",
+          "key": "mae/home_city",
+          "value": "Lima",
+          "effective_at": "2026-12-09T15:56:59.392842+00:00",
+          "source_session": "944ebf03-8787-47e0-a27c-ac1d972329d7",
+          "revises": null
+        }
+      ],
+      "next": null
+    }
+  },
+  {
+    "label": "stale edit from second device",
+    "method": "PATCH",
+    "path": "/v1/facts/7076a6cf-5c07-5f93-a772-c3db7a75f2fe",
+    "status": 412,
+    "response": {
+      "detail": "Fact has changed. Read its current version."
+    },
+    "request": {
+      "value": "Bern"
+    },
+    "if_match": "\"7076a6cf-5c07-5f93-a772-c3db7a75f2fe\""
+  },
+  {
+    "label": "two-hop recall",
+    "method": "POST",
+    "path": "/v1/recall",
+    "status": 200,
+    "response": {
+      "status": "found",
+      "answer": "Oslo",
+      "evidence": [
+        {
+          "source_session": "944ebf03-8787-47e0-a27c-ac1d972329d7",
+          "key": "user/practice_partner",
+          "value": "Mae"
+        },
+        {
+          "source": "owner",
+          "key": "mae/home_city",
+          "value": "Oslo"
+        }
+      ]
+    },
+    "request": {
+      "question": "我现在的口语搭档住哪儿？"
+    }
+  },
+  {
+    "label": "forget this fact",
+    "method": "DELETE",
+    "path": "/v1/facts/7076a6cf-5c07-5f93-a772-c3db7a75f2fe",
+    "status": 204,
+    "response": null,
+    "if_match": "\"6043255c-f5d3-4d6b-8234-e8d4dd108312\""
+  },
+  {
+    "label": "deleted fact",
+    "method": "GET",
+    "path": "/v1/facts/7076a6cf-5c07-5f93-a772-c3db7a75f2fe",
+    "status": 404,
+    "response": {
+      "detail": "Unknown fact"
+    }
+  },
+  {
+    "label": "remove word",
+    "method": "DELETE",
+    "path": "/v1/vocab/targets/put%20off",
+    "status": 200,
+    "response": {
+      "removed": true
+    }
+  }
+]

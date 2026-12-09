@@ -37,7 +37,7 @@ def verify_voice_probe(db, sessions, language, stop_after):
     print(f"PASS: PostgreSQL facts and original sources in {sessions} call(s) ending after {stop_after}")
 
 
-def run(voice_probe=None, language="zh", stop_after="cue", wording_probe=None, topic="checkup"):
+def run(voice_probe=None, language="zh", stop_after="cue", wording_probe=None, topic="checkup", frontend_contract=None):
     if "google-free-project" in (voice_probe, wording_probe) and not os.environ.get("GEMINI_API_KEY", "").strip():
         raise SystemExit("Google probe requires GEMINI_API_KEY from a verified free project; no call started.")
     base = "postgresql://postgres@127.0.0.1:56438/"
@@ -69,6 +69,10 @@ def run(voice_probe=None, language="zh", stop_after="cue", wording_probe=None, t
                         time.sleep(.1)
                 else:
                     raise RuntimeError("Memory API startup timed out")
+                if frontend_contract is not None:
+                    from frontend_contract import capture
+                    capture(f"http://127.0.0.1:{port}", token, frontend_contract)
+                    return
                 with tempfile.TemporaryDirectory() as folder:
                     config = Path(folder, "test.json")
                     settings = {"VELA_TEST_MEMORY_URL": f"http://127.0.0.1:{port}", "VELA_TEST_MEMORY_TOKEN": token}
@@ -145,6 +149,8 @@ def run(voice_probe=None, language="zh", stop_after="cue", wording_probe=None, t
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     probes = parser.add_mutually_exclusive_group()
+    probes.add_argument("--frontend-contract", type=Path, metavar="OUTPUT",
+                        help="Write synthetic frontend request/response examples from a disposable local API")
     probes.add_argument("--voice-probe", choices=("replay", "google-free-project"),
                         help="Test a synthetic cue. Select google-free-project only after verifying free API use.")
     probes.add_argument("--wording-probe", choices=("replay", "google-free-project"),
@@ -158,4 +164,4 @@ if __name__ == "__main__":
         parser.error("--stop-after requires --voice-probe")
     if args.topic and args.wording_probe != "google-free-project":
         parser.error("--topic selects one Google wording probe; replay exercises both topics")
-    run(args.voice_probe, args.language, args.stop_after, args.wording_probe, args.topic or "checkup")
+    run(args.voice_probe, args.language, args.stop_after, args.wording_probe, args.topic or "checkup", args.frontend_contract)
