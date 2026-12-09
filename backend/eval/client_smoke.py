@@ -56,9 +56,10 @@ def run():
                                     "test/core_services_test.dart", "--name",
                                     "personal memory saves once|personal backend asks|spoken clarification saves"], cwd=ROOT, check=True)
                 with psycopg.connect(base + name) as db:
-                    assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 4
-                    assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 15
-                    for who, row in [("mira", ("York",)), ("mina", None), ("lara", (None,)), ("laura", ("York",))]:
+                    assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 5
+                    assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 21
+                    for who, row in [("mira", ("York",)), ("mina", None), ("lara", (None,)), ("laura", ("York",)),
+                                     ("sara", (None,)), ("sera", ("York",))]:
                         assert db.execute("SELECT fact_value FROM vela.latest_revision(%s,now())",
                                           (who + "/home_city",)).fetchone() == row
                     assert db.execute("SELECT fact_value FROM vela.latest_revision('dora/home_city',now())").fetchone() == (None,)

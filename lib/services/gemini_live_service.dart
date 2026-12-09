@@ -62,9 +62,10 @@ final class GeminiLiveTextPartEvent extends GeminiLiveEvent {
 }
 
 final class GeminiLiveInputTranscriptEvent extends GeminiLiveEvent {
-  const GeminiLiveInputTranscriptEvent(this.text);
+  const GeminiLiveInputTranscriptEvent(this.text, {this.finished = false});
 
   final String text;
+  final bool finished;
 }
 
 final class GeminiLiveOutputTranscriptEvent extends GeminiLiveEvent {
@@ -304,8 +305,9 @@ class GeminiLiveService {
       final inputTranscript = serverContent['inputTranscription'];
       if (inputTranscript is Map<String, dynamic>) {
         final text = inputTranscript['text']?.toString() ?? '';
-        if (text.isNotEmpty) {
-          results.add(GeminiLiveInputTranscriptEvent(text));
+        final finished = inputTranscript['finished'] == true;
+        if (text.isNotEmpty || finished) {
+          results.add(GeminiLiveInputTranscriptEvent(text, finished: finished));
         }
       }
 

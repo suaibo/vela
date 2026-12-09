@@ -145,6 +145,8 @@ flutter test --no-pub
 
 两场测试都在两位不同城市的人名和搭档关系之后插入 37 轮中英问答。使用 Flutter 生产控制器、模拟 Live 协议事件、实际 HTTP 和 PostgreSQL。第一场问清 Mira 与候选新名 Mina，收到“对。”的字幕片段后立即挂断。旧版仍写出 6 次事实变动，错误地改了名字；修复后只写最初的 3 条，Mira 仍住 York，Mina 没有住址。第二场对 Lara → Laura 给出相同回复并收到话轮完成事件，写出 6 次变动，旧住址已撤回，Laura 住 York。这两场与原有文字、跨场回忆场景合计产生 4 份回执、15 条事实观测。真实 Gemini 是否会在恰当时机主动调用工具，仍须单独实测。[测试入口](../backend/eval/client_smoke.py)
 
+随后单测用户已经说完、模型仍在回答的分支。Google SDK 的输入转写可以单独标记 `finished`，Google ADK 也按输入转写完成信号处理用户话语。实测旧版把“对。”加空文本完成帧当成未确认，Sara → Sera 漏改，只保存了开头的 3 次观测。现在收到输入完成信号就结束该段用户字幕，保留模型仍在生成的状态。缺少该信号的连接沿用整轮完成边界。相同输入复测保存 6 条，Sara 的旧住址撤回，Sera 住 York。三种挂断时机分别得到 3、6、6 条。含其他两场的本机 HTTP 测试共 5/5，数据库有 5 份回执和 21 条观测。这里验证的是接收到相应事件时的行为，具体模型是否发送该可选标志取决于真实连接。[Google SDK 字段](https://googleapis.github.io/js-genai/release_docs/interfaces/types.Transcription.html) · [Google ADK 实现](https://github.com/google/adk-python/blob/main/src/google/adk/models/gemini_llm_connection.py)
+
 ## 只知道搭档名字时的澄清
 
 此前七条关系用例都给出了两个人的城市。新一组只说“Nina lives in Bern. Marta is my speaking partner.”，随后照旧插入 37 轮中英问答。实测旧版的五次澄清问句都漏掉 Marta。两条确认路径未能更正搭档，另三条保留原名，因此通话内和会后各为 3/5。五条都答“搭档住址未知”，单看城市会错把两次漏改也算成成功。

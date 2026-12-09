@@ -471,6 +471,10 @@ class VelaController extends ChangeNotifier {
 
       case GeminiLiveInputTranscriptEvent():
         _appendStreamingTurn(isUser: true, delta: event.text);
+        if (event.finished && _finalizeStreamingTurns(userOnly: true)) {
+          unawaited(_recordProgressIncrement(addedTurns: 1));
+          _safeNotify();
+        }
 
       case GeminiLiveOutputTranscriptEvent():
         _orbState = OrbState.speaking;
@@ -529,11 +533,11 @@ class VelaController extends ChangeNotifier {
     _safeNotify();
   }
 
-  bool _finalizeStreamingTurns({bool interrupted = false}) {
+  bool _finalizeStreamingTurns({bool interrupted = false, bool userOnly = false}) {
     var finalizedUserTurn = false;
     for (var i = 0; i < _currentTranscript.length; i++) {
       final turn = _currentTranscript[i];
-      if (!turn.isStreaming) continue;
+      if (!turn.isStreaming || (userOnly && !turn.isUser)) continue;
       if (interrupted && !isDemoMode) {
         _interruptedTurnIds.add(turn.id);
         _currentTranscript[i] = turn.copyWith(isStreaming: false);

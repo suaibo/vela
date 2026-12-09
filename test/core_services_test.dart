@@ -521,13 +521,15 @@ void main() {
   });
 
   group('GeminiLiveService auto-resume & GeminiRestService HTTP diagnostics', () {
-    for (final complete in [false, true]) {
-      test('spoken clarification saves only a completed confirmation (completed=$complete)', () async {
+    for (final boundary in ['interrupted', 'turnComplete', 'inputFinished']) {
+      test('spoken clarification saves only a completed confirmation ($boundary)', () async {
         const url = String.fromEnvironment('VELA_TEST_MEMORY_URL');
-        final original = complete ? 'Lara' : 'Mira';
-        final replacement = complete ? 'Laura' : 'Mina';
-        final second = complete ? 'Finn' : 'Ivan';
-        var at = DateTime.utc(2026, 2, complete ? 2 : 1);
+        final (original, replacement, second, day) = switch (boundary) {
+          'interrupted' => ('Mira', 'Mina', 'Ivan', 1),
+          'turnComplete' => ('Lara', 'Laura', 'Finn', 2),
+          _ => ('Sara', 'Sera', 'Olin', 3),
+        };
+        var at = DateTime.utc(2026, 2, day);
         final socket = _FakeWebSocketChannel();
         final controller = VelaController(
           clock: () => at,
@@ -571,9 +573,13 @@ void main() {
         expect(await clarify('刚才那个名字说错了。', 'which'), contains('$original、$second'));
         expect(await clarify('$original.', 'old'), contains('正确的名字'));
         expect(await clarify('$replacement.', 'new'), contains('对吗'));
-        await content({'inputTranscription': {'text': '对。'}, if (complete) 'turnComplete': true});
+        await content({'inputTranscription': {'text': '对。'}, if (boundary == 'turnComplete') 'turnComplete': true});
+        if (boundary == 'inputFinished') {
+          await content({'inputTranscription': {'finished': true}});
+          await content({'outputTranscription': {'text': 'Got it'}});
+        }
         final result = await controller.endSession();
-        expect(result!.episode.memoriesExtractedCount, complete ? 6 : 3);
+        expect(result!.episode.memoriesExtractedCount, boundary == 'interrupted' ? 3 : 6);
       }, skip: const String.fromEnvironment('VELA_TEST_MEMORY_URL').isEmpty);
     }
 
