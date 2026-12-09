@@ -252,8 +252,8 @@ class GeminiLiveService {
     final dynamic decoded;
     try {
       decoded = jsonDecode(jsonText);
-    } catch (e) {
-      results.add(GeminiLiveErrorEvent('Failed to parse Live API frame: $e'));
+    } on FormatException {
+      results.add(const GeminiLiveErrorEvent('Invalid JSON in Live API frame.'));
       return results;
     }
 
@@ -361,8 +361,19 @@ class GeminiLiveService {
 
     final errorObj = decoded['error'];
     if (errorObj is Map<String, dynamic>) {
-      final msg = errorObj['message']?.toString() ?? 'Gemini Live error';
-      results.add(GeminiLiveErrorEvent(msg));
+      // Provider messages can quote the request. Only expose the status code.
+      final code = errorObj['code'];
+      final detail = switch (code) {
+        401 || 403 => ' Check the API key and project access.',
+        404 => ' Check the configured Live model.',
+        429 => ' Check the project quota.',
+        _ => '',
+      };
+      results.add(GeminiLiveErrorEvent(
+        code is int && code >= 100 && code <= 599
+            ? 'Gemini Live request failed ($code).$detail'
+            : 'Gemini Live request failed.',
+      ));
     }
 
     return results;
@@ -423,8 +434,8 @@ class GeminiLiveService {
 
       _subscription = channel.stream.listen(
         _handleIncomingFrame,
-        onError: (Object error) {
-          _emit(GeminiLiveErrorEvent('Live WebSocket error: $error'));
+        onError: (Object _) {
+          _emit(const GeminiLiveErrorEvent('Live WebSocket transport failed.'));
           _transportEnded('WebSocket transport error');
         },
         onDone: () {
@@ -443,9 +454,9 @@ class GeminiLiveService {
             : null,
       );
       channel.sink.add(jsonEncode(setupPayload));
-    } catch (e) {
+    } catch (_) {
       if (_manualDisconnect || generation != _socketGeneration) return;
-      _emit(GeminiLiveErrorEvent('Failed to connect to Gemini Live: $e'));
+      _emit(const GeminiLiveErrorEvent('Failed to connect to Gemini Live.'));
       _scheduleReconnect(reason: 'Handshake failed');
     }
   }
@@ -611,8 +622,8 @@ class GeminiLiveService {
     };
     try {
       _channel!.sink.add(jsonEncode(frame));
-    } catch (e) {
-      _emit(GeminiLiveErrorEvent('Audio send failed: $e'));
+    } catch (_) {
+      _emit(const GeminiLiveErrorEvent('Failed to send audio to Gemini Live.'));
     }
   }
 
@@ -635,8 +646,8 @@ class GeminiLiveService {
     };
     try {
       _channel!.sink.add(jsonEncode(frame));
-    } catch (e) {
-      _emit(GeminiLiveErrorEvent('Text turn send failed: $e'));
+    } catch (_) {
+      _emit(const GeminiLiveErrorEvent('Failed to send text to Gemini Live.'));
     }
   }
 

@@ -49,6 +49,43 @@ void main() {
   });
 
   group('GeminiLiveService protocol & setup payload', () {
+    test('Live diagnostics keep the handshake failure private', () async {
+      final service = GeminiLiveService(
+        channelFactory: (uri) => throw StateError('Could not open $uri'),
+      );
+      addTearDown(service.dispose);
+      final error = service.events.where((event) => event is GeminiLiveErrorEvent)
+          .cast<GeminiLiveErrorEvent>().first;
+      await service.connect(
+        settings: const AppSettings(
+          apiKey: 'fixture-key',
+          enableSessionResumption: false,
+        ),
+        systemInstruction: 'Test',
+      );
+      expect((await error).message, 'Failed to connect to Gemini Live.');
+      expect(service.state, GeminiLiveConnectionState.failed);
+    });
+
+    test('Live diagnostics omit malformed frame contents', () {
+      final events = GeminiLiveService.parseServerMessage('private fixture');
+      expect(events.whereType<GeminiLiveErrorEvent>().single.message,
+          'Invalid JSON in Live API frame.');
+    });
+
+    test('Live diagnostics retain provider error codes without raw messages', () {
+      String diagnostic(Object code) {
+        final events = GeminiLiveService.parseServerMessage(jsonEncode({
+          'error': {'code': code, 'message': 'private fixture'},
+        }));
+        return events.whereType<GeminiLiveErrorEvent>().single.message;
+      }
+
+      expect(diagnostic(429), contains('429'));
+      expect(diagnostic(429), isNot(contains('private fixture')));
+      expect(diagnostic('private fixture'), 'Gemini Live request failed.');
+    });
+
     test('buildSetupPayload places compression & resumption at setup top-level', () {
       const settings = AppSettings(
         apiKey: 'test-key-123',

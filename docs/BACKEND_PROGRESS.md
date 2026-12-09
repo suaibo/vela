@@ -245,6 +245,10 @@ $copyDir = Join-Path 'E:\VelaCopies' (Get-Date -Format 'yyyyMMdd-HHmmss')
 
 在 37 轮干扰后的长聊中，用户选定 Nina，若助手改用 “What's Nina's correct name?” 或中文同义问法，旧版会漏掉随后的更正。相同 11 个分支由 **5/11 提高到 11/11**，首次追问仍为 9/9。另以中英文各回放一次完整语音流程，两种改述都接住了明确更正，只更新选中的人。复跑命令见上文。[分支结果及参考](MEMORY_CONTEXT.md#选中人后追问正确姓名)
 
+## Live 连接错误中的凭据与会话内容
+
+在接入真实项目之前检查了语音适配层的错误事件。用虚构密钥让测试连接器返回含握手地址的异常，旧版把地址及查询参数送到了控制器的错误提示。另两个对照中，JSON 解析异常带出原帧内容，供应商错误直接显示原始消息。参照 OWASP 对日志敏感数据的处理，适配层按握手、传输、解析或发送阶段给出诊断。供应商返回有效的数值状态码时保留该码，例如 429 会提示检查项目配额。三个相同样例由 **0/3 提升到 3/3**。测试使用虚构数据和本机连接器。[OWASP 日志指引](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude) · [Gemini API 密钥](https://ai.google.dev/gemini-api/docs/api-key) · [回归测试](../test/core_services_test.dart)
+
 ## 待本人决定或参与
 
 - 纠错时机已经可以跨会话存取和查回本人原先的偏好。设备设置仍独立控制当前提示词。本人在另一端说出的长期偏好与本机手选的纠错模式冲突时，哪一方优先，留待产品与前端确定。[存取验收](MEMORY_CONTEXT.md#谁要求在什么时候纠错)
