@@ -17,8 +17,9 @@ void main() {
         final lateCaptions = <String>[];
         final events = service.events.listen((event) {
           if (event is GeminiLiveSetupCompleteEvent) setupEvents.add(event);
-          if (event is GeminiLiveOutputTranscriptEvent)
+          if (event is GeminiLiveOutputTranscriptEvent) {
             lateCaptions.add(event.text);
+          }
         });
         final connections = <WebSocket>[];
         final setups = <Map>[];
@@ -44,10 +45,11 @@ void main() {
                   await release.future;
                 }
                 socket.add('{"setupComplete":{}}');
-                if (index == 1)
+                if (index == 1) {
                   socket.add(
                     '{"serverContent":{"outputTranscription":{"text":"retired peer"}}}',
                   );
+                }
                 if (index == 0) {
                   socket.add(
                     '{"sessionResumptionUpdate":{"resumable":true,"newHandle":"after-lantern"}}',
