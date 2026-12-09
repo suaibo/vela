@@ -1,7 +1,9 @@
 """Ground proposed memory changes in the user's words before persistence."""
 
 import re
+from dataclasses import dataclass
 
+from .limits import OutputTokenLimit, PROPOSAL_INPUT_BYTES
 from .practice_dates import CANCELLED_PRACTICE, UNDATED_CANCEL, resolve_dates
 from .profile import learner_update
 
@@ -62,7 +64,67 @@ def location_updates(sentence):
         yield subject, "home_city", match["city"].strip()
 
 
-def extract_updates(turns, day, propose, *, current_practice_date=None, practice_terms=()):
+def proposed_events(utterances, day, targets, propose):
+    # Reserve the rest of the local 4K context for instructions, framing and generation.
+    # UTF-8 bytes provide a conservative bound for Qwen's byte-level tokenizer.
+    prefix = f"Session date: {day}\n"
+    budget = PROPOSAL_INPUT_BYTES - len(prefix.encode())
+
+    def relevant(text):
+        return (PARTNER.search(text) or DEMONSTRATION.search(text) or
+                re.search(r"数据库|database|纠错|correct|feedback", text, re.I) or
+                any(term in text.casefold() for term in targets))
+
+    if not any(map(relevant, utterances)):
+        return [], False
+    content = "\n".join(utterances)
+    if len(content.encode()) <= budget:
+        try:
+            return propose(PROMPT, prefix + content, PROPOSAL)["events"], False
+        except OutputTokenLimit:
+            # An incomplete object has no usable proposal. Independent rules still see the whole input.
+            return [], True
+
+    events = []
+    limited = False
+    batch = []
+    used = 0
+
+    def flush():
+        nonlocal limited
+        try:
+            events.extend(propose(PROMPT, prefix + "\n".join(batch), PROPOSAL)["events"])
+        except OutputTokenLimit:
+            limited = True
+
+    for utterance in utterances:
+        for sentence in re.findall(r"[^。！？.!?;；\n]+[。！？.!?;；]*", utterance):
+            size = len(sentence.encode())
+            # Never turn the suffix of an overlong clause into an assertion by truncating its subject.
+            if not relevant(sentence):
+                continue
+            if size > budget:
+                limited = True
+                continue
+            if batch and used + 1 + size > budget:
+                flush()
+                batch, used = [], 0
+            if batch:
+                used += 1
+            used += size
+            batch.append(sentence)
+    if batch:
+        flush()
+    return events, limited
+
+
+@dataclass
+class Extraction:
+    updates: list
+    limited: bool
+
+
+def extract(turns, day, propose, *, current_practice_date=None, practice_terms=()):
     """Return (subject, field, value) tuples; quotes exist only during this call."""
     # A correction can invalidate a preceding clause. When its scope or the
     # corrected identity is ambiguous, defer this utterance in its entirety.
@@ -72,10 +134,7 @@ def extract_updates(turns, day, propose, *, current_practice_date=None, practice
     targets = {term.casefold() for term in practice_terms if term}
     # Only four fields consume model proposals below. Dates and residences
     # already have deterministic parsers; ordinary chatter needs no LLM call.
-    needs_proposal = any(PARTNER.search(u) or DEMONSTRATION.search(u) or
-                         re.search(r"数据库|database|纠错|correct|feedback", u, re.I) or
-                         any(term in u.casefold() for term in targets) for u in utterances)
-    proposed = propose(PROMPT, f"Session date: {day}\n" + "\n".join(utterances), PROPOSAL)["events"] if needs_proposal else []
+    proposed, limited = proposed_events(utterances, day, targets, propose)
     changes = {}
 
     def put(subject, field, value):
@@ -153,4 +212,9 @@ def extract_updates(turns, day, propose, *, current_practice_date=None, practice
             elif field == "database_exam" and re.search(r"数据库|database", sentence, re.I):
                 if value in {"finished", "upcoming"}:
                     put("user", field, value)
-    return list(changes.values())
+    return Extraction(list(changes.values()), limited)
+
+
+def extract_updates(turns, day, propose, *, current_practice_date=None, practice_terms=()):
+    return extract(turns, day, propose, current_practice_date=current_practice_date,
+                   practice_terms=practice_terms).updates

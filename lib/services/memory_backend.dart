@@ -154,6 +154,12 @@ class MemoryBackend {
     String session,
     List<TranscriptTurn> turns,
     Iterable<String> terms,
+  ) async => (await finishWithReceipt(session, turns, terms)).saved;
+
+  Future<({int saved, int limitedTurns})> finishWithReceipt(
+    String session,
+    List<TranscriptTurn> turns,
+    Iterable<String> terms,
   ) async {
     final body = <String, dynamic>{
       'turns': [
@@ -178,7 +184,10 @@ class MemoryBackend {
           body,
           const Duration(minutes: 10),
         );
-        return result['saved'] as int;
+        return (
+          saved: result['saved'] as int,
+          limitedTurns: result['limited_turns'] as int? ?? 0,
+        );
       } catch (error) {
         final transient =
             error is TimeoutException ||

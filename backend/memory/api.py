@@ -87,11 +87,18 @@ def clarification(body: Session):
 @app.get("/v1/sessions/{session_id}/receipt")
 def session_receipt(session_id: UUID):
     with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
-        row = db.execute("SELECT saved FROM vela.session_receipt WHERE session_id=%s",
+        row = db.execute("SELECT saved,limited_indices FROM vela.session_receipt WHERE session_id=%s",
                          (session_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "No committed receipt")
-    return {"saved": row[0]}
+    return receipt_body(*row)
+
+
+def receipt_body(saved, limited_indices):
+    body = {"saved": saved}
+    if limited_indices:
+        body.update(limited_turns=len(limited_indices), limited_turn_indices=limited_indices)
+    return body
 
 
 @app.put("/v1/sessions/{session_id}")
@@ -99,10 +106,10 @@ def finish(session_id: UUID, body: Session):
     signature = hashlib.sha256(body.model_dump_json().encode()).digest()
     try:
         with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
-            saved = save_session(db, session_id, signature, body.turns, body.practice_terms)
+            receipt = save_session(db, session_id, signature, body.turns, body.practice_terms)
     except SessionConflict as exc:
         raise HTTPException(409, str(exc)) from None
-    return {"saved": saved}
+    return receipt_body(*receipt)
 
 
 @app.post("/v1/recall")

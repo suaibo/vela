@@ -13,6 +13,21 @@ void main() {
     text: 'Mae lives in Lima.',
     timestamp: DateTime.utc(2026, 12),
   );
+  test('a committed partial extraction returns coverage without resubmission', () async {
+    var attempts = 0;
+    final backend = MemoryBackend(
+      baseUrl: 'http://localhost',
+      token: 'test',
+      client: MockClient((_) async {
+        attempts++;
+        return http.Response('{"saved":2,"limited_turns":1,"limited_turn_indices":[0]}', 200);
+      }),
+    );
+    addTearDown(backend.close);
+    final receipt = await backend.finishWithReceipt('same-id', [turn], []);
+    expect(receipt, (saved: 2, limitedTurns: 1));
+    expect(attempts, 1);
+  });
   for (final failure in ['timeout', 'connection', '502', '503', '504']) {
     test('replays the same session PUT after $failure', () async {
       final requests = <http.Request>[];

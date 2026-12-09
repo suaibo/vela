@@ -132,3 +132,9 @@ flutter test --no-pub
 “我现在的英语口语目标改成介绍我的项目”形成 `user/speaking_goal = 介绍我的项目`。“我平时最喜欢聊独立游戏”形成 `user/preferred_topic = 独立游戏`。两个值可以是新话题或新目标，有长度上限。提取分别检查本人归属、疑问、例句、临时话题和撤回，保存值与来源后走同一套时态、混合检索、个人管理和删除机制。结构化画像设计取自 LangChain 的 profile 与 collection 区分及 Letta 命名记忆块，运行时复用本地 PostgreSQL。[LangChain](https://docs.langchain.com/oss/python/concepts/memory) · [Letta](https://docs.letta.com/guides/agents/memory-blocks/)
 
 原版本对首批 16 条输入仅 8/16，答对的全是应当跳过的对照。修复后同批 16/16，另测三条无问号的中文问句与否定改述，合计 19/19。跨场写入用真实数据库验证了换语言提问、替换目标、迟到旧会话、临时选题与撤回。自由叙述中的隐含人生目标和多个并列偏好仍有提取边界。[复跑脚本](../backend/eval/learner_profile.py)
+
+## 会后提取的上下文预算
+
+用接口允许的 12,000 字符单话轮测试本机 4K 提取模型。首句提供搭档，结尾提供城市。旧实现向模型传入 35,917 字节，返回 503，整场没有回执。现在给提取模型的用户输入预留 2,048 UTF-8 字节预算，超限后仅按完整相关句子组批。验证规则仍读取完整话轮。这条样例中实际送入 60 字节，返回 200，两条事实保存并能两跳查回 Lima。预算是当前固定本地模型的保守值。[llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) · [LangChain 上下文裁剪](https://docs.langchain.com/oss/python/langchain/short-term-memory)
+
+另在整套验收中观察到本地模型偶发用尽输出长度，先前会让整场返回错误。现将该类不完整输出丢弃，保存可由证据规则独立验证的事实。不可分的超长相关句也记录为未完整提取。回执的 `limited_turns` 是受影响话轮数，`limited_turn_indices` 对应原提交数组的零基下标；原文不随回执保存。实测注入输出截断，确定的搭档和住址都保留，首次响应、重试和查回执的内容一致。Flutter 会显示部分提取提示。连接失败仍按整场事务回滚处理。旧回执没有这类诊断数据。[真实超长输入与故障测试](../backend/eval/long/extraction_budget.py)

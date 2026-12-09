@@ -9,6 +9,8 @@ import numpy as np
 import onnxruntime as ort
 from tokenizers import Tokenizer
 
+from .limits import OutputTokenLimit
+
 LOCAL = build_opener(ProxyHandler({}))
 MODEL_URL = "http://127.0.0.1:56440"
 
@@ -52,6 +54,8 @@ def ask(instructions, content, schema):
     with LOCAL.open(req, timeout=180) as response:
         result = json.load(response)
     choice = result["choices"][0]
+    if choice["finish_reason"] == "length":
+        raise OutputTokenLimit("Structured output exceeded its generation budget")
     if choice["finish_reason"] != "stop":
         raise RuntimeError(f"Incomplete inference: {choice['finish_reason']}")
     return json.loads(choice["message"]["content"])

@@ -935,9 +935,13 @@ class VelaController extends ChangeNotifier {
     } else {
       if (_useBackend) {
         try {
-          savedOnBackend = await _memoryBackend.finish(
+          final receipt = await _memoryBackend.finishWithReceipt(
             sessionId, transcriptSnapshot, activeTodayVocab.map((v) => v.word),
           );
+          savedOnBackend = receipt.saved;
+          if (receipt.limitedTurns > 0) {
+            _lastError = '已保存 $savedOnBackend 条记忆，有 ${receipt.limitedTurns} 段发言未完整提取。';
+          }
           if (savedOnBackend > 0) {
             _emitPulse(kind: MemoryPulseKind.memorySaved, title: '已保存 $savedOnBackend 条记忆', subtitle: '个人记忆库');
           }

@@ -88,6 +88,8 @@ flutter test --no-pub
 
 个人事实管理 `15a7bd1`，数据库语句日志逐字稿修复 `8082320`。新增学习者本人声明的目标和话题，首批 16 条从 8 条提升至全部通过。[学习者画像](MEMORY_CONTEXT.md#学习者画像的首次覆盖)
 
+首轮整套验收暴露本地模型输出截断会让整场写入失败；专门探测也复现 12,000 字符输入触发 503。两类情况已分别修复，部分提取状态入回执，客户端显示受影响的话轮数。[输入和输出预算](MEMORY_CONTEXT.md#会后提取的上下文预算)
+
 ## 会后保存故障与重试（2026-12-09）
 
 采用会话 UUID 作为幂等键。原始请求在客户端内存保留到本次提交结束。连接中断、超时、HTTP 502/503/504 等待 500 毫秒后重试一次，同一地址、同一请求体。401、409、422 直接报告。服务端将依赖连接错误返回 503。带个人令牌的 `GET /v1/sessions/{uuid}/receipt` 可读取已提交的条数，404 表示查询时尚无已提交回执。PUT 相同 UUID、不同内容仍为 409。设计依据为 AWS 的重试与意图标识、PostgreSQL 原子事务、distributed-systems skill 的退避和去重。[AWS](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/) · [PostgreSQL](https://www.postgresql.org/docs/current/tutorial-transactions.html) · [skill](https://www.skills.sh/yonatangross/orchestkit/distributed-systems)
