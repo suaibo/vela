@@ -44,14 +44,25 @@ def turn_updates(db, piece, at, session_id, repair, terms, taught):
     return permitted_updates(db, result.updates, at, atomic=False), result.limited
 
 
-def save_session(db, session_id, signature, turns, practice_terms):
-    lock_timeline(db)
+def committed_result(db, session_id, signature):
     receipt = db.execute("SELECT request_hash,saved,limited_indices FROM vela.session_receipt WHERE session_id=%s",
                          (session_id,)).fetchone()
-    if receipt:
-        if receipt[0] != signature:
-            raise SessionConflict("Session already submitted with different input")
-        return receipt[1], receipt[2]
+    if receipt is None:
+        return None
+    if receipt[0] != signature:
+        raise SessionConflict("Session already submitted with different input")
+    return receipt[1], receipt[2]
+
+
+def save_session(db, session_id, signature, turns, practice_terms):
+    receipt = committed_result(db, session_id, signature)
+    if receipt is not None:
+        return receipt
+    lock_timeline(db)
+    # Under READ COMMITTED a competing first submission may have just finished.
+    receipt = committed_result(db, session_id, signature)
+    if receipt is not None:
+        return receipt
 
     times = [t.at for t in turns]
     taught = dict(db.execute("SELECT term, first_taught_at FROM vela.taught_term WHERE first_taught_at <= %s",

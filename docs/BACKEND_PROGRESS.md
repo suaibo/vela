@@ -120,6 +120,12 @@ flutter test --no-pub
 
 复跑使用隔离数据库运行 `.bench-env/Scripts/python.exe -B backend/eval/write_recovery.py`，客户端运行 `flutter test --no-pub test/memory_recovery_test.dart`。
 
+### 另一次长聊占用写锁时重放已提交会话
+
+模拟手机丢失成功回包，同时另一场会话仍占着时间线写锁。给探测连接设定 350 毫秒数据库等锁上限，依次查回执、重发相同内容、重发不同内容。旧版分别返回 **200、503、503**。采用 [AWS 的幂等请求语义](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/) 和 [PostgreSQL 的 Read Committed 可见性](https://www.postgresql.org/docs/current/transaction-iso.html)，先读取已提交回执并比较请求指纹。只有还没提交的路径才获取写锁，获得锁后再次核对同时到达的首次提交。
+
+同一把锁持有期间复测分别返回 **200、200、409**。三份并发首次请求仍只保存两条事实、两个向量、一条教学线索和一份回执。对未提交内容的故障注入仍完整回滚。[复跑脚本](../backend/eval/write_recovery.py)
+
 ## 启动后确认依赖就绪（2026-12-09）
 
 在设置过个人访问令牌的终端执行下列命令。200 时三项均为 true；503 正文分别报告 `database`（迁移清单、关键表和向量运算符）、`extraction`（llama.cpp 的就绪状态）、`embedding`（E5 编出 384 个有限数值）。初次调用会加载编码器。401 表示鉴权失败。该接口没有会话输入，不写事实或回执。按需启动时检查一次即可。[Kubernetes 就绪语义](https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/) · [llama.cpp 服务](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) · [health-check skill](https://www.skills.sh/cleanexpo/unite-hub/health-check)

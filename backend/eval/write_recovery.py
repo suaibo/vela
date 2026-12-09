@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from hybrid import ROOT, run
 from memory import api, ingestion
 from memory.extraction import extract_updates
+from memory.postgres import lock_timeline
 
 
 def exercise(db):
@@ -66,6 +67,23 @@ def exercise(db):
             assert client.put(path, json=changed).status_code == 409
         assert counts() == (2, 2, 1, 1)
         print("three concurrent requests, lost acknowledgement, changed input:", counts())
+
+        # A different call is still extracting. Only requests that need to
+        # write may wait for its lock. Enforce a short deadline on the probe.
+        with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as busy:
+            lock_timeline(busy)
+            dsn = psycopg.conninfo.make_conninfo(os.environ["VELA_DATABASE_URL"],
+                                                 options="-c lock_timeout=350ms")
+            with patch.dict(os.environ, VELA_DATABASE_URL=dsn):
+                receipt = client.get(path + "/receipt")
+                repeated = client.put(path, json=body)
+                different = client.put(path, json=changed)
+                print("receipt / identical replay / changed replay during another writer:",
+                      receipt.status_code, repeated.status_code, different.status_code)
+                assert receipt.status_code == repeated.status_code == 200
+                assert repeated.json() == receipt.json() == {"saved": 2}
+                assert different.status_code == 409
+        assert counts() == (2, 2, 1, 1)
 
 
 def expression_case_check(db):
