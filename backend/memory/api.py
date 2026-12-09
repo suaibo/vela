@@ -15,10 +15,10 @@ from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, Field
 
 from .episodes import episode_for
-from .clarification import review
+from .clarification import collision_message, review
 from .inference import encoder
 from .ingestion import SessionConflict, save_session
-from .postgres import provenance, structured_answer
+from .postgres import fact_key, provenance, structured_answer
 from .facts import router as facts_router
 from .retrieval import hybrid
 from .preview import residence_preview
@@ -81,7 +81,17 @@ def readiness():
 
 @app.post("/v1/clarification")
 def clarification(body: Session):
-    return {"message": review(body.turns).message}
+    result = review(body.turns)
+    if result.message and result.repairs:
+        index, turn = max(enumerate(body.turns), key=lambda pair: (pair[1].at, pair[0]))
+        repair = result.repairs.get(index)
+        if repair and repair.city is None:
+            with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
+                occupied = db.execute("SELECT 1 FROM vela.latest_revision(%s,%s)",
+                                      (fact_key(repair.new, "home_city", None), turn.at)).fetchone()
+            if occupied:
+                return {"message": collision_message(repair.new, result.chinese)}
+    return {"message": result.message}
 
 
 @app.get("/v1/sessions/{session_id}/receipt")

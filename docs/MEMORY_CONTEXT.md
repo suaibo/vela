@@ -144,3 +144,11 @@ flutter test --no-pub
 查阅 Google 官方 Live skill 的流式事件处理、Live API 的话轮结束信号，以及 LangGraph 等待人工确认后恢复的做法。本项目在通话内存中区分实时字幕和已经结束的话轮。挂断或打断时，未结束的字幕继续供屏幕显示，交给记忆模块时仅保留该处发生了中断。这样下次一句简短的“对”也不能越过中断接到更早的问题。[Gemini Live skill](https://github.com/google-gemini/gemini-skills/blob/main/skills/gemini-live-api-dev/SKILL.md) · [Live API](https://ai.google.dev/api/live) · [LangGraph interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts)
 
 两场测试都在两位不同城市的人名和搭档关系之后插入 37 轮中英问答。使用 Flutter 生产控制器、模拟 Live 协议事件、实际 HTTP 和 PostgreSQL。第一场问清 Mira 与候选新名 Mina，收到“对。”的字幕片段后立即挂断。旧版仍写出 6 次事实变动，错误地改了名字；修复后只写最初的 3 条，Mira 仍住 York，Mina 没有住址。第二场对 Lara → Laura 给出相同回复并收到话轮完成事件，写出 6 次变动，旧住址已撤回，Laura 住 York。这两场与原有文字、跨场回忆场景合计产生 4 份回执、15 条事实观测。真实 Gemini 是否会在恰当时机主动调用工具，仍须单独实测。[测试入口](../backend/eval/client_smoke.py)
+
+## 只知道搭档名字时的澄清
+
+此前七条关系用例都给出了两个人的城市。新一组只说“Nina lives in Bern. Marta is my speaking partner.”，随后照旧插入 37 轮中英问答。实测旧版的五次澄清问句都漏掉 Marta。两条确认路径未能更正搭档，另三条保留原名，因此通话内和会后各为 3/5。五条都答“搭档住址未知”，单看城市会错把两次漏改也算成成功。
+
+查阅 Graphiti 的时态关系和来源记录，以及 memory-systems skill 对实体一致性的处理。当前会话里，已确认的搭档关系本身就能让这个人进入候选名单。明确给出正确名字即可更正；单独说出新名字时仍需再确认。缺少城市时只更新搭档。遇到同场另一人重名或目的姓名在库中已有住址记录时，提醒用户并保留原名。预览与提交共用同一条冲突规则。[Graphiti 的关系定义](https://github.com/getzep/graphiti/blob/main/graphiti_core/edges.py) · [memory-systems skill](https://www.skills.sh/muratcankoylan/agent-skills-for-context-engineering/memory-systems)
+
+同批“列出两个人”从 **0/5 到 5/5**，当前通话与会后两条检索路径均从 **3/5 到 5/5**。明确更正和裸名再确认均得到 Mara，未确认、取消和重名均保留 Marta。逐库核对始终只有 Nina 的 Bern 住址，更正前的时间点仍可查到搭档 Marta。不同会话中两个同名的人仍需要进一步的身份线索。[基线](../backend/eval/long/partner-no-city-first.json) · [复测](../backend/eval/long/partner-no-city-replay.json) · [测试脚本](../backend/eval/long/partner_repair.py)

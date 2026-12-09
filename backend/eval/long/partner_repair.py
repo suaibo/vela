@@ -23,24 +23,35 @@ CASES = [
     ("already-mentioned", "Marta", ["Marta.", "Her name is Nina."], "Marta", "Lund"),
 ]
 
+WITHOUT_CITY = [
+    ("name-only-explicit", "Marta", ["Marta.", "Her name is Mara."], "Mara", None),
+    ("name-only-confirmed", "Marta", ["Marta.", "Mara.", "对。"], "Mara", None),
+    ("name-only-unconfirmed", "Marta", ["Marta.", "Mara."], "Marta", None),
+    ("name-only-cancelled", "Marta", ["Marta.", "算了。"], "Marta", None),
+    ("name-only-collision", "Marta", ["Marta.", "Her name is Nina."], "Marta", None),
+]
 
-def conversation(client, case):
+
+def conversation(client, case, without_city=False):
     label, partner, replies, _, _ = case
     turns = conversations()[0]["turns"][:76]
-    turns[1] = dict(turns[1], text=f"Marta lives in Lund. Nina lives in Bern. {partner} is my speaking partner.")
+    intro = "Nina lives in Bern." if without_city else "Marta lives in Lund. Nina lives in Bern."
+    turns[1] = dict(turns[1], text=f"{intro} {partner} is my speaking partner.")
 
     def add(role, text):
         at = datetime.fromisoformat(turns[-1]["at"]) + timedelta(seconds=15)
         turns.append(dict(role=role, text=text, at=at.isoformat()))
 
+    prompts = []
     for text in ["刚才那个名字说错了。", *replies]:
         add("user", text)
         response = client.post("/v1/clarification", json={"turns": turns})
         response.raise_for_status()
         prompt = response.json()["message"]
         if prompt:
+            prompts.append(prompt)
             add("assistant", prompt)
-    return dict(id=label, turns=turns, questions=[QUESTION])
+    return dict(id=label, turns=turns, questions=[QUESTION], prompts=prompts)
 
 
 def exercise(db, client, call, packet, case):
@@ -62,22 +73,36 @@ def exercise(db, client, call, packet, case):
     after = lookup({"question": QUESTION})
     history = db.execute("SELECT partner,city FROM vela.partner_residence('user',%s)",
                          (call["turns"][1]["at"],)).fetchone()
-    assert history == (original, "Lund" if original == "Marta" else "Bern")
-    gold = [city, [["user/practice_partner", expected], [expected.lower() + "/home_city", city]]]
+    assert history == (original, ("Lund" if original == "Marta" else "Bern") if city else None)
+    evidence = [["user/practice_partner", expected]]
+    if city:
+        evidence.append([expected.lower() + "/home_city", city])
+    else:
+        assert db.execute("SELECT fact_key,fact_value FROM vela.fact_event WHERE fact_key LIKE '%/home_city'").fetchall() == [
+            ("nina/home_city", "Bern")]
+    gold = [city or "unknown", evidence]
+    first = next(iter(call["prompts"]), "")
     return {"case": call["id"], "before_save": before, "after_save": after,
+            "asked_candidates": "Marta" in first and "Nina" in first and "？" in first,
             "preview_correct": before == gold, "saved_correct": after == gold}
 
 
-def main(output):
+def main(output, without_city):
     if output.exists():
         raise FileExistsError(output)
     token = token_urlsafe()
     os.environ.update(VELA_MODELS=str(ROOT / ".bench-env"), VELA_MEMORY_TOKEN=token)
     rows = []
     with TestClient(app, headers={"Authorization": "Bearer " + token}) as client:
-        calls = [conversation(client, case) for case in CASES]
+        cases = WITHOUT_CITY if without_city else CASES
+        calls = []
+        def prepare(db):
+            calls.extend(conversation(client, case, without_city) for case in cases)
+            assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone() == (0,)
+            assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone() == (0,)
+        run(prepare)
         packets = export_packets(calls, residence_requests=True)
-        for call, case in zip(calls, CASES, strict=True):
+        for call, case in zip(calls, cases, strict=True):
             run(lambda db: rows.append(exercise(db, client, call, packets[call["id"]][0], case)))
     output.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
     print("correct in call / saved:", sum(r["preview_correct"] for r in rows),
@@ -87,4 +112,6 @@ def main(output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
-    main(parser.parse_args().output)
+    parser.add_argument("--without-city", action="store_true")
+    args = parser.parse_args()
+    main(args.output, args.without_city)

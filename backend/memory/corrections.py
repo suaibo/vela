@@ -74,10 +74,13 @@ def resolve_correction(text, latest, owners):
     return reassign_residence(right, wrong, city, latest)
 
 
+def distinct_names(right, wrong):
+    pronouns = {"i", "she", "he", "they", "we", "you", "user", "我", "我们", "你", "你们", "他", "她", "他们", "她们"}
+    return right.casefold() != wrong.casefold() and all(n.casefold() not in pronouns for n in (right, wrong))
+
+
 def reassign_residence(right, wrong, city, latest):
-    if right.casefold() == wrong.casefold():
-        return []
-    if any(n.casefold() in {"i", "she", "he", "they", "you", "user", "我们", "他们"} for n in (right, wrong)):
+    if not distinct_names(right, wrong):
         return []
     old, target = latest(wrong), latest(right)
     if not old or not old[0] or old[0].casefold() != city.casefold():

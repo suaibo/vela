@@ -63,6 +63,29 @@ def check(db):
         live = peek(12, "user", "Iris lives in Nice.")
         assert live["answer"] == "Nice" and live["evidence"][0]["source"] == "current_call"
         assert city(13, "Iris") == "Delft"
+        # A name-only partner correction cannot attach another call's city
+        # to the partner just because the proposed name happens to match.
+        turns = []
+        path = f"/v1/sessions/{uuid4()}"
+        def append(role, text):
+            when = at + timedelta(days=14, minutes=len(turns))
+            turns.append({"role": role, "text": text, "at": when.isoformat()})
+        append("user", "Lars is my speaking partner.")
+        for text in ("I got one of those names wrong.", "Lars.", "His name is Iris."):
+            append("user", text)
+            reply = client.post("/v1/clarification", json={"turns": turns})
+            reply.raise_for_status()
+            if reply.json()["message"]:
+                append("assistant", reply.json()["message"])
+        query = {"question": "Where does my current speaking partner live?"}
+        assert "keep the original name" in turns[-1]["text"]
+        before = client.post("/v1/recall", json={**query, "current_residences": turns}).json()
+        assert before["status"] == "unknown" and [e["value"] for e in before["evidence"]] == ["Lars"]
+        result = client.put(path, json={"turns": turns})
+        result.raise_for_status()
+        assert result.json()["saved"] == 1 and city(15, "Iris") == "Delft"
+        after = client.post("/v1/recall", json=query).json()
+        assert after["status"] == "unknown" and [e["value"] for e in after["evidence"]] == ["Lars"]
         print("PASS cross-session correction, historical state, retry, speaker, uncertainty, conflicting destination")
 
 

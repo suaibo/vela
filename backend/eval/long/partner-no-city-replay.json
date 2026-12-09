@@ -1,0 +1,122 @@
+[
+  {
+    "case": "name-only-explicit",
+    "before_save": [
+      "unknown",
+      [
+        [
+          "user/practice_partner",
+          "Mara"
+        ]
+      ]
+    ],
+    "after_save": [
+      "unknown",
+      [
+        [
+          "user/practice_partner",
+          "Mara"
+        ]
+      ]
+    ],
+    "asked_candidates": true,
+    "preview_correct": true,
+    "saved_correct": true
+  },
+  {
+    "case": "name-only-confirmed",
+    "before_save": [
+      "unknown",
+      [
+        [
+          "user/practice_partner",
+          "Mara"
+        ]
+      ]
+    ],
+    "after_save": [
+      "unknown",
+      [
+        [
+          "user/practice_partner",
+          "Mara"
+        ]
+      ]
+    ],
+    "asked_candidates": true,
+    "preview_correct": true,
+    "saved_correct": true
+  },
+  {
+    "case": "name-only-unconfirmed",
+    "before_save": [
+      "unknown",
+      [
+        [
+          "user/practice_partner",
+          "Marta"
+        ]
+      ]
+    ],
+    "after_save": [
+      "unknown",
+      [
+        [
+          "user/practice_partner",
+          "Marta"
+        ]
+      ]
+    ],
+    "asked_candidates": true,
+    "preview_correct": true,
+    "saved_correct": true
+  },
+  {
+    "case": "name-only-cancelled",
+    "before_save": [
+      "unknown",
+      [
+        [
+          "user/practice_partner",
+          "Marta"
+        ]
+      ]
+    ],
+    "after_save": [
+      "unknown",
+      [
+        [
+          "user/practice_partner",
+          "Marta"
+        ]
+      ]
+    ],
+    "asked_candidates": true,
+    "preview_correct": true,
+    "saved_correct": true
+  },
+  {
+    "case": "name-only-collision",
+    "before_save": [
+      "unknown",
+      [
+        [
+          "user/practice_partner",
+          "Marta"
+        ]
+      ]
+    ],
+    "after_save": [
+      "unknown",
+      [
+        [
+          "user/practice_partner",
+          "Marta"
+        ]
+      ]
+    ],
+    "asked_candidates": true,
+    "preview_correct": true,
+    "saved_correct": true
+  }
+]

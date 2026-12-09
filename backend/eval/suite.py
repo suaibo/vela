@@ -56,9 +56,11 @@ def run_all(container):
              ("asked_candidates", "correct_state", "stored", "events")),
             ("partner_repair", [], "partner-replay.json",
              ("preview_correct", "saved_correct", "before_save", "after_save")),
+            ("partner_repair", ["--without-city"], "partner-no-city-replay.json",
+             ("asked_candidates", "preview_correct", "saved_correct", "before_save", "after_save")),
         ):
             output = dest / golden
-            check(script, [*python, HERE / "long" / (script + ".py"), output, *args],
+            check(f"{script} {' '.join(args)}".strip(), [*python, HERE / "long" / (script + ".py"), output, *args],
                   lambda: compare_cases(output, HERE / "long" / golden, fields))
 
         transfer = dest / "transfer.json"
