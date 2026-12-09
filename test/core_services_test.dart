@@ -605,8 +605,12 @@ void main() {
       const url = String.fromEnvironment('VELA_TEST_MEMORY_URL');
       const prompt = 'I knew I should go, but I kept… 拖着没去，怎么说？';
       const story = 'I finally booked the checkup yesterday.';
+      const gap = "I kept… what's the English for 往后拖？ Just the missing bit, please.";
+      const clinic = 'The clinic kept reminding me to book my annual checkup. It was weeks before I made an appointment.';
+      const chair = 'The chair was too close to my desk. Its legs scraped the floor as I made more room.';
       final captions = <String>[];
-      final socket = _FakeWebSocketChannel();
+      final contexts = <String?>[];
+      var socket = _FakeWebSocketChannel();
       final forward = http.Client();
       addTearDown(forward.close);
       Completer<http.Response>? pending;
@@ -615,13 +619,21 @@ void main() {
         token: const String.fromEnvironment('VELA_TEST_MEMORY_TOKEN', defaultValue: 'owner'),
         client: MockClient((request) async {
           if (request.method == 'GET') return http.Response('{"items":[]}', 200);
+          if (request.method == 'PUT' && request.url.pathSegments.contains('sessions')) {
+            return http.Response('{"saved":0}', 200);
+          }
           expect(request.url.path, '/v1/vocab/wording');
           final body = jsonDecode(request.body) as Map;
-          expect(body.keys, ['utterance']);
+          expect(body.keys.toSet().difference({'utterance', 'context'}), isEmpty);
+          contexts.add(body['context'] as String?);
           final caption = body['utterance'] as String;
           captions.add(caption);
           if (pending != null) return pending.future;
           if (url.isNotEmpty) return forward.post(request.url, headers: request.headers, body: request.bodyBytes);
+          if (caption == gap) {
+            final phrase = body['context'] == clinic ? 'putting it off' : 'moving it backwards';
+            return http.Response(jsonEncode({'status': 'fragment', 'fragment': phrase}), 200);
+          }
           return http.Response(jsonEncode(caption == prompt
               ? {'status': 'fragment', 'fragment': 'putting it off'} : {'status': 'no_request'}), 200);
         }),
@@ -629,6 +641,7 @@ void main() {
       final controller = VelaController(
         storage: InMemoryVelaStorage(), speechSynthesizer: _MockSpeechSynthesizer(),
         audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()), memoryBackend: backend,
+        restService: GeminiRestService(client: MockClient((_) async => http.Response('', 503))),
         liveService: GeminiLiveService(channelFactory: (_) => socket),
       );
       addTearDown(controller.dispose);
@@ -707,6 +720,49 @@ void main() {
       await emit({'serverContent': {'outputTranscription': {'text': 'How did it go?'}, 'turnComplete': true}});
       expect(controller.currentTranscript.last.text, 'How did it go?');
       expect(captions, [prompt, story, prompt, prompt, prompt, prompt, prompt]);
+      expect(contexts, everyElement(isNull));
+
+      for (final prior in [clinic, chair]) {
+        await caption(prior);
+        await emit({'serverContent': {'outputTranscription': {'text': 'And then?'}, 'turnComplete': true}});
+        await caption(gap);
+        await call(prior);
+        final reply = await response(prior);
+        expect(contexts.last, prior);
+        expect(reply['fragment'], prior == clinic ? 'putting it off' : 'moving it backwards');
+        await advance();
+      }
+      await caption(clinic);
+      await advance();
+      await caption(story);
+      await call('normal-story');
+      expect(await response('normal-story'), {'status': 'no_request'});
+      expect(contexts.last, isNull);
+      await advance();
+      await caption(chair, finished: false);
+      await emit({'serverContent': {'interrupted': true}});
+      await caption(gap);
+      await call('after-interruption');
+      await response('after-interruption');
+      expect(contexts.last, isNull);
+      await advance();
+      await caption('椅' * 241);
+      await advance();
+      await caption(gap);
+      await call('over-budget');
+      await response('over-budget');
+      expect(contexts.last, isNull);
+      await advance();
+      await caption(clinic);
+      await advance();
+      await controller.endSession();
+      socket = _FakeWebSocketChannel();
+      await controller.startSession(voiceEnabled: false, playGreeting: false);
+      socket.emitServerFrame('{"setupComplete":{}}');
+      await caption(gap);
+      await call('new-session');
+      await response('new-session');
+      expect(contexts.last, isNull);
     });
     test('a shared vocabulary plan stays fixed until the call is saved', () async {
       const url = String.fromEnvironment('VELA_TEST_MEMORY_URL');

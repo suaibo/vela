@@ -65,6 +65,7 @@ class VelaController extends ChangeNotifier {
   // Live tool calls and input captions arrive on independent protocol events.
   int _voiceTurn = 0;
   int? _voiceInputIndex;
+  int? _previousVoiceInputIndex;
   int? _voiceOutputIndex;
   Completer<void>? _captionChange;
   final VelaAudioEngine _audioEngine;
@@ -393,8 +394,9 @@ class VelaController extends ChangeNotifier {
     _captionChange = null;
   }
 
-  void _advanceVoiceTurn() {
+  void _advanceVoiceTurn({int? completedInputIndex}) {
     _voiceTurn++;
+    _previousVoiceInputIndex = completedInputIndex;
     _voiceInputIndex = null;
     _voiceOutputIndex = null;
     _signalCaptionChange();
@@ -438,7 +440,16 @@ class VelaController extends ChangeNotifier {
       if (index != null) {
         final input = _currentTranscript[index];
         if (!input.isStreaming && input.isUser && !_interruptedTurnIds.contains(input.id)) {
-          final result = await _memoryBackend.wordingHint(input.text);
+          final previous = _previousVoiceInputIndex;
+          String? context;
+          if (previous != null && previous < index && PromptBuilder.isWordingRequest(input.text)) {
+            final last = _currentTranscript[previous];
+            if (last.isUser && !last.isStreaming && !_interruptedTurnIds.contains(last.id) &&
+                !PromptBuilder.isWordingRequest(last.text)) {
+              context = last.text;
+            }
+          }
+          final result = await _memoryBackend.wordingHint(input.text, context: context);
           return isCurrent() && _voiceInputIndex == index ? result : unavailable;
         }
       }
@@ -566,7 +577,7 @@ class VelaController extends ChangeNotifier {
         _safeNotify();
 
       case GeminiLiveTurnCompleteEvent():
-        _advanceVoiceTurn();
+        _advanceVoiceTurn(completedInputIndex: _voiceInputIndex);
         unawaited(_audioEngine.flushOutput());
         final hadUserTurn = _finalizeStreamingTurns();
         if (hadUserTurn) {

@@ -5,6 +5,30 @@ import '../models/vela_models.dart';
 /// Builds dynamic, memory-infused system instructions and structured
 /// post-chat reflection prompts for Gemini Live and REST engines.
 abstract final class PromptBuilder {
+  /// A request made by this speaker for the missing part of a sentence.
+  static bool isWordingRequest(String text) {
+    final gap = RegExp(r'…|\.\.\.|借(?:我)?半句|\b(?:I|we) (?:kept|need to|had to|should)\s*[\u3400-\u9fff]', caseSensitive: false);
+    if (!gap.hasMatch(text)) return false;
+    final request = RegExp(
+      r"怎么(?:说|接)|how (?:do|can) I say|what['’]s the English for|借(?:我)?半句",
+      caseSensitive: false,
+    );
+    final reported = RegExp(
+      r'问(?:过|我|了)|不用|不需要|别人问|他问|她问|\b(?:asked|asks|said|says|no need)\b',
+      caseSensitive: false,
+    );
+    final ownWords = text.replaceAll(RegExp(r'''“[^”]*”|"[^"]*"|「[^」]*」'''), ' ');
+    for (final clause in ownWords.split(RegExp(r'[。！？!?;；]|\bbut\b|但是|不过', caseSensitive: false))) {
+      final cue = request.firstMatch(clause);
+      if (cue == null || !gap.hasMatch(clause) ||
+          reported.hasMatch(clause.substring(0, cue.start))) {
+        continue;
+      }
+      return true;
+    }
+    return false;
+  }
+
   /// Constructs the full System Instruction injected into Gemini Live setup
   /// and REST text chat sessions.
   static String buildSystemInstruction({

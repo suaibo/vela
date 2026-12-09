@@ -114,30 +114,12 @@ class GeminiRestService {
   /// Add a one-turn completion example only when the speaker explicitly asks
   /// for a missing fragment. It must not prime the next ordinary chat turn.
   static String policyForTextTurn(String policy, String text) {
-    final gap = RegExp(r'…|\.\.\.|借(?:我)?半句|\b(?:I|we) (?:kept|need to|had to|should)\s*[\u3400-\u9fff]', caseSensitive: false);
-    if (!gap.hasMatch(text)) return policy;
-    final request = RegExp(
-      r"怎么(?:说|接)|how (?:do|can) I say|what['’]s the English for|借(?:我)?半句",
-      caseSensitive: false,
-    );
-    final reported = RegExp(
-      r'问(?:过|我|了)|不用|不需要|别人问|他问|她问|\b(?:asked|asks|said|says|no need)\b',
-      caseSensitive: false,
-    );
-    final ownWords = text.replaceAll(RegExp(r'''“[^”]*”|"[^"]*"|「[^」]*」'''), ' ');
-    for (final clause in ownWords.split(RegExp(r'[。！？!?;；]|\bbut\b|但是|不过', caseSensitive: false))) {
-      final cue = request.firstMatch(clause);
-      if (cue == null || !gap.hasMatch(clause) ||
-          reported.hasMatch(clause.substring(0, cue.start))) {
-        continue;
-      }
-      return '$policy\nThe speaker is borrowing just enough English to finish their thought. '
-          'Reply in their place with the missing fragment ONLY. No lead-in or explanation.\n'
-          'User: I kept… 拖着没去，怎么说？\nVela: Putting it off?\n'
-          'User: I need to… 权衡利弊，用英语怎么说？\nVela: Weigh the pros and cons?\n'
-          'User: I had to… 等一等，用英语怎么接？\nVela: Wait a moment?';
-    }
-    return policy;
+    if (!PromptBuilder.isWordingRequest(text)) return policy;
+    return '$policy\nThe speaker is borrowing just enough English to finish their thought. '
+        'Reply in their place with the missing fragment ONLY. No lead-in or explanation.\n'
+        'User: I kept… 拖着没去，怎么说？\nVela: Putting it off?\n'
+        'User: I need to… 权衡利弊，用英语怎么说？\nVela: Weigh the pros and cons?\n'
+        'User: I had to… 等一等，用英语怎么接？\nVela: Wait a moment?';
   }
 
   /// Sends a multi-turn text chat request for quiet environments.

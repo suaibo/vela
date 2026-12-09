@@ -41,10 +41,13 @@ class MemoryBackend {
     return (response['items'] as List).take(3).cast<Map<String, dynamic>>().map(_vocabularyItem).toList();
   }
 
-  Future<Map<String, dynamic>> wordingHint(String utterance) async {
+  Future<Map<String, dynamic>> wordingHint(String utterance, {String? context}) async {
     const unavailable = {'status': 'unavailable'};
     if (utterance.trim().isEmpty || utterance.runes.length > 800) return unavailable;
-    final result = await _request('POST', '/v1/vocab/wording', {'utterance': utterance}, const Duration(seconds: 4));
+    final result = await _request('POST', '/v1/vocab/wording', {
+      'utterance': utterance,
+      if (context != null && context.trim().isNotEmpty && context.runes.length <= 240) 'context': context,
+    }, const Duration(seconds: 4));
     if (result['status'] == 'no_request') return {'status': 'no_request'};
     final fragment = result['fragment'];
     if (result['status'] != 'fragment' || fragment is! String || fragment.length > 100 ||
