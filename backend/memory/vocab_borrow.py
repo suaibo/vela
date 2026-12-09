@@ -90,8 +90,7 @@ def wording_hint(utterance, *, context=""):
     # leading conjunction such as "I knew I should go, but" adds no such boundary.
     completed = re.match(r"^(.+[。.!?！？])", lead_in, re.S)
     context = (completed[1] if completed else context).strip()[-240:]
-    complete_sentence = bool(context and stem)
-    if complete_sentence:
+    if context and stem:
         messages = [
             {"role": "system", "content": "Rewrite the last sentence in natural English, keeping the given beginning "
              "exactly and replacing the blank with the meaning in parentheses. Use the previous remark for the "
@@ -104,6 +103,12 @@ def wording_hint(utterance, *, context=""):
             {"role": "assistant", "content": "I kept looking for them."},
             {"role": "user", "content": f"Previous remark: {context}\n{stem} ___ ({chinese})"},
         ]
+    elif stem:
+        messages = [
+            {"role": "system", "content": "把中英混合口语补成一句意思准确、地道的英语。保留英文句首。"
+             "根据语境理解中文，避免逐字直译。只输出完整英文句子。"},
+            {"role": "user", "content": f"{stem} {chinese}"},
+        ]
     else:
         messages = [
             {"role": "system", "content": "Fill in each blank with a short English expression that conveys the "
@@ -115,13 +120,16 @@ def wording_hint(utterance, *, context=""):
             {"role": "user", "content": f"{stem} ___ ({chinese})"},
         ]
     try:
-        value = complete_text(messages, timeout=3, max_tokens=32).strip()
+        value = complete_text(messages, timeout=3, max_tokens=32, cache_prompt=not (stem and not context)).strip()
     except IncompleteModelOutput:
         return {"status": "unavailable"}
-    if stem and value.casefold().startswith(stem.casefold() + " "):
-        value = value[len(stem):].lstrip()
-    elif complete_sentence:
-        return {"status": "unavailable"}
+    if stem:
+        # A comma after an introductory phrase leaves the learner's words intact.
+        prefix = r",?\s+".join(re.escape(word) for word in stem.split())
+        kept = re.match(prefix + r"\s+", value, re.I)
+        if not kept:
+            return {"status": "unavailable"}
+        value = value[kept.end():]
     fragment = offered_fragment(value)
     return {"status": "fragment", "fragment": fragment} if fragment else {"status": "unavailable"}
 

@@ -48,6 +48,10 @@
 
 ### 聊天中借半句
 
+**固定前一次请求后再比较译词。** 对没有额外话题背景的 “I knew I should go, but I kept… 拖着没去，怎么说？”，固定本机 Qwen 权重、温度和种子，改变前一次请求。原版四次中三次给出 “putting off going”，一次给出错义 “dragging myself”。llama.cpp 文档说明，不同的前缀缓存命中与批大小可能使计算结果有差异。单独关掉缓存，原提示仍产生 “I kept dragging myself”。现在有英文句首、缺少背景时，将中英混合句交给模型作整句翻译，关闭本次前缀复用，核对原来句首的词，再取短表达。能保留句首已有词序和否定；模型仅在开场状语后补逗号也能取到短答。其他话题消歧与事实提取沿用原路径。[llama.cpp 缓存选项](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) · [对照脚本](../backend/eval/wording_cache.py)
+
+在四种前序请求下均得到 “putting it off”，四次实际缓存词元数均为零。只计本机模型调用，旧版这道题为 189–333 毫秒，新版为 497–533 毫秒。原四道无背景求助的严格得分从 2/4 到 3/4，原四道迁移题保持 4/4。另选四道日常表达，前后严格计分同为 2/4，“拼车”仍错答 “take a taxi”，“系鞋带”给出评分表未列的 “lace my shoes”。仅给出“往后拖”且缺少背景时仍可能译错；有背景的体检、椅子等八题保持 7/8。上述分数不代表真实通话延迟或任意中文表达的准确率。[改前原答](../backend/eval/wording-cache-before.json) · [改后原答](../backend/eval/wording-cache-after.json)
+
 **收进词单后看搭子当时怎么说。** 报名时借到 “Putting it off”，两天后借到 “Put it off”，两次都收入同一个 `put off` 词条。此前点收词后，待收列表会移走那条记录，词条也读不到来源。新增 `GET /v1/vocab/targets/{word}/borrowed?offset=0&limit=25`，返回已收短表达的 `fragment`、`offered_at`、`session_id`、`id`、`term` 和 `role=assistant`。词汇页可以标作「搭子借给我的说法」。保存的短表达保留原词形和大小写，去掉引导语与外围标点。读取沿用已有借词记录，无需迁移或保存额外字幕。[W3C 摘录与来源](https://www.w3.org/TR/annotation-model/) · [接口](../backend/memory/vocab.py)
 
 同批两条来源从 0/2 可读到 **2/2**，逐项比对原话、会话、时间和 ID。重复点收词、分页、同词还有待收记录、另一个词已有记录、删除单条来源、删词再建和无令牌访问均已验证。本人用词计数保持零。真实 PostgreSQL 备份还原后，“Catch my breath” 的完整来源与备份前相同。前端可通过原有 `DELETE /v1/vocab/borrowed/{id}` 移除单条来源，词条仍可使用。[来源复跑](../backend/eval/vocab_borrow.py) · [备份恢复](../backend/eval/archive_restore.py)

@@ -63,6 +63,10 @@ def exercise(db, output):
         for invalid in ("", "这里需要用动词", "Here is a long story about my last trip."):
             with patch.object(vocab_borrow, "complete_text", return_value=invalid):
                 assert hint(CASES[0][1])[0] == {"status":"unavailable"}
+        with patch.object(vocab_borrow, "complete_text", return_value="After all those stairs, I had to catch my breath."):
+            assert hint(CASES[3][1])[0]["fragment"] == "catch my breath"
+        with patch.object(vocab_borrow, "complete_text", return_value="After all those stairs she had to catch her breath."):
+            assert hint(CASES[3][1])[0] == {"status":"unavailable"}
         with TestClient(app) as anonymous:
             assert anonymous.post("/v1/vocab/wording", json={"utterance":CASES[0][1]}).status_code == 401
         assert client.post("/v1/vocab/wording", json={"utterance":"a"*801}).status_code == 422

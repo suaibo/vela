@@ -87,7 +87,7 @@ def revised_requests(db, baseline=False):
                     valid = not model.called and hint.json()["status"] == "no_request"
                 else:
                     prompt = model.call_args.args[0][-1]["content"] if model.called else ""
-                    valid = model.call_count == 1 and ("(" + meaning + ")") in prompt
+                    valid = model.call_count == 1 and prompt.endswith(("(" + meaning + ")", " " + meaning))
                 routing += valid
             sid = str(uuid4())
             payload = {"turns": [{"role":"user", "text":text, "at":at.isoformat()},

@@ -1,0 +1,58 @@
+[
+  {
+    "case": "unrelated",
+    "fragment": "putting it off",
+    "passed": true,
+    "cached_tokens": 0,
+    "elapsed_ms": 533
+  },
+  {
+    "case": "same beginning",
+    "fragment": "putting it off",
+    "passed": true,
+    "cached_tokens": 0,
+    "elapsed_ms": 518
+  },
+  {
+    "case": "another expression",
+    "fragment": "putting it off",
+    "passed": true,
+    "cached_tokens": 0,
+    "elapsed_ms": 533
+  },
+  {
+    "case": "same request",
+    "fragment": "putting it off",
+    "passed": true,
+    "cached_tokens": 0,
+    "elapsed_ms": 497
+  },
+  {
+    "case": "detour",
+    "fragment": "take a detour",
+    "passed": true,
+    "cached_tokens": 0,
+    "elapsed_ms": 696
+  },
+  {
+    "case": "shared ride",
+    "fragment": "take a taxi",
+    "passed": false,
+    "cached_tokens": 0,
+    "elapsed_ms": 551
+  },
+  {
+    "case": "late night",
+    "fragment": "stay up late",
+    "passed": true,
+    "cached_tokens": 0,
+    "elapsed_ms": 542
+  },
+  {
+    "case": "shoelaces",
+    "fragment": "lace my shoes",
+    "passed": false,
+    "cached_tokens": 0,
+    "elapsed_ms": 554
+  }
+]

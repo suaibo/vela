@@ -47,8 +47,10 @@ class TextEncoder:
         pooled = hidden[np.array(tokens.attention_mask, dtype=bool)].mean(axis=0)
         return (pooled / np.linalg.norm(pooled)).tolist()
 
-def complete_text(messages, *, timeout, max_tokens, schema=None):
+def complete_text(messages, *, timeout, max_tokens, schema=None, cache_prompt=True):
     payload = {"messages": messages, "temperature": 0, "seed": 17, "max_tokens": max_tokens}
+    if not cache_prompt:
+        payload["cache_prompt"] = False
     if schema is not None:
         payload["response_format"] = {"type": "json_schema", "json_schema": {
             "name":"response", "strict":True, "schema":schema}}
