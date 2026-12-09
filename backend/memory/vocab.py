@@ -12,9 +12,20 @@ from pydantic import BaseModel, ConfigDict, Field
 from .lexicon import conversation_gloss, exam_words
 from .vocab_practice import SENTENCES
 from .vocab_matching import term_pattern
+from .vocab_borrow import wording_hint
 
 router = APIRouter(prefix="/v1/vocab")
 SOURCE = "ECDICT ky @ 39cfb967"
+
+
+class WordingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    utterance: str = Field(min_length=1, max_length=800)
+
+
+@router.post("/wording")
+def complete_wording(body: WordingRequest):
+    return wording_hint(body.utterance)
 
 
 @router.get("/catalog")

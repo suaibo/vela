@@ -34,6 +34,10 @@
 
 ### 聊天中借半句
 
+个人服务新增只读接口 `POST /v1/vocab/wording`。传入本人本轮的完整发言，最多 800 字符。明确求助且能找出中文意思时，用同一个本机 llama.cpp 服务补英文空格。普通叙事、问义、转述和单纯停顿均不生成提示。单次推理超时设为 3 秒，函数最多返回六个英文词。模型得到句首和中文意思，原话和生成结果均不由此接口写库。把当日词单一并发给小模型的试验中，八道不同场景全被带向同一目标词，最终采用与词单无关的两个填空示例。[llama.cpp 对话接口](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) · [接口与评分](../backend/eval/wording_hint.py)
+
+本机 CPU 的 Qwen2.5 1.5B 对原四道求助，按冻结的严格判据从共用提示的 0/4 到 2/4。体检题生成的 “putting off going” 接在 “I kept” 后说得通，原评分表没有列入；另一题把“往后拖”说成 “dragging myself”，意思错了。额外的请假、排队、改签、攒钱四题为 4/4。共九条非求助输入均绕过模型，问义仍交回正常对话。单独核过鉴权、超长输入、异常短答、无标点混聊和零写入。耗时见逐题记录，只计本机接口。[冻结的共用提示原答](../backend/eval/borrow-reply-after.json) · [同题及迁移原答](../backend/eval/wording-hint-results.json)
+
 自选短语迁移对照覆盖 `put off`、`turn down`、`call off`、`look up`、`pick up`、`bring up`、`hand out`、`take off`。八个已知可分动词组合复用同一份词形与宾语位置规则，其他自选表达仍可按完整短语匹配。十二句全部在当日计划外，旧版 4/12，新版 12/12。识别 `I took it off` 和 `I brought it up`；`look up to my sister`、`called my friend off campus` 两个反例没有写入邻近词条。借半句收词也使用相同词形，增加 `Pick them up?` 后会后候选共 15/15。短语表覆盖有限，匹配本身不能判定已经掌握某个义项。[剑桥语法的可分与不可分结构](https://dictionary.cambridge.org/grammar/british-grammar/phrasal-verbs) · [十二条独立对照](../backend/eval/vocab_examples.py)
 
 沿用 Gemini Live 的会话级系统指令，两端共用「亲自求助时只补能接进句子的英文」。文字请求可以看到完整的当前发言，只有检测到本人补句请求时才加入一轮示例，下一轮即恢复普通聊天。开发时试过把补句范例放进整场提示，本机小模型连单纯讲报名也只答 “Putting it off?”，因此放弃这种配置。语音未增加额外的推理请求。[Google Live 指南](https://ai.google.dev/gemini-api/docs/live-guide)

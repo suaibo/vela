@@ -47,15 +47,14 @@ class TextEncoder:
         pooled = hidden[np.array(tokens.attention_mask, dtype=bool)].mean(axis=0)
         return (pooled / np.linalg.norm(pooled)).tolist()
 
-def ask(instructions, content, schema):
-    payload = {"messages": [{"role": "system", "content": instructions},
-                            {"role": "user", "content": content}],
-               "temperature": 0, "seed": 17, "max_tokens": 384,
-               "response_format": {"type": "json_schema", "json_schema": {
-                   "name": "response", "strict": True, "schema": schema}}}
+def complete_text(messages, *, timeout, max_tokens, schema=None):
+    payload = {"messages": messages, "temperature": 0, "seed": 17, "max_tokens": max_tokens}
+    if schema is not None:
+        payload["response_format"] = {"type": "json_schema", "json_schema": {
+            "name":"response", "strict":True, "schema":schema}}
     req = Request(MODEL_URL + "/v1/chat/completions",
                   data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
-    with LOCAL.open(req, timeout=180) as response:
+    with LOCAL.open(req, timeout=timeout) as response:
         try:
             result = json.load(response)
         except ValueError:
@@ -77,6 +76,12 @@ def ask(instructions, content, schema):
     content = message.get("content")
     if not isinstance(content, str):
         raise ModelProtocolError("Missing model content")
+    return content
+
+
+def ask(instructions, content, schema):
+    content = complete_text([{"role":"system","content":instructions}, {"role":"user","content":content}],
+                            schema=schema, timeout=180, max_tokens=384)
     try:
         return json.loads(content)
     except ValueError:

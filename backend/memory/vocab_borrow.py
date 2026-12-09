@@ -1,12 +1,15 @@
-"""Collect a short offered expression only after the learner asks for wording."""
+"""Answer explicit word searches and collect only expressions actually offered in conversation."""
 import re
 
+from .inference import complete_text
+from .limits import IncompleteModelOutput
 from .vocab_practice import QUOTED, REPORTED
 from .vocab_matching import offered_term
 
 REQUEST = re.compile(
-    r"借(?:我)?半句|(?:英语|英文)(?:里|中)?(?:怎么说|怎么接)|怎么(?:用英语说|用英文说)"
-    r"|[，,、…]\s*怎么说(?=[呢啊呀？?！!。\s]*$)"
+    r"借(?:我)?半句|(?:用)?(?:英语|英文)(?:里|中)?(?:怎么说|怎么接)|怎么(?:用英语说|用英文说)"
+    r"|[，,、…]\s*怎么(?:说|接)(?=[呢啊呀？?！!。\s]*$)"
+    r"|(?P<bare>(?<=[\u3400-\u9fff])\s*怎么(?:说|接)(?=[呢啊呀\s]*$))"
     r"|\b(?:how (?:do|can|would) (?:i|you) say|what(?:'s| is) (?:the |an? )?english for"
     r"|(?:give|lend) me (?:the missing (?:word|bit)|a phrase))\b", re.I)
 DENIED = re.compile(r"不用|不必|别教|不需要|\b(?:no need|don't tell me|do not tell me)\b", re.I)
@@ -16,13 +19,29 @@ UNSUITABLE = re.compile(r"^(?:how|what|why|when|where|who|could you|did you|do y
                         r"it means|you can say|thanks?|tell me more|sure|okay|of course)\b", re.I)
 
 
-def requests_wording(text):
-    text = QUOTED.sub(" ", text.lower().replace("’", "'"))
-    for clause in re.split(r"[。.!?！？;\n；]|\bbut\b|不过|但是", text):
+CLAUSE_BREAK = re.compile(r"[。.!?！？;\n；]|\bbut\b|不过|但是", re.I)
+
+
+def direct_request(text):
+    text = text.replace("...", "…")
+    visible = QUOTED.sub(lambda q: " " * len(q[0]), text).replace("’", "'")
+    start = 0
+    for boundary in [*CLAUSE_BREAK.finditer(visible), None]:
+        end = boundary.start() if boundary else len(text)
+        clause = visible[start:end]
         cue = REQUEST.search(clause)
-        if cue and not (DENIED.search(clause) or REPORTED.search(clause[:cue.start()]) or RELAY.search(clause[:cue.start()])):
-            return True
-    return False
+        if cue:
+            before, after = clause[:cue.start()], clause[cue.end():]
+            mixed = not cue["bare"] or re.search(r"[a-z]", before, re.I)
+            reported = REPORTED.search(before.lower()) or RELAY.search(clause) or re.search(r"是.{1,6}问的", after)
+            if mixed and not reported and not DENIED.search(clause):
+                return text[start:start + cue.start()], text[start + cue.end():end]
+        start = boundary.end() if boundary else end
+    return None
+
+
+def requests_wording(text):
+    return direct_request(text) is not None
 
 
 def offered_fragment(text):
@@ -34,6 +53,43 @@ def offered_fragment(text):
     if len(fragment) <= 100 and FRAGMENT.fullmatch(fragment) and not UNSUITABLE.search(fragment):
         return fragment
     return None
+
+
+def wording_hint(utterance):
+    request = direct_request(utterance)
+    if request is None:
+        return {"status": "no_request"}
+    before, after = request
+    # Chinese markers usually follow the idea. "What's the English for …" precedes it.
+    suffix = re.search(r"[\u3400-\u9fff]+", after)
+    prefix = re.search(r"([\u3400-\u9fff]+)[，,、\s'\"”’」]*$", before)
+    if suffix:
+        chinese, stem = suffix[0], before
+    elif prefix:
+        chinese, stem = prefix[1], before[:prefix.start()]
+    else:
+        return {"status": "unavailable"}
+    if chinese in {"这个", "那个", "这句", "那句", "这句话", "那句话"}:
+        return {"status": "unavailable"}
+    stem = stem.rstrip(" …,'“‘\"「")
+    stem = re.split(r"[,;.!?]|[\u3400-\u9fff]", stem)[-1].strip()[-120:]
+    messages = [
+        {"role": "system", "content": "Fill in each blank with a short English expression that conveys the "
+         "Chinese meaning. Return ONLY the English words which replace the blank."},
+        {"role": "user", "content": "I tried to ___ (开灯)"},
+        {"role": "assistant", "content": "turn on the light"},
+        {"role": "user", "content": "She kept ___ (找钥匙)"},
+        {"role": "assistant", "content": "looking for her keys"},
+        {"role": "user", "content": f"{stem} ___ ({chinese})"},
+    ]
+    try:
+        value = complete_text(messages, timeout=3, max_tokens=32).strip()
+    except IncompleteModelOutput:
+        return {"status": "unavailable"}
+    if stem and value.casefold().startswith(stem.casefold() + " "):
+        value = value[len(stem):].lstrip()
+    fragment = offered_fragment(value)
+    return {"status": "fragment", "fragment": fragment} if fragment else {"status": "unavailable"}
 
 
 def record_borrowed(db, session_id, turns):
