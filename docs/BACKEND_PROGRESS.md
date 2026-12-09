@@ -26,6 +26,8 @@
 
 ### 聊天中借半句
 
+自选短语迁移对照覆盖 `put off`、`turn down`、`call off`、`look up`、`pick up`、`bring up`、`hand out`、`take off`。八个已知可分动词组合复用同一份词形与宾语位置规则，其他自选表达仍可按完整短语匹配。十二句全部在当日计划外，旧版 4/12，新版 12/12。识别 `I took it off` 和 `I brought it up`；`look up to my sister`、`called my friend off campus` 两个反例没有写入邻近词条。借半句收词也使用相同词形，增加 `Pick them up?` 后会后候选共 15/15。短语表覆盖有限，匹配本身不能判定已经掌握某个义项。[剑桥语法的可分与不可分结构](https://dictionary.cambridge.org/grammar/british-grammar/phrasal-verbs) · [十二条独立对照](../backend/eval/vocab_examples.py)
+
 沿用 Gemini Live 的会话级系统指令，两端共用「亲自求助时只补能接进句子的英文」。文字请求可以看到完整的当前发言，只有检测到本人补句请求时才加入一轮示例，下一轮即恢复普通聊天。开发时试过把补句范例放进整场提示，本机小模型连单纯讲报名也只答 “Putting it off?”，因此放弃这种配置。语音未增加额外的推理请求。[Google Live 指南](https://ai.google.dev/gemini-api/docs/live-guide)
 
 同八段合成输入，使用 Flutter 实际生成的提示和本机 Qwen2.5-1.5B。四道补句要求短且可直接填入，原版 0/4，文字版 3/4，含体检 “Putting it off?” 和独立的爬楼梯 “Take a deep breath?”。另一次英文求助答了 “Put off?”，放在 kept 后词形不对。整组筛查从 3/8 到 6/8，仍会替转述中的表弟讲词。语音共用提示单独送同一文字模型为 3/8，四道均未只给正确片段。这个成绩不能外推到真实 Gemini 的语音表现。聊天筛查只看有无转入教词，报名一例仍然用中文回应。[输入与评分](../backend/eval/borrow_reply.py) · [旧版原答](../backend/eval/borrow-reply-before.json) · [文字原答](../backend/eval/borrow-reply-text.json) · [共用提示原答](../backend/eval/borrow-reply-after.json)

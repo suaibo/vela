@@ -1,7 +1,8 @@
 """Collect a short offered expression only after the learner asks for wording."""
 import re
 
-from .vocab_practice import QUOTED, REPORTED, term_pattern
+from .vocab_practice import QUOTED, REPORTED
+from .vocab_matching import offered_term
 
 REQUEST = re.compile(
     r"借(?:我)?半句|(?:英语|英文)(?:里|中)?(?:怎么说|怎么接)|怎么(?:用英语说|用英文说)"
@@ -45,9 +46,7 @@ def record_borrowed(db, session_id, turns):
             pending = False
             fragment = offered_fragment(turn.text)
             if fragment:
-                key = fragment.lower().replace("’", "'")
-                if term_pattern("put off").fullmatch(key):
-                    key = "put off"
+                key = offered_term(fragment)
                 offers.setdefault(key, (turn.at, fragment))
             if len(offers) == 3:
                 break

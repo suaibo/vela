@@ -125,8 +125,43 @@ def quotation_ownership(db):
         assert hits == len(cases)
 
 
+def phrasal_transfer(db):
+    os.environ.update(VELA_MEMORY_TOKEN=token_urlsafe(), VELA_MODELS=str(ROOT / ".bench-env"))
+    cases = [
+        ("take off", "I took it off.", True),
+        ("bring up", "I finally brought it up over dinner.", True),
+        ("turn down", "I turned it down yesterday.", True),
+        ("look up", "I looked it up in the dictionary.", True),
+        ("pick up", "I picked them up on Friday.", True),
+        ("hand out", "We handed them out after class.", True),
+        ("call off", "We called it off after lunch.", True),
+        ("look up", "I look up to my sister.", False),
+        ("look up", "I looked forward to seeing them.", False),
+        ("call off", "I called my friend off campus.", False),
+        ("put off", "The smell put me off.", False),
+        ("put off", "I put the meeting off.", True),
+    ]
+    at = datetime.now(timezone.utc) + timedelta(seconds=1)
+    with TestClient(app, headers={"Authorization":"Bearer " + os.environ["VELA_MEMORY_TOKEN"]}) as client:
+        for term in {row[0] for row in cases}:
+            client.put("/v1/vocab/targets/" + term, json={}).raise_for_status()
+        hits = 0
+        for i, (term, text, expected) in enumerate(cases):
+            sid = str(uuid4())
+            path = "/v1/vocab/targets/" + term + "/examples"
+            client.put("/v1/sessions/" + sid, json={"turns":[{"role":"user", "text":text,
+                       "at":(at + timedelta(seconds=i)).isoformat()}]}).raise_for_status()
+            rows = [r for r in client.get(path).json()["items"] if r["session_id"] == sid]
+            actual = [(r["kind"], r["sentence"]) for r in rows]
+            hits += actual == ([("user_first",text)] if expected else [])
+        print(f"Personal phrasal verbs outside the conversation plan: {hits}/{len(cases)}")
+        assert hits == len(cases)
+
+
 if __name__ == "__main__":
-    if "--ownership" not in sys.argv:
+    if not {"--ownership", "--phrases"}.intersection(sys.argv):
         run(lambda db: exercise(db, "--baseline" in sys.argv))
-    if "--baseline" not in sys.argv:
+    if "--baseline" not in sys.argv and "--phrases" not in sys.argv:
         run(quotation_ownership)
+    if "--baseline" not in sys.argv and "--ownership" not in sys.argv:
+        run(phrasal_transfer)

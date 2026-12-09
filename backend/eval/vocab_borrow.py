@@ -15,6 +15,7 @@ CASES = [
     ("I need to… 权衡利弊，用英语怎么说？", "Weigh the pros and cons?", "weigh the pros and cons"),
     ("I had to… 喘口气，用英语怎么接？", "Catch my breath.", "catch my breath"),
     ("What's the English for 暂缓？", "Postpone.", "postpone"),
+    ("我得…取包裹，用英语怎么接？", "Pick them up?", "pick up"),
     ("本来想报名，结果又拖到最后一天。", "What made you put it off?", None),
     ("I kept…", "Putting it off?", None),
     ("I kept putting it off.", "Putting it off?", None),
@@ -44,7 +45,7 @@ def exercise(db):
             assert [r["term"] for r in items] == ([expect] if expect else []), (i,items)
             offers.extend(items)
         assert client.get("/v1/vocab/targets").json()["items"] == []
-        assert len(client.get("/v1/vocab/borrowed").json()["items"]) == len(offers) == 5
+        assert len(client.get("/v1/vocab/borrowed").json()["items"]) == len(offers) == 6
         assert offers[0]["fragment"] == "Putting it off"
         with TestClient(app) as anonymous:
             assert anonymous.get("/v1/vocab/borrowed").status_code == 401
@@ -62,7 +63,7 @@ def exercise(db):
         assert client.put(dismissed + "/accept").status_code == 404
         client.delete("/v1/vocab/targets/put off").raise_for_status()
         assert db.execute("SELECT count(*) FROM vela.vocab_borrow WHERE term='put off'").fetchone() == (0,)
-        print(f"PASS: {len(CASES)}/{len(CASES)} explicit requests and controls, five candidates; save, replay, existing preference, dismiss, deletion")
+        print(f"PASS: {len(CASES)}/{len(CASES)} explicit requests and controls, {len(offers)} candidates; save, replay, existing preference, dismiss, deletion")
 
 
 if __name__ == "__main__":

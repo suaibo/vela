@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 import re
-from .lexicon import exam_words
+from .vocab_matching import head_forms, term_pattern
 
 WORDS = re.compile(r"[a-z]+(?:['-][a-z]+)*")
 MEANING = re.compile(r"\b(?:mean(?:ing)?|pronounce|pronunciation|spell(?:ing)?|translate|definition)\b|什么意思|怎么(?:读|念|拼|说)|是啥意思|是什么意思")
@@ -76,24 +76,6 @@ TOPICS = (("报名", re.compile(r"报名|registration|sign(?:ing|ed)? up", re.I)
 def topic_for(text):
     topics = [label for label, pattern in TOPICS if pattern.search(text)]
     return topics[0] if len(topics) == 1 else None
-
-
-def head_forms(term):
-    if term == "put off":
-        return {"put", "puts", "putting"}
-    head = term.split()[0]
-    return {head, *filter(None, exam_words().get(head, {}).get("forms", "").split("|"))}
-
-
-def term_pattern(term):
-    forms = exam_words().get(term, {}).get("forms", "").split("|")
-    choices = [re.escape(f) for f in (term, *forms) if f]
-    if term == "put off":
-        # Delay sense: contiguous verb/particle or a short supported object.
-        choices = [r"put(?:s|ting)?\s+(?:(?:it|them|(?:the|my|our|that|this) "
-                   r"(?:appointment|checkup|meeting|decision|registration|exam|trip))\s+)?off"
-                   r"(?!\s+(?:by (?:the |its )?(?:smell|taste)|my food)\b)"]
-    return re.compile(r"(?<![a-z-])(?<![a-z]')(?:" + "|".join(choices) + r")(?![a-z-]|'[a-z])", re.I)
 
 
 @dataclass(frozen=True)
@@ -181,7 +163,7 @@ def record_practice(db, session_id, turns, terms):
                           WHERE created_at <= %s ORDER BY term FOR KEY SHARE""", (ordered[-1].at,)).fetchall()
     if not tracked:
         return
-    user_tokens = {token for turn in ordered if turn.role == "user" for token in WORDS.findall(turn.text.lower())}
+    user_tokens = {token for turn in ordered if turn.role == "user" for token in WORDS.findall(turn.text.lower().replace("’", "'"))}
     excerpts = []
     for term, created in tracked:
         planned = term in keys

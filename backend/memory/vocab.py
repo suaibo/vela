@@ -10,7 +10,8 @@ import psycopg
 from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field
 from .lexicon import conversation_gloss, exam_words
-from .vocab_practice import SENTENCES, term_pattern
+from .vocab_practice import SENTENCES
+from .vocab_matching import term_pattern
 
 router = APIRouter(prefix="/v1/vocab")
 SOURCE = "ECDICT ky @ 39cfb967"
