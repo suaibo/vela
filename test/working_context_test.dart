@@ -96,6 +96,75 @@ void main() {
     },
   );
 
+  test(
+    'telling a story about delay or parking versus resuming a parked subject',
+    () {
+      const registration =
+          'I put off registration until my sister could split the fee.';
+      const checkup = '体检先搁置了，因为当时要搬家。';
+      const parking = 'I parked the scooter at the west gate.';
+      const money = 'I set aside fifty euros for the train.';
+      const cover = "Waxed linen. Let's park that until tomorrow.";
+      const episode = 'A bicycle bell. 这件事先搁一下。';
+      final history = List.generate(
+        120,
+        (i) => TranscriptTurn(
+          id: '$i',
+          timestamp: DateTime.utc(2026),
+          isUser: i.isOdd,
+          text: switch (i) {
+            1 => registration,
+            3 => checkup,
+            5 => parking,
+            7 => money,
+            10 => 'Which cover did you choose for the lantern?',
+            11 => cover,
+            16 => 'What sound opens the episode?',
+            17 => episode,
+            _ => '后来我们沿着小路走。',
+          },
+        ),
+      );
+      final failures = <String>[];
+      for (final (question, expected) in [
+        ('Why did I put off registration?', registration),
+        ('回到报名，why did I put off registration?', registration),
+        ('我当时为什么把体检搁置了？', checkup),
+        ('Where was the scooter parked?', parking),
+        ('How much did I set aside for the train?', money),
+        (
+          'Back to the topic we parked: which cover did we choose for the lantern?',
+          cover,
+        ),
+        ('Which sound opens the episode we set aside?', episode),
+        ('接着聊刚才没聊完的那个话题，the lantern cover 用什么材料？', cover),
+      ]) {
+        final rows =
+            WorkingContext.select(history, question)['earlier'] as List;
+        final answers = rows
+            .where((r) => r['role'] == 'user')
+            .map((r) => r['text']);
+        if (!answers.contains(expected) ||
+            [
+              cover,
+              episode,
+            ].any((other) => other != expected && answers.contains(other))) {
+          failures.add(question);
+        }
+      }
+      expect(failures, isEmpty);
+      // Without a topic name, the excerpts can support more than one answer.
+      final ambiguous = WorkingContext.select(
+        history,
+        'Which topic did we put off?',
+      );
+      final candidates = (ambiguous['earlier'] as List)
+          .where((row) => row['role'] == 'user')
+          .map((row) => row['text']);
+      expect(candidates, unorderedEquals([cover, episode]));
+    },
+  );
+
   test('a long answer keeps its opening beside the question it answers', () {
     const detail =
         'Waxed linen, because the rain goes straight through cotton.';

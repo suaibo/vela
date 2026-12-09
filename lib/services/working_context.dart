@@ -48,6 +48,15 @@ abstract final class WorkingContext {
         final hits = _terms(searchable).intersection(keys);
         final deferred =
             deferredCue && history[i].isUser && _defer.hasMatch(searchable);
+        // A parked answer such as "Waxed linen" gets its topic from the
+        // preceding question. Use that evidence to distinguish parked topics.
+        if (deferred && i > 0 && !history[i - 1].isUser) {
+          final previous = history[i - 1].text.trim();
+          if (_question.hasMatch(previous)) {
+            hits.addAll(_terms(previous).intersection(keys));
+          }
+        }
+        if (deferred) hits.removeAll(_genericResumeTerms);
         if (hits.isEmpty && !deferred) continue;
         matches.add((
           index: i,
@@ -96,7 +105,7 @@ abstract final class WorkingContext {
       if (chosen.containsKey(match.index)) continue;
       // Keep weak, unrelated anchors from displacing the selected exchange.
       if (ranked.first.deferred && !match.deferred) break;
-      if (!match.deferred && match.score < ranked.first.score * .65) break;
+      if (match.score < ranked.first.score * .65) break;
       final i = match.index;
       final span = <int, Map<String, String>>{
         i: {'role': history[i].isUser ? 'user' : 'model', 'text': match.text},
@@ -138,12 +147,33 @@ abstract final class WorkingContext {
 
   static final _question = RegExp(r'[?？]');
 
+  // These words can request an earlier exchange without identifying which one.
+  static const _genericResumeTerms = {
+    'which',
+    'how',
+    'why',
+    'where',
+    'when',
+    'topic',
+    'subject',
+    'back',
+    'parked',
+    'aside',
+    'put',
+    'off',
+    '话题',
+    '没聊',
+    '聊完',
+  };
+
   static final _defer = RegExp(
-    r"\b(?:park (?:that|this|it)|set .{0,20}aside|come back to .{0,40}later)\b|先.{0,5}(?:搁|放一放|放在一边)|稍后再聊",
+    r"\b(?:park (?:that|this|it)(?=[.!?,;]|$|\s+(?:until|for|and|while|topic)\b)|set (?:that|this|it|the (?:topic|question)) aside|come back to .{0,40}later)\b|先.{0,5}(?:搁一下|搁一搁|放一放|放在一边)|稍后再聊",
     caseSensitive: false,
   );
   static final _resumeDeferred = RegExp(
-    r"\b(?:set aside|parked|put (?:off|aside)|left unfinished)\b|放在一边|没聊完|搁置|先放一放|搁下",
+    r"\b(?:topic|subject|question|discussion|conversation|story|episode)\s+(?:(?:that|which|did)\s+)?(?:we|you|I)\s+(?:park(?:ed)?|set aside|put (?:off|aside)|left unfinished)\b"
+    r"|\b(?:back|return) to (?:what|the one) we (?:parked|set aside|left unfinished)\b"
+    r"|没聊完|(?:放在一边|放一放|搁置|搁下)的(?:那个|那件|那条)?(?:话题|问题|故事|讨论|[^，。！？]{0,4}项目)",
     caseSensitive: false,
   );
 
@@ -200,6 +230,7 @@ abstract final class WorkingContext {
     var margin = lower.length;
     for (final term in hits) {
       final offset = lower.indexOf(term);
+      if (offset < 0) continue;
       if (text.startsWith('…')) margin = math.min(margin, offset);
       if (text.endsWith('…')) {
         margin = math.min(margin, lower.length - offset - term.length);
