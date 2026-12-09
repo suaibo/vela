@@ -119,8 +119,9 @@ class _ObservedSink implements WebSocketSink {
 // transcription or tool call. It supplies no evidence for Google's own behavior.
 Future<HttpServer> replayPeer(
   String scenario,
-  List<ProbeUtterance> utterances,
-) async {
+  List<ProbeUtterance> utterances, {
+  required String nameQuestion,
+}) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   server.transform(WebSocketTransformer()).listen((socket) {
     final audio = BytesBuilder();
@@ -185,11 +186,13 @@ Future<HttpServer> replayPeer(
         if (reply['id'] != 'name-$step' || reply['name'] != toolName) {
           throw StateError('Unexpected tool response');
         }
-        answer(
-          scenario == 'other-question'
-              ? 'Do Marta and Nina speak French?'
-              : reply['response']['message'] ?? '',
-        );
+        if (scenario == 'other-question') {
+          answer('Do Marta and Nina speak French?');
+        } else if (step == 2 && utterances.length == 3) {
+          answer(nameQuestion);
+        } else {
+          answer(reply['response']['message'] ?? '');
+        }
       }
     });
   });

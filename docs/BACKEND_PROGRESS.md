@@ -243,6 +243,8 @@ $copyDir = Join-Path 'E:\VelaCopies' (Get-Date -Format 'yyyyMMdd-HHmmss')
 .bench-env/Scripts/python.exe -B backend/eval/client_smoke.py --voice-probe replay --language en --stop-after correction
 ```
 
+在 37 轮干扰后的长聊中，用户选定 Nina，若助手改用 “What's Nina's correct name?” 或中文同义问法，旧版会漏掉随后的更正。相同 11 个分支由 **5/11 提高到 11/11**，首次追问仍为 9/9。另以中英文各回放一次完整语音流程，两种改述都接住了明确更正，只更新选中的人。复跑命令见上文。[分支结果及参考](MEMORY_CONTEXT.md#选中人后追问正确姓名)
+
 ## 待本人决定或参与
 
 - 纠错时机已经可以跨会话存取和查回本人原先的偏好。设备设置仍独立控制当前提示词。本人在另一端说出的长期偏好与本机手选的纠错模式冲突时，哪一方优先，留待产品与前端确定。[存取验收](MEMORY_CONTEXT.md#谁要求在什么时候纠错)

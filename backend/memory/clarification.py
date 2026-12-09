@@ -43,6 +43,18 @@ def spoken_pair(text, candidates):
     return [names[first], names[second]] if {first, second} == names.keys() else []
 
 
+def asks_selected_name(text, selected):
+    # Match the whole question so a quotation, second subject or unrelated
+    # question about the name cannot authorize the user's next short answer.
+    who = re.escape(selected)
+    correct = r"(?:correct|right) name"
+    return re.fullmatch(
+        rf"what(?: is|['’]s) (?:{who}['’]s {correct}|the {correct} for {who})|"
+        rf"(?:那\s*)?{who}\s*(?:的正确名字是什么|应该叫什么(?:名字)?)",
+        text.strip().rstrip("?？。.!！").strip(), re.I,
+    ) is not None
+
+
 def collision_message(name, chinese):
     if chinese:
         return f"{name} 已经对应另一条人物记录，现有线索无法确定是同一个人。我先保留原名。"
@@ -119,6 +131,8 @@ def review(turns, *, known_person=None):
                 if not selected:
                     offered_order = names if asked else spoken_pair(t.text, names)
                     asked = bool(offered_order) or asked
+                elif not asked and proposed is None:
+                    asked = asks_selected_name(t.text, selected)
                 if not asked:
                     selected = proposed = prompt = None
             continue

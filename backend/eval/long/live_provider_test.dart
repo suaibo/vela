@@ -148,7 +148,15 @@ void main() {
     test(
       '$provider $language hang up after $stopAfter ($scenario)',
       () async {
-        final peer = replay ? await replayPeer(scenario, utterances) : null;
+        final peer = replay
+            ? await replayPeer(
+                scenario,
+                utterances,
+                nameQuestion: language == 'zh'
+                    ? '那 $original 应该叫什么名字？'
+                    : "What's $original's correct name?",
+              )
+            : null;
         if (peer != null) addTearDown(() => peer.close(force: true));
         final trace = CueTrace();
         final live = GeminiLiveService(
