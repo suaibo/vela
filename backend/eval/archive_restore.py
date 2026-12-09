@@ -1,0 +1,96 @@
+"""Round-trip a disposable Vela DB through the normal local backup and restore commands."""
+from datetime import datetime, timedelta, timezone
+import os
+from pathlib import Path
+from secrets import token_urlsafe
+import subprocess
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+import psycopg
+from psycopg import sql
+
+from hybrid import ROOT, run
+from memory.api import app
+from ops.archive import backup, restore
+
+
+def contents(db):
+    tables = ["vela.fact_event", "vela.fact_embedding", "vela.session_receipt",
+              "vela.taught_term", "public.vela_migration"]
+    return {table: db.execute(sql.SQL("SELECT * FROM {} ORDER BY 1").format(
+        sql.Identifier(*table.split(".")))).fetchall() for table in tables}
+
+
+def exercise(db):
+    container = os.environ.get("VELA_TEST_PG_CONTAINER", "vela-repair-pg")
+    source = db.info.dbname
+    target = "vela_restored_test_" + uuid4().hex
+    dsn = os.environ["VELA_DATABASE_URL"]
+    base = dsn.rsplit("/", 1)[0] + "/"
+    token = token_urlsafe()
+    os.environ.update(VELA_MEMORY_TOKEN=token, VELA_MODELS=str(ROOT / ".bench-env"))
+    now = datetime.now(timezone.utc) - timedelta(days=2)
+    path = "/v1/sessions/" + str(uuid4())
+    body = {"turns": [
+        {"at": now.isoformat(), "role": "assistant", "text": "Try saying 'at ease'."},
+        {"at": now.isoformat(), "role": "user",
+         "text": "Mae lives in Lima. Mae is my new speaking partner. Our speaking practice is on 2026-01-25."},
+        {"at": (now + timedelta(hours=1)).isoformat(), "role": "user",
+         "text": "Our speaking practice is cancelled."},
+    ]}
+    with TestClient(app, headers={"Authorization": "Bearer " + token}) as client, TemporaryDirectory() as folder:
+        response = client.put(path, json=body)
+        response.raise_for_status()
+        expected = contents(db)
+        assert [len(rows) for rows in expected.values()] == [4, 3, 1, 1, len(list((ROOT / "backend/migrations").glob("*.sql")))]
+        directory = Path(folder) / "backup"
+        backup(container, source, directory)
+        try:
+            backup(container, source, directory)
+        except FileExistsError:
+            pass
+        else:
+            raise AssertionError("Overwrote existing backup")
+
+        # A damaged file must fail before a target is even created.
+        digest = directory / "sha256"
+        valid = digest.read_bytes()
+        digest.write_text("0" * 64)
+        try:
+            restore(container, target, directory)
+        except ValueError as exc:
+            assert "checksum" in str(exc)
+        else:
+            raise AssertionError("Accepted damaged backup")
+        digest.write_bytes(valid)
+        with psycopg.connect(base + "postgres", autocommit=True) as admin:
+            assert not admin.execute("SELECT 1 FROM pg_database WHERE datname=%s", (target,)).fetchone()
+            restore(container, target, directory)
+            try:
+                try:
+                    restore(container, target, directory)
+                except subprocess.CalledProcessError:
+                    pass
+                else:
+                    raise AssertionError("Accepted existing target")
+                os.environ["VELA_DATABASE_URL"] = base + target
+                with psycopg.connect(base + target) as restored:
+                    assert contents(restored) == expected
+                    for at, goal in [(now, "2026-01-25"), (now + timedelta(hours=1), None)]:
+                        assert restored.execute("SELECT fact_value FROM vela.latest_revision('user/practice_date',%s)",
+                                                (at,)).fetchone() == (goal,)
+                    city = client.post("/v1/recall", json={"question": "我现在的口语搭档住哪儿？"}).json()
+                    assert city["answer"] == "Lima" and len(city["evidence"]) == 2
+                    assert client.post("/v1/recall", json={"question": "Mae"}).json()["evidence"]
+                    assert client.put(path, json=body).json() == response.json()
+                    assert contents(restored) == expected
+            finally:
+                os.environ["VELA_DATABASE_URL"] = dsn
+                admin.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(target)))
+    print("PASS: full table contents, embedding lookup, history, cancellation, replay, checksum and target isolation")
+
+
+if __name__ == "__main__":
+    run(exercise)

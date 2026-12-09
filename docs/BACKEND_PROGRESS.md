@@ -90,6 +90,20 @@ flutter test --no-pub
 
 复跑使用隔离数据库运行 `.bench-env/Scripts/python.exe -B backend/eval/write_recovery.py`，客户端运行 `flutter test --no-pub test/memory_recovery_test.dart`。
 
+## 本机备份和恢复（2026-12-09）
+
+单人库按需启停，可以在通话保存完成后用容器内同版本 `pg_dump` 取得一致性备份。备份包含整个专用数据库的事实历史、教学词、向量、回执和迁移记录。只对 Vela 专用数据库运行此命令。工具创建一个新目录，导出二进制自定义归档，最后写 SHA-256。恢复先校验文件，再创建全新库，在一个事务中恢复。现有库名和已有备份目录都会被拒绝。备份内含个人事实，格式为未加密的 PostgreSQL 归档，保存在本人受保护的位置；本机数据盘故障的恢复需要一份位于另一块磁盘的副本。[pg_dump](https://www.postgresql.org/docs/18/app-pgdump.html) · [pg_restore](https://www.postgresql.org/docs/18/app-pgrestore.html) · [database-backup skill 的还原演练](https://www.skills.sh/h4vzz/awesome-ai-agent-skills/database-backup)
+
+以下示例要求个人数据库容器已启动，`E:\VelaCopies` 是本人选择的已存在的私有目录。脚本按前文个人库配置，通过容器内本地套接字以 postgres 用户连接。首次恢复用于验证时，服务仍指向原库；需要切换时，修改 `VELA_DATABASE_URL` 的数据库名，运行迁移后重启 API。自定义备份只应从本人可信来源恢复。
+
+```powershell
+$copyDir = Join-Path 'E:\VelaCopies' (Get-Date -Format 'yyyyMMdd-HHmmss')
+.bench-env/Scripts/python.exe -B backend/ops/archive.py backup postgres $copyDir
+.bench-env/Scripts/python.exe -B backend/ops/archive.py restore vela_recovered $copyDir
+```
+
+在测试容器用合成会话完整还原一遍，逐行比对五张表的全部字段，四条事实历史、三个向量、教学词、回执及迁移记录一致。恢复后检查历史日期、取消后的当前安排、两跳住址、向量召回和原请求重放。另测校验失败时目标库未创建，同名目标被拒绝。复跑命令为 `.bench-env/Scripts/python.exe -B backend/eval/archive_restore.py`。实验使用的容器默认为 `vela-repair-pg`，可用 `VELA_TEST_PG_CONTAINER` 指定同一回环测试数据库所在的容器。
+
 ## 待本人决定或参与
 
 - 真机跨设备常用的连接方式：Windows 主机开机时使用本地服务，或在需要时启动 GCP VM。先按零新增费用验证本机链路，公网部署等待决定。
