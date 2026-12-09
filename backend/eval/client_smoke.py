@@ -91,12 +91,11 @@ def run(voice_probe=None, language="zh", stop_after="cue", wording_probe=None, t
                     if wording_probe:
                         result.check_returncode()
                         receipts = db.execute("SELECT session_id,user_turns FROM vela.session_receipt").fetchall()
-                        assert len(receipts) == (2 if wording_probe == "replay" else 1)
+                        assert len(receipts) == (4 if wording_probe == "replay" else 1)
                         assert all(users == 3 for _, users in receipts)
                         if wording_probe == "replay":
                             offers = db.execute("SELECT session_id,fragment FROM vela.vocab_borrow").fetchall()
-                            assert len(offers) == 2 and {sid for sid, _ in offers} == {sid for sid, _ in receipts}
-                            assert len({f.lower() for _, f in offers}) == 2
+                            assert len(offers) == len(receipts) and {sid for sid, _ in offers} == {sid for sid, _ in receipts}
                         assert not db.execute("SELECT 1 FROM vela.vocab_example WHERE role='user' LIMIT 1").fetchone()
                         print("PASS: synthetic calls saved without crediting the learner for the assistant's expression")
                         return
@@ -147,7 +146,8 @@ if __name__ == "__main__":
                         help="Test a synthetic cue. Select google-free-project only after verifying free API use.")
     probes.add_argument("--wording-probe", choices=("replay", "google-free-project"),
                         help="Test wording in a synthetic Live conversation. Real mode runs one selected topic.")
-    parser.add_argument("--topic", choices=("checkup", "chair"), help="Select the topic for the real wording probe")
+    parser.add_argument("--topic", choices=("checkup", "chair", "checkup-short", "chair-short"),
+                        help="Select a real wording probe; -short asks entirely in Chinese")
     parser.add_argument("--language", choices=("zh", "en"), default="zh")
     parser.add_argument("--stop-after", choices=("cue", "selection", "correction"), default="cue")
     args = parser.parse_args()

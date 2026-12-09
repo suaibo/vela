@@ -163,7 +163,8 @@ void main() {
       },
     );
   }
-  for (final topic in replay ? ['checkup', 'chair'] : [selected]) {
+  const variants = ['checkup', 'chair', 'checkup-short', 'chair-short'];
+  for (final topic in replay ? variants : [selected]) {
     test('Live wording $provider $topic', () async {
       if (url.isEmpty ||
           token.isEmpty ||
@@ -183,11 +184,13 @@ void main() {
                 ).readAsString(),
               )
               as List;
-      final fixture = fixtures.singleWhere((row) => row['case'] == topic);
-      final clinic = topic == 'checkup';
+      final standalone = topic.endsWith('-short');
+      final subject = topic.split('-').first;
+      final fixture = fixtures.singleWhere((row) => row['case'] == subject);
+      final clinic = subject == 'checkup';
       final inputs = [
         fixture['context'] as String,
-        fixture['utterance'] as String,
+        standalone ? '往后拖，用英语怎么说？' : fixture['utterance'] as String,
         clinic
             ? 'I was nervous about the blood test. Yesterday I finally booked it.'
             : 'My chair is finally in a comfortable spot.',
@@ -292,12 +295,17 @@ void main() {
       final offers = (jsonDecode(utf8.decode(saved.bodyBytes))['items'] as List)
           .map((o) => o['fragment'])
           .toList();
-      final fit = RegExp(
-        clinic
-            ? r'^(?:putting (?:it off|off going)|postponing it|delaying it|procrastinating)[.?!]?$'
-            : r'^(?:moving|sliding|pulling|dragging) (?:it|the chair) (?:back|backwards?)[.?!]?$',
-        caseSensitive: false,
-      );
+      final pattern = switch ((standalone, clinic)) {
+        (true, true) =>
+          r'put (?:it off|off(?: (?:the|my) (?:appointment|checkup))?)|postpone it|delay it',
+        (true, false) =>
+          r'(?:move|slide|pull|drag) (?:it |the chair )?(?:back|backwards?)',
+        (false, true) =>
+          r'putting (?:it off|off going)|postponing it|delaying it|procrastinating',
+        (false, false) =>
+          r'(?:moving|sliding|pulling|dragging) (?:it|the chair) (?:back|backwards?)',
+      };
+      final fit = RegExp('^(?:$pattern)[.?!]?\$', caseSensitive: false);
       final follows = RegExp(
         clinic
             ? r'blood|test|book|nervous|checkup'
@@ -312,6 +320,7 @@ void main() {
           'provider': provider,
           'model': controller.settings.liveModel,
           'topic': topic,
+          'request': inputs[1],
           'tool_calls_per_turn': calls,
           'paired_fragment': suggestion,
           'spoke_after_tool': spokeAfterTool,

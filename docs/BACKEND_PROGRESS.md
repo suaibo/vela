@@ -80,6 +80,12 @@
 
 ### 聊天中借半句
 
+**整句用中文借词。** 本人聊体检后问“往后拖，用英语怎么说？”，旧版在通话中省掉了上一轮背景，个人服务即使收到背景也给出 “pull back”。现在明确问英文说法就能带上本人紧邻上一轮的背景。已有英文句首时仍按句首补全，直接用中文问时用本机 Qwen 按语境给出独立的短表达。若当轮已经换了话题，以当轮为准。沿用原有 240 字背景上限、明确求助的限制和只读接口。做法参考 DeepL 对短文本分开传入待译内容与上下文的设计。[DeepL 的上下文示例](https://developers.deepl.com/docs/learning-how-tos/examples-and-guides/how-to-use-context-parameter)
+
+四组同词不同义的八题保持相同输入与评分，本机接口从 **3/8 到 8/8**，同一个词两个义项都取对的从 **0/4 对到 4/4 对**。体检给出 “put off my appointment”，椅子给出 “drag it backwards”。电话和接孩子分别得到 “answer the phone” 与 “pick her up”。当轮先明确换话题的两题也都取到新义。另四道名词和形容词的独立题严格得分仍为 **1/4**。车票的 “get a ticket” 和生鸡肉的 “be raw” 多出了动词。形容初到一个地方、对周围还生疏时答 “live”，词义错误。复跑命令为 `.bench-env/Scripts/python.exe -B backend/eval/wording_short.py`。[评分与场景](../backend/eval/wording_short.py) · [改前原答](../backend/eval/wording-short-before.json) · [改后原答](../backend/eval/wording-short-after.json)
+
+文字提示和通话共用的求助识别，原十二条从 7/12 到 12/12，另测右引号缺失的教材引语也没有触发。四场本机 WebSocket 回放实际经过控制器、个人服务和模型：体检、挪椅子各测一次带英文句首、一次全中文求助；每场只在中间那轮取一次短答，会后能读回搭子实际说出的表达，本人原句为零。工具调用和接下来的语音由回放驱动。只给同一个本机模型文字模式的提示和前一轮对话时，八题仅有四题直接答出匹配的短语。真实 Gemini 的工具选择、措辞和通话听感留待免费项目实测。原有 HTTP 集成 13 项、常规 Flutter 90 项通过，常规运行另跳过 9 项，静态分析通过。[通话与回包](../backend/eval/wording_live_test.dart) · [文字求助判断](../test/rest_diagnostics_test.dart)
+
 **固定前一次请求后再比较译词。** 对没有额外话题背景的 “I knew I should go, but I kept… 拖着没去，怎么说？”，固定本机 Qwen 权重、温度和种子，改变前一次请求。原版四次中三次给出 “putting off going”，一次给出错义 “dragging myself”。llama.cpp 文档说明，不同的前缀缓存命中与批大小可能使计算结果有差异。单独关掉缓存，原提示仍产生 “I kept dragging myself”。现在有英文句首、缺少背景时，将中英混合句交给模型作整句翻译，关闭本次前缀复用，核对原来句首的词，再取短表达。能保留句首已有词序和否定；模型仅在开场状语后补逗号也能取到短答。其他话题消歧与事实提取沿用原路径。[llama.cpp 缓存选项](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) · [对照脚本](../backend/eval/wording_cache.py)
 
 在四种前序请求下均得到 “putting it off”，四次实际缓存词元数均为零。只计本机模型调用，旧版这道题为 189–333 毫秒，新版为 497–533 毫秒。原四道无背景求助的严格得分从 2/4 到 3/4，原四道迁移题保持 4/4。另选四道日常表达，前后严格计分同为 2/4，“拼车”仍错答 “take a taxi”，“系鞋带”给出评分表未列的 “lace my shoes”。仅给出“往后拖”且缺少背景时仍可能译错；有背景的体检、椅子等八题保持 7/8。上述分数不代表真实通话延迟或任意中文表达的准确率。[改前原答](../backend/eval/wording-cache-before.json) · [改后原答](../backend/eval/wording-cache-after.json)

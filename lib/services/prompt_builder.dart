@@ -8,16 +8,24 @@ abstract final class PromptBuilder {
   /// A request made by this speaker for the missing part of a sentence.
   static bool isWordingRequest(String text) {
     final gap = RegExp(r'…|\.\.\.|借(?:我)?半句|\b(?:I|we) (?:kept|need to|had to|should)\s*[\u3400-\u9fff]', caseSensitive: false);
-    if (!gap.hasMatch(text)) return false;
+    final translate = RegExp(
+      r"(?:用)?(?:英语|英文)(?:里|中)?怎么(?:说|接)|怎么用(?:英语|英文)说|what(?:['’]s| is) (?:the |an? )?english for|how (?:do|can|would) (?:I|you) say",
+      caseSensitive: false,
+    );
+    if (!gap.hasMatch(text) && !translate.hasMatch(text)) return false;
     final request = RegExp(
-      r"怎么(?:说|接)|how (?:do|can) I say|what['’]s the English for|借(?:我)?半句",
+      r"怎么(?:说|接)|借(?:我)?半句",
       caseSensitive: false,
     );
     final reported = RegExp(
-      r'问(?:过|我|了)|不用|不需要|别人问|他问|她问|\b(?:asked|asks|said|says|no need)\b',
+      r'问(?:过|我|了)|不用|不需要|不必|别教|已经知道|早就知道|别人问|他问|她问|\b(?:asked|asks|said|says|already know|no need)\b',
       caseSensitive: false,
     );
-    final visible = text.replaceAll(RegExp(r'''“[^”]*”|"[^"]*"|「[^」]*」|‘.*?’(?![a-zA-Z])|(?<![a-zA-Z])'.+?'(?![a-zA-Z])'''), ' ');
+    // Keep a quoted Chinese target visible as one placeholder. A request
+    // inside a quotation still cannot trigger a wording hint.
+    final quoted = RegExp(r'''“[^”]*(?:”|$)|"[^"]*(?:"|$)|「[^」]*(?:」|$)|‘.*?(?:’(?![a-zA-Z])|$)|(?<![a-zA-Z])'.+?(?:'(?![a-zA-Z])|$)''', dotAll: true);
+    final chinese = RegExp(r'[\u3400-\u9fff]');
+    final visible = text.replaceAllMapped(quoted, (m) => chinese.hasMatch(m[0]!) ? '词' : ' ');
     final withdrawal = RegExp(
       r'(?:^|[，,。.!?！？;；—–\n])\s*(?:(?:哦|啊|actually|oh|wait)[，, ]+)?'
       r'(?:算了|不用了|我想起来了|我知道怎么说了|never\s?mind|forget it|i remember the word now)'
@@ -31,12 +39,16 @@ abstract final class PromptBuilder {
     }
     final ownWords = visible.substring(cut);
     for (final clause in ownWords.split(RegExp(r'[。！？!?;；]|\bbut\b|但是|不过', caseSensitive: false))) {
-      final cue = request.firstMatch(clause);
-      if (cue == null || !gap.hasMatch(clause) ||
-          reported.hasMatch(clause.substring(0, cue.start))) {
-        continue;
+      final direction = translate.firstMatch(clause);
+      final cue = direction ?? request.firstMatch(clause);
+      if (cue == null || reported.hasMatch(clause.substring(0, cue.start))) continue;
+      final after = clause.substring(cue.end);
+      if (RegExp(r'是.{1,6}问的').hasMatch(after)) continue;
+      if (gap.hasMatch(clause)) return true;
+      if (direction != null &&
+          (chinese.hasMatch(clause.substring(0, cue.start)) || chinese.hasMatch(after))) {
+        return true;
       }
-      return true;
     }
     return false;
   }
@@ -87,7 +99,8 @@ abstract final class PromptBuilder {
         buffer.writeln('Use recall_memory to check facts from earlier calls. For ambiguous name corrections and replies '
             'to the clarification, use clarify_memory_name. Speak its returned message verbatim. '
             'When it returns no message, do not confirm a change. Ask for the full correction if needed.');
-        buffer.writeln('Use borrow_english_phrase only when the learner asks you for the missing English in their sentence. '
+        buffer.writeln('Use borrow_english_phrase only when the learner asks how to express their own thought in English. '
+            'They can ask entirely in Chinese or start a sentence in English. '
             'Check the suggestion against what you heard. Give only a fitting phrase. If unavailable, answer from the conversation. '
             'For ordinary storytelling, keep listening and respond to the story.');
       }

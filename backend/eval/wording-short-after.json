@@ -1,0 +1,86 @@
+[
+  {
+    "case": "checkup",
+    "utterance": "往后拖，用英语怎么说？",
+    "context": "The clinic kept reminding me to book my annual checkup. It was weeks before I made an appointment.",
+    "fragment": "put off my appointment",
+    "passed": true
+  },
+  {
+    "case": "chair",
+    "utterance": "往后拖，用英语怎么说？",
+    "context": "The chair was too close to my desk. Its legs scraped the floor as I made more room.",
+    "fragment": "drag it backwards",
+    "passed": true
+  },
+  {
+    "case": "car",
+    "utterance": "开，用英语怎么说？",
+    "context": "没有司机，去机场这一路上握方向盘的是我。",
+    "fragment": "drive",
+    "passed": true
+  },
+  {
+    "case": "jar",
+    "utterance": "开，用英语怎么说？",
+    "context": "The jam was inside a glass jar with a tight lid.",
+    "fragment": "open",
+    "passed": true
+  },
+  {
+    "case": "phone",
+    "utterance": "接，用英语怎么说？",
+    "context": "The phone was ringing. It was my manager.",
+    "fragment": "answer the phone",
+    "passed": true
+  },
+  {
+    "case": "child",
+    "utterance": "接，用英语怎么说？",
+    "context": "我女儿放学在校门口等我带她回家。",
+    "fragment": "pick her up",
+    "passed": true
+  },
+  {
+    "case": "battery",
+    "utterance": "充，用英语怎么说？",
+    "context": "My phone was down to one percent. There was a socket by my seat.",
+    "fragment": "charge",
+    "passed": true
+  },
+  {
+    "case": "transit card",
+    "utterance": "充，用英语怎么说？",
+    "context": "地铁卡余额不足，闸机过不去，旁边有自助充值机。",
+    "fragment": "top up",
+    "passed": true
+  },
+  {
+    "case": "ticket",
+    "utterance": "票，用英语怎么说？",
+    "context": "I was at the train station booking a seat to York.",
+    "fragment": "get a ticket",
+    "passed": false
+  },
+  {
+    "case": "vote",
+    "utterance": "票，用英语怎么说？",
+    "context": "At the election every citizen could cast just one ballot.",
+    "fragment": "vote",
+    "passed": true
+  },
+  {
+    "case": "uncooked",
+    "utterance": "生，用英语怎么说？",
+    "context": "The chicken was still pink in the middle when I cut into it.",
+    "fragment": "be raw",
+    "passed": false
+  },
+  {
+    "case": "unfamiliar",
+    "utterance": "生，用英语怎么说？",
+    "context": "I just moved here and I don't know my way around the neighborhood.",
+    "fragment": "live",
+    "passed": false
+  }
+]

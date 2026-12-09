@@ -31,6 +31,28 @@ Future<String> chat(
 );
 
 void main() {
+  test('standalone expressions get one-turn help only on the learner’s request', () {
+    final failures = <String>[];
+    for (final (turn, expected) in [
+      ('往后拖，用英语怎么说？', true),
+      ('“往后拖”英文怎么说？', true),
+      ('开，用英文怎么接？', true),
+      ("What's the English for 接？", true),
+      ('我又把体检往后拖了。', false),
+      ('我妹妹问我往后拖用英语怎么说。', false),
+      ('我已经知道往后拖用英语怎么说了。', false),
+      ('“票用英语怎么说？”是她问的。', false),
+      ('我念一下教材：“票，用英语怎么说？', false),
+      ('你刚才说的 put off 是什么意思？', false),
+      ('往后拖，用英语怎么说？算了，我想起来了。', false),
+      ('往后拖，用英语怎么说？算了。开，用英语怎么说？', true),
+      ('用英语怎么说？', false),
+    ]) {
+      final policy = GeminiRestService.policyForTextTurn('Vela', turn);
+      if (policy.contains('missing fragment ONLY') != expected) failures.add(turn);
+    }
+    expect(failures, isEmpty);
+  });
   test('use the final wording request after speaker revisions', () async {
     final cases = jsonDecode(await File('backend/eval/wording-revisions.json').readAsString()) as List;
     final failures = <String>[];

@@ -212,7 +212,7 @@ class GeminiLiveService {
       setup['tools'] = [
         {'functionDeclarations': [
           if (wordingTool)
-          {'name': 'borrow_english_phrase', 'description': 'Suggest the missing English fragment when the learner explicitly asks for wording in this turn.',
+          {'name': 'borrow_english_phrase', 'description': 'Suggest a short English expression when the learner asks for wording in this turn, including a request made entirely in Chinese.',
            'parameters': {'type': 'OBJECT', 'properties': <String, dynamic>{}}},
           if (memoryTools)
           {'name': 'clarify_memory_name', 'description': 'Ask the speaker to resolve an ambiguous name correction, or continue the current clarification after their reply. Return the message verbatim.',

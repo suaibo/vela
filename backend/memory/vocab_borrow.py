@@ -90,6 +90,7 @@ def wording_hint(utterance, *, context=""):
     # leading conjunction such as "I knew I should go, but" adds no such boundary.
     completed = re.match(r"^(.+[。.!?！？])", lead_in, re.S)
     context = (completed[1] if completed else context).strip()[-240:]
+    cache_prompt = True
     if context and stem:
         messages = [
             {"role": "system", "content": "Rewrite the last sentence in natural English, keeping the given beginning "
@@ -104,10 +105,25 @@ def wording_hint(utterance, *, context=""):
             {"role": "user", "content": f"Previous remark: {context}\n{stem} ___ ({chinese})"},
         ]
     elif stem:
+        cache_prompt = False
         messages = [
             {"role": "system", "content": "把中英混合口语补成一句意思准确、地道的英语。保留英文句首。"
              "根据语境理解中文，避免逐字直译。只输出完整英文句子。"},
             {"role": "user", "content": f"{stem} {chinese}"},
+        ]
+    elif context:
+        cache_prompt = False
+        messages = [
+            {"role": "system", "content": "Translate the Chinese term into idiomatic spoken English for this "
+             "particular situation. Name the appropriate object when the English verb needs one. Use a base-form "
+             "verb phrase, noun or adjective as appropriate. Output the English expression only."},
+            {"role": "user", "content": "Context: The band was in town and I had tickets.\nExpression: 看"},
+            {"role": "assistant", "content": "see the show"},
+            {"role": "user", "content": "Context: I was ill and needed medical advice.\nExpression: 看"},
+            {"role": "assistant", "content": "see a doctor"},
+            {"role": "user", "content": "Context: My neighbor left her dog with me; his bowl was empty.\nExpression: 喂"},
+            {"role": "assistant", "content": "feed him"},
+            {"role": "user", "content": f"Context: {context}\nExpression: {chinese}"},
         ]
     else:
         messages = [
@@ -120,7 +136,7 @@ def wording_hint(utterance, *, context=""):
             {"role": "user", "content": f"{stem} ___ ({chinese})"},
         ]
     try:
-        value = complete_text(messages, timeout=3, max_tokens=32, cache_prompt=not (stem and not context)).strip()
+        value = complete_text(messages, timeout=3, max_tokens=32, cache_prompt=cache_prompt).strip()
     except IncompleteModelOutput:
         return {"status": "unavailable"}
     if stem:
