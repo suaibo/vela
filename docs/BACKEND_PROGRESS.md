@@ -22,6 +22,8 @@
 
 前端可用 `GET /v1/vocab/targets/{word}/examples?offset=0&limit=25` 读时间、说话人、原句和归属。识别错时用 `PATCH /v1/vocab/targets/{word}/examples/{id}` 传当前 `revision` 与新 `sentence`，过期修改返回 409；同一路径 DELETE 删除原句。删除单句不改变历史会话级计数。数据库迁移沿用现有事务与备份恢复入口。
 
+对逐字引用又增加八条独立对照。引号内有两句话时，旧版在句号后丢失引号范围，无引号的“我妹的原话是”也会被当作本人使用。现在先在完整话轮定位引语，再挑选本人使用短语的句子；本人用英语叙述妹妹拖延、本人否定自己拖延都仍属于本人用词。同批按原句和词级计数从 4/8 提高到 8/8，原九场仍为 9/9。[转述语法](https://learnenglish.britishcouncil.org/free-resources/grammar/english-grammar-reference/reported-speech) · [归属回归](../backend/eval/vocab_examples.py)
+
 ### 聊天中借半句
 
 沿用 Gemini Live 的会话级系统指令，两端共用「亲自求助时只补能接进句子的英文」。文字请求可以看到完整的当前发言，只有检测到本人补句请求时才加入一轮示例，下一轮即恢复普通聊天。开发时试过把补句范例放进整场提示，本机小模型连单纯讲报名也只答 “Putting it off?”，因此放弃这种配置。语音未增加额外的推理请求。[Google Live 指南](https://ai.google.dev/gemini-api/docs/live-guide)

@@ -7,7 +7,7 @@ from .lexicon import exam_words
 WORDS = re.compile(r"[a-z]+(?:['-][a-z]+)*")
 MEANING = re.compile(r"\b(?:mean(?:ing)?|pronounce|pronunciation|spell(?:ing)?|translate|definition)\b|什么意思|怎么(?:读|念|拼|说)|是啥意思|是什么意思")
 MENTION = re.compile(r"\b(?:the word|the phrase|you said|she said|he said|i repeat|repeat after|example of|how to use|how (?:can|do) (?:i|you) (?:use|say))\b|这个词|这个单词|你说的是|刚才你说")
-QUOTED = re.compile(r'''["“‘「][^"”’」]*["”’」]|(?<![a-z])'[^'\n]+'(?![a-z])''')
+QUOTED = re.compile(r'''"[^"]*"|“[^”]*”|「[^」]*」|‘.*?’(?![a-zA-Z])|(?<![a-zA-Z])'.+?'(?![a-zA-Z])''')
 CLAUSE = re.compile(r"\b(?:i|we|you|he|she|they|it|my|our|this|that|these|those|what|how|can|could|please|let's)\b")
 EXERCISE = re.compile(r"\b(?:try saying|repeat after me|say it with me|practice saying)\b|跟我(?:说|读)|试着说")
 WORD_LABEL = re.compile(r"(?:\b(?:the word|the phrase)|这个词|这个短语)['\"“‘ ]*$")
@@ -28,6 +28,8 @@ REPORTED = re.compile(
     r"|(?:问过|问道|问了|问我|已经知道|早就知道|不用解释)"
     r"|(?:他|她|他们|她们|别人|有人|同学|老师|同桌|朋友|家人|我[哥弟姐妹爸妈])(?:也|就|曾经|刚才|刚刚)?问"
 )
+QUOTING = re.compile(r"\b(?:said|says)\s*[:,，]\s*|\b(?:exact words were|was quoted as saying)\b"
+                     r"|原话是|原话说|当时说|对我说", re.I)
 
 
 def question_target(sentence, hit):
@@ -113,7 +115,9 @@ def observe(turns, term):
     last_topic = None
     for turn in turns:
         text = turn.text.lower().replace("’", "'")
-        sentences = [s[0].strip() for s in SENTENCES.finditer(turn.text) if s[0].strip()]
+        spans = list(SENTENCES.finditer(turn.text))
+        sentences = [s[0].strip() for s in spans]
+        visible = QUOTED.sub(lambda q: " " * len(q[0]), turn.text)
         topic = topic_for(turn.text)
         def remember(kind, sentence):
             if len(sentence) <= 240 and kind not in examples:
@@ -123,9 +127,10 @@ def observe(turns, term):
             if previous_named_question and GLOSS_REPLY.match(text):
                 teaching = True
             previous_named_question = False
-            for original in sentences:
+            for span, original in zip(spans, sentences):
                 sentence = original.lower()
                 in_context, explained = assistant_observation(sentence, match)
+                in_context = in_context and bool(match.search(visible, span.start(), span.end()))
                 contextual |= in_context
                 teaching |= explained
                 if in_context:
@@ -140,9 +145,15 @@ def observe(turns, term):
             continue
         previous_named_question = learner_question(re.sub(r"(?<=[a-z])’(?=[a-z])", "'", turn.text.lower()), match)
         asked |= previous_named_question
-        for original in sentences:
+        for span, original in zip(spans, sentences):
             sentence = original.lower()
-            if not match.search(sentence):
+            own = visible[span.start():span.end()].strip().lower()
+            hit = match.search(own)
+            if not hit:
+                continue
+            # Only the learner's own wording supports an original-sentence card.
+            # An attribution can precede the subject and auxiliary of the quote.
+            if QUOTING.search(own[:hit.start()]):
                 continue
             tokens = WORDS.findall(sentence)
             normalized = " ".join(tokens)

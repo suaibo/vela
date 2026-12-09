@@ -94,5 +94,39 @@ def exercise(db, baseline=False):
         print("PASS: private adjacent sentence excluded, read/edit/conflict/removal and target cascade")
 
 
+def quotation_ownership(db):
+    os.environ.update(VELA_MEMORY_TOKEN=token_urlsafe(), VELA_MODELS=str(ROOT / ".bench-env"))
+    cases = [
+        ("My cousin said, “It was expensive. I kept putting it off.”", []),
+        ('她当时说「I was scared! I put it off.」', []),
+        ("My cousin said, I kept putting it off.", []),
+        ("我妹的原话是 I kept putting it off.", []),
+        ("I didn't put it off this year.", ["I didn't put it off this year."]),
+        ("My sister kept putting it off.", ["My sister kept putting it off."]),
+        ('She said, “I put it off.” I put off my exam instead.', ["I put off my exam instead."]),
+        ('They told me to wait. I kept putting it off.', ["I kept putting it off."]),
+    ]
+    at = datetime.now(timezone.utc) + timedelta(seconds=1)
+    with TestClient(app, headers={"Authorization":"Bearer " + os.environ["VELA_MEMORY_TOKEN"]}) as client:
+        path = "/v1/vocab/targets/put off"
+        client.put(path, json={}).raise_for_status()
+        hits = 0
+        for text, expected in cases:
+            sid = str(uuid4())
+            client.put("/v1/sessions/" + sid, json={"practice_terms":["put off"],
+                       "turns":[{"role":"user","text":text,"at":at.isoformat()}]}).raise_for_status()
+            items = [row["sentence"] for row in client.get(path+"/examples").json()["items"] if row["session_id"] == sid]
+            flags = db.execute("SELECT used_in_sentence FROM vela.vocab_practice WHERE session_id=%s", (sid,)).fetchone()
+            correct = items == expected and flags == (bool(expected),)
+            hits += correct
+            if not correct:
+                print(text, items)
+        print(f"Quote scope and ownership: {hits}/{len(cases)}")
+        assert hits == len(cases)
+
+
 if __name__ == "__main__":
-    run(lambda db: exercise(db, "--baseline" in sys.argv))
+    if "--ownership" not in sys.argv:
+        run(lambda db: exercise(db, "--baseline" in sys.argv))
+    if "--baseline" not in sys.argv:
+        run(quotation_ownership)
