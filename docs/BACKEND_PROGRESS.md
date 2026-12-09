@@ -323,6 +323,10 @@ flutter test --no-pub
 
 ## 会后保存故障与重试（2026-12-09）
 
+**挂断请求已经送达，同时正常停服。** 此前的个人服务演练等到保存回执返回才停机。这次先用 PostgreSQL 的 `pg_locks` 确认请求正在等写锁、回执为 404，再运行日常的 `personal.py stop`。观察到 Uvicorn 已在等请求收尾后才释放锁。API 成功回包，Compose 随后停掉依赖服务。整个测试使用随机命名的本机项目、临时卷及合成话轮。[Compose 启停顺序](https://docs.docker.com/compose/how-tos/startup-order/) · [Uvicorn 收尾行为](https://uvicorn.dev/server-behavior/#graceful-process-shutdown) · [PostgreSQL 锁观测](https://www.postgresql.org/docs/17/monitoring-locks.html)
+
+复跑 `.bench-env/Scripts/python.exe -B backend/eval/personal_stack.py` 通过。第一场从开聊到报名原句的时间戳跨度约一小时，37 轮干扰后的更名只选了 Nina，未给新名字。重启后、重发前，读到三条事实的原回执，字节指纹匹配，搭档仍为住在 Bern 的 Nina。报名的两条原句分别归为搭子先用与本人紧跟。模拟两天后的第二场明确更名为 Nia，本人先说 “I kept putting it off.”。持卷重建容器后再次读取，六条事实的回执和全部三条原句的内容、归属及来源会话均匹配。此演练覆盖已经到达 API 的请求和正常停服；请求尚在手机、机器强制断电及实际云主机关机仍未经此项验证。[停服与重建演练](../backend/eval/personal_stack.py)
+
 ### 长聊中每段闲话触发的数据库查询
 
 在真实 FastAPI 保存接口对比 1 对与 120 对中英闲聊，后者共 240 段发言。只计本次 PUT 经 Psycopg `Connection.execute` 发出的调用，两个会话预期都只保存零事实的回执。旧版分别调用 **6 次、125 次**。原因是每段用户发言都查了一遍当时的练习安排。按提取器已有的取消判断，只在可能取消时才读该话轮时间点的安排。复测两场都为 **5 次**，长样例少发 120 次 SQL 调用。[Psycopg 对数据库往返的说明](https://www.psycopg.org/psycopg3/docs/advanced/pipeline.html)

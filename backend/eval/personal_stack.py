@@ -1,5 +1,7 @@
 """Exercise the personal Compose stack using only a disposable project, port and data volume."""
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -7,6 +9,7 @@ import socket
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from time import monotonic, sleep
 from uuid import uuid4
 
 import httpx
@@ -14,7 +17,53 @@ import httpx
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "long"))
 from partner_repair import QUESTION, conversation
+from vocab_examples import CASES as VOCAB_CASES
 from ops.personal import exclusive_operation
+
+
+def psql(db_id):
+    return ["docker", "exec", "-i", db_id, "psql", "-XqAt", "-v", "ON_ERROR_STOP=1", "-U", "postgres"]
+
+
+def wait_until(description, check):
+    deadline = monotonic() + 30
+    while not check():
+        if monotonic() >= deadline:
+            raise AssertionError(description)
+        sleep(0.2)
+
+
+def stop_during_save(api, request, stop, db_id, api_id):
+    # Coordinate through the test database so the production service has no fault switches.
+    lock = "FROM pg_locks WHERE locktype='advisory' AND classid=0 AND objid=731821 AND objsubid=1"
+
+    def has_lock(granted):
+        sql = f"SELECT EXISTS(SELECT 1 {lock} AND granted={granted})"
+        return subprocess.check_output([*psql(db_id), "-c", sql], text=True, timeout=5).strip() == "t"
+
+    def is_draining():
+        logs = subprocess.check_output(["docker", "logs", "--tail", "25", api_id],
+                                       stderr=subprocess.STDOUT, timeout=5)
+        return b"Waiting for connections to close" in logs
+
+    with ThreadPoolExecutor(max_workers=2) as jobs:
+        with subprocess.Popen(psql(db_id), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True) as gate:
+            try:
+                gate.stdin.write("SELECT pg_advisory_lock(731821);\n")
+                gate.stdin.flush()
+                wait_until("The test connection never acquired the write lock", lambda: has_lock("true"))
+                saving = jobs.submit(api.send, request)
+                wait_until("The submitted call never waited for the write lock", lambda: has_lock("false"))
+                assert api.get(str(request.url) + "/receipt").status_code == 404
+                stopping = jobs.submit(stop, "stop")
+                wait_until("The API never started draining the accepted request", is_draining)
+                assert not saving.done() and not stopping.done()
+            finally:
+                gate.stdin.close()
+        result = saving.result(timeout=60)
+        result.raise_for_status()
+        stopping.result(timeout=60)
+        return result.json()
 
 
 def exercise(state_root):
@@ -47,16 +96,23 @@ def exercise(state_root):
 
     url = f"http://127.0.0.1:{port}"
     with httpx.Client(base_url=url, trust_env=False, timeout=60) as api:
-        def confirm_storage(path, body, expected, name):
+        examples = []
+        target = "/v1/vocab/targets/put off"
+
+        def confirm_storage(path, body, expected, name, digest):
             receipt = api.get(path + "/receipt")
             assert receipt.json() == {"saved": expected}
-            assert api.put(path, json=body).json() == receipt.json()
+            assert receipt.headers["Vela-Submission-SHA256"] == digest
+            items = sorted(api.get(target + "/examples").json()["items"], key=lambda row: row["spoken_at"])
+            assert [(r["session_id"], r["kind"], r["sentence"]) for r in items] == examples
+            assert items[0]["assistant_first"] is True
             proof = api.post("/v1/recall", json={"question": QUESTION}).json()
             assert proof["answer"] == "Bern"
             assert [(r["key"], r["value"], r["source_session"]) for r in proof["evidence"]] == [
                 ("user/practice_partner", name, path.rsplit("/", 1)[1]),
                 (name.lower() + "/home_city", "Bern", path.rsplit("/", 1)[1])]
             assert api.post("/v1/recall", json={"question": "Where does Marta live?"}).json()["answer"] == "Lund"
+            assert api.put(path, json=body).json() == receipt.json()
 
         try:
             personal("start", "--port", str(port))
@@ -72,6 +128,7 @@ def exercise(state_root):
             assert api.get("/v1/ready").json() == {"database": True, "extraction": True, "embedding": True}
             personal("status")
             original = db_id()
+            api.put(target, json={"meaning_zh": "推迟"}).raise_for_status()
             for service in ("db", "model", "api"):
                 cid = compose("ps", "-q", service, capture=True)
                 bindings = json.loads(subprocess.check_output(
@@ -85,16 +142,32 @@ def exercise(state_root):
                                                              (["Nina.", "Her name is Nia."], 6, "Nia")]):
                 call = conversation(api, ("restore", "Nina", replies, name, "Bern"))
                 assert "Marta" in call["prompts"][0] and "Nina" in call["prompts"][0] and "？" in call["prompts"][0]
-                for turn in call["turns"]:
-                    turn["at"] = (datetime.fromisoformat(turn["at"]) + timedelta(days=index)).isoformat()
+                turns = call["turns"]
+                start = datetime.fromisoformat(turns[0]["at"])
+                if not index:
+                    # Put the shelf into the historic state assumed by the frozen January calls.
+                    seed_shelf = "UPDATE vela.vocab_target SET created_at = '" + (start - timedelta(days=1)).isoformat() + "'"
+                    subprocess.run([*psql(original), "-c", seed_shelf], check=True, timeout=5)
+                for turn in turns:
+                    turn["at"] = (datetime.fromisoformat(turn["at"]) + timedelta(days=2 * index)).isoformat()
+                _, planned, lines, expected_examples = VOCAB_CASES[index]
+                end = start + timedelta(days=2 * index, hours=1)
+                for j, (role, line) in enumerate(lines):
+                    turns.append(dict(role=role, text=line, at=(end + timedelta(seconds=j)).isoformat()))
                 path = "/v1/sessions/" + str(uuid4())
-                body = {"turns": call["turns"]}
-                assert api.put(path, json=body).json() == {"saved": count}
-                confirm_storage(path, body, count, name)
+                sid = path.rsplit("/", 1)[1]
+                examples.extend((sid, kind, line) for kind, line in expected_examples)
+                body = {"turns": turns, "practice_terms": ["put off"] if planned else []}
+                request = api.build_request("PUT", path, json=body)
+                digest = sha256(request.content).hexdigest()
                 if index:
+                    assert api.send(request).json() == {"saved": count}
+                    confirm_storage(path, body, count, name, digest)
                     compose("down")
                 else:
-                    personal("stop")
+                    api_id = compose("ps", "-q", "api", capture=True)
+                    assert stop_during_save(api, request, personal, original, api_id) == {"saved": count}
+                    print("PASS: normal stop drained an in-flight hangup after it was observed waiting for the write lock", flush=True)
                 assert not compose("ps", "-q", "--status", "running", capture=True)
                 if not index:
                     other = state_root / "lost-profile"
@@ -107,13 +180,14 @@ def exercise(state_root):
                     personal("start", "--port", str(port), root=other,
                              credentials={"POSTGRES_PASSWORD": secret["password"], "VELA_MEMORY_TOKEN": client["VELA_MEMORY_TOKEN"]})
                     assert json.loads((other / project / "client.json").read_text(encoding="utf8")) == client
-                    confirm_storage(path, body, count, name)
+                    confirm_storage(path, body, count, name, digest)
                     personal("stop", root=other)
                     print("PASS: lost profile and wrong password leave the volume and stopped stack intact", flush=True)
                 personal("start")
                 assert json.loads(client_file.read_text(encoding="utf8")) == client
                 assert (db_id() != original) == bool(index)
-                confirm_storage(path, body, count, name)
+                confirm_storage(path, body, count, name, digest)
+                print(f"PASS: original receipt digest and {len(examples)} attributed excerpts survived", flush=True)
                 print(f"PASS: {'replacement' if index else 'restart'}, partner {name}, {count} observations", flush=True)
         finally:
             # The unique test project owns all resources named in this teardown.
