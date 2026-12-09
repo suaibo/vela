@@ -8,7 +8,7 @@ from urllib.error import URLError
 from uuid import UUID
 
 import psycopg
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -35,7 +35,8 @@ app = FastAPI(dependencies=[Depends(owner)], docs_url=None, redoc_url=None, open
 app.include_router(facts_router)
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(?:localhost|127\.0\.0\.1)(?::\d+)?",
                    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-                   allow_headers=["Authorization", "Content-Type", "If-Match"], expose_headers=["ETag"])
+                   allow_headers=["Authorization", "Content-Type", "If-Match"],
+                   expose_headers=["ETag", "Vela-Submission-SHA256"])
 
 
 @app.middleware("http")
@@ -89,13 +90,16 @@ def clarification(body: Session):
 
 
 @app.get("/v1/sessions/{session_id}/receipt")
-def session_receipt(session_id: UUID):
+def session_receipt(session_id: UUID, response: Response):
     with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
-        row = db.execute("SELECT saved,limited_indices FROM vela.session_receipt WHERE session_id=%s",
+        row = db.execute("SELECT saved,limited_indices,submission_digest FROM vela.session_receipt WHERE session_id=%s",
                          (session_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "No committed receipt")
-    return receipt_body(*row)
+    saved, indices, digest = row
+    if digest is not None:
+        response.headers["Vela-Submission-SHA256"] = digest.hex()
+    return receipt_body(saved, indices)
 
 
 def receipt_body(saved, limited_indices):
@@ -105,12 +109,16 @@ def receipt_body(saved, limited_indices):
     return body
 
 
+async def submission_digest(request: Request):
+    return hashlib.sha256(await request.body()).digest()
+
+
 @app.put("/v1/sessions/{session_id}")
-def finish(session_id: UUID, body: Session):
+def finish(session_id: UUID, body: Session, digest: Annotated[bytes, Depends(submission_digest)]):
     signature = hashlib.sha256(body.model_dump_json().encode()).digest()
     try:
         with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
-            receipt = save_session(db, session_id, signature, body.turns, body.practice_terms)
+            receipt = save_session(db, session_id, signature, body.turns, body.practice_terms, digest)
     except SessionConflict as exc:
         raise HTTPException(409, str(exc)) from None
     return receipt_body(*receipt)

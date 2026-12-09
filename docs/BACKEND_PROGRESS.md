@@ -126,6 +126,12 @@ flutter test --no-pub
 
 同一把锁持有期间复测分别返回 **200、200、409**。三份并发首次请求仍只保存两条事实、两个向量、一条教学线索和一份回执。对未提交内容的故障注入仍完整回滚。[复跑脚本](../backend/eval/write_recovery.py)
 
+### 客户端收到失败时核对本次提交
+
+让 Flutter 将一条中英混聊发给真实 HTTP 服务，在 PostgreSQL 提交成功后丢弃每个 PUT 的回包。旧客户端重传并报连接异常。现参照 [上传校验和](https://docs.aws.amazon.com/AmazonS3/latest/userguide/checking-object-integrity.html) 使用 SHA-256，在同一数据库事务里把首份请求的字节指纹写入回执。客户端对原始 UTF-8 字节做同样的计算。遇到暂时性失败后先用无正文的 GET 查回执，只有指纹匹配才接受条数及部分提取提示；否则沿用最多两次 PUT 的上限。最终一次暂时性错误也有一次查回执机会。普通成功路径只需一次 PUT，鉴权失败、冲突和输入错误直接报告。
+
+同样丢包后实测为一次 PUT、一次 GET，Flutter 得到保存一条，库中只有一条 Juno 的住址记录。带专用 HTTP 服务的六项集成检查均通过。另验了晚到回执、错误指纹、老服务缺少指纹、部分提取条数、不同大小写的 HTTP 字段名以及两次提交均失败。旧数据库迁移后保留原有回执，缺少指纹时只能通过原 PUT 重放完成核对。语义等价的 JSON 重新排版后仍可重放，最初收到的字节指纹保持稳定。回执查询需个人令牌。[Flutter 检查](../test/memory_recovery_test.dart) · [数据库检查](../backend/eval/write_recovery.py)
+
 ## 启动后确认依赖就绪（2026-12-09）
 
 在设置过个人访问令牌的终端执行下列命令。200 时三项均为 true；503 正文分别报告 `database`（迁移清单、关键表和向量运算符）、`extraction`（llama.cpp 的就绪状态）、`embedding`（E5 编出 384 个有限数值）。初次调用会加载编码器。401 表示鉴权失败。该接口没有会话输入，不写事实或回执。按需启动时检查一次即可。[Kubernetes 就绪语义](https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/) · [llama.cpp 服务](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) · [health-check skill](https://www.skills.sh/cleanexpo/unite-hub/health-check)

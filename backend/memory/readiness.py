@@ -14,7 +14,7 @@ def database_ready():
         applied = {r[0] for r in db.execute("SELECT name FROM public.vela_migration")}
         if applied != {file.name for file in migration_files()}:
             return False
-        db.execute("""SELECT e.fact_key, v.embedding <=> v.embedding, s.request_hash, t.term
+        db.execute("""SELECT e.fact_key, v.embedding <=> v.embedding, s.request_hash, s.submission_digest, t.term
                       FROM vela.fact_event e JOIN vela.fact_embedding v USING(event_id)
                       CROSS JOIN vela.session_receipt s CROSS JOIN vela.taught_term t LIMIT 0""")
         return True

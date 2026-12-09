@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/vela_models.dart';
@@ -27,7 +28,17 @@ class MemoryBackend {
     String path,
     Map<String, dynamic> data,
     Duration timeout,
-  ) async {
+  ) async => _json(await _send(method, path, timeout, utf8.encode(jsonEncode(data))));
+
+  Map<String, dynamic> _json(http.Response response) =>
+      jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+
+  Future<http.Response> _send(
+    String method,
+    String path,
+    Duration timeout, [
+    List<int>? body,
+  ]) async {
     final uri = Uri.parse(baseUrl).resolve(path);
     if (uri.scheme != 'https' &&
         !(uri.scheme == 'http' &&
@@ -36,11 +47,11 @@ class MemoryBackend {
     }
     final request = http.Request(method, uri)
       ..followRedirects = false
-      ..headers.addAll({
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-      })
-      ..bodyBytes = utf8.encode(jsonEncode(data));
+      ..headers['Authorization'] = 'Bearer $token';
+    if (body != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.bodyBytes = body;
+    }
     final response = await _client
         .send(request)
         .then(http.Response.fromStream)
@@ -48,7 +59,7 @@ class MemoryBackend {
     if (response.statusCode != 200) {
       throw _MemoryHttpError(response.statusCode);
     }
-    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    return response;
   }
 
   static final _namedCity = RegExp(
@@ -167,6 +178,28 @@ class MemoryBackend {
     Iterable<String> terms,
   ) async => (await finishWithReceipt(session, turns, terms)).saved;
 
+  ({int saved, int limitedTurns}) _receipt(http.Response response) {
+    final result = _json(response);
+    return (saved: result['saved'] as int, limitedTurns: result['limited_turns'] as int? ?? 0);
+  }
+
+  Future<({int saved, int limitedTurns})?> _committedReceipt(String path, String digest) async {
+    try {
+      final response = await _send('GET', '$path/receipt', const Duration(seconds: 4));
+      final matches = response.headers.entries.any(
+        (header) => header.key.toLowerCase() == 'vela-submission-sha256' && header.value == digest,
+      );
+      if (matches) return _receipt(response);
+    } on _MemoryHttpError catch (error) {
+      if (error.status == 401 || error.status == 403) rethrow;
+    } on TimeoutException {
+      return null;
+    } on http.ClientException {
+      return null;
+    }
+    return null;
+  }
+
   Future<({int saved, int limitedTurns})> finishWithReceipt(
     String session,
     List<TranscriptTurn> turns,
@@ -187,26 +220,24 @@ class MemoryBackend {
           .take(200)
           .toList(),
     };
+    final path = '/v1/sessions/$session';
+    final bytes = utf8.encode(jsonEncode(body));
+    String? digest;
     for (var attempt = 0; ; attempt++) {
       try {
-        final result = await _request(
-          'PUT',
-          '/v1/sessions/$session',
-          body,
-          const Duration(minutes: 10),
-        );
-        return (
-          saved: result['saved'] as int,
-          limitedTurns: result['limited_turns'] as int? ?? 0,
-        );
+        return _receipt(await _send('PUT', path, const Duration(minutes: 10), bytes));
       } catch (error) {
         final transient =
             error is TimeoutException ||
             error is http.ClientException ||
             (error is _MemoryHttpError &&
                 {502, 503, 504}.contains(error.status));
-        if (attempt > 0 || !transient) rethrow;
-        await Future<void>.delayed(const Duration(milliseconds: 500));
+        if (!transient) rethrow;
+        if (attempt == 0) await Future<void>.delayed(const Duration(milliseconds: 500));
+        digest ??= sha256.convert(bytes).toString();
+        final receipt = await _committedReceipt(path, digest);
+        if (receipt != null) return receipt;
+        if (attempt > 0) rethrow;
       }
     }
   }

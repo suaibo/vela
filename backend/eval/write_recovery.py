@@ -1,6 +1,8 @@
 """Verify rollback, concurrent replay and lost acknowledgement against real PostgreSQL."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+import json
 import os
 from secrets import token_urlsafe
 from threading import Barrier
@@ -59,8 +61,17 @@ def exercise(db):
             assert list(pool.map(submit, range(3))) == [{"saved": 2}] * 3
         assert counts() == (2, 2, 1, 1)
         # Caller lost the success reply. A separate request uses the committed receipt.
-        assert client.get(path + "/receipt").json() == {"saved": 2}
-        assert client.get(path + "/receipt", headers={"Authorization": ""}).status_code == 401
+        receipt = client.get(path + "/receipt")
+        assert receipt.json() == {"saved": 2}
+        original_digest = sha256(client.build_request("PUT", path, json=body).content).hexdigest()
+        assert receipt.headers["Vela-Submission-SHA256"] == original_digest
+        unauthorized = client.get(path + "/receipt", headers={"Authorization": ""})
+        assert unauthorized.status_code == 401 and "Vela-Submission-SHA256" not in unauthorized.headers
+        # A differently formatted but semantically equal delivery is still idempotent.
+        reformatted = json.dumps(body, indent=2).encode()
+        assert sha256(reformatted).hexdigest() != original_digest
+        assert client.put(path, content=reformatted, headers={"Content-Type": "application/json"}).json() == receipt.json()
+        assert client.get(path + "/receipt").headers["Vela-Submission-SHA256"] == original_digest
         with patch.object(ingestion, "encoder", side_effect=AssertionError("replay ran inference")):
             assert client.put(path, json=body).json() == {"saved": 2}
             changed = dict(body, practice_terms=["at ease"])
@@ -84,6 +95,13 @@ def exercise(db):
                 assert repeated.json() == receipt.json() == {"saved": 2}
                 assert different.status_code == 409
         assert counts() == (2, 2, 1, 1)
+
+        # Pre-migration receipts have no byte-level proof; canonical replay still works.
+        db.execute("UPDATE vela.session_receipt SET submission_digest=NULL")
+        db.commit()
+        legacy = client.get(path + "/receipt")
+        assert legacy.json() == {"saved": 2} and "Vela-Submission-SHA256" not in legacy.headers
+        assert client.put(path, json=body).json() == legacy.json()
 
 
 def expression_case_check(db):

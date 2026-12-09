@@ -54,7 +54,7 @@ def committed_result(db, session_id, signature):
     return receipt[1], receipt[2]
 
 
-def save_session(db, session_id, signature, turns, practice_terms):
+def save_session(db, session_id, signature, turns, practice_terms, submission_digest):
     receipt = committed_result(db, session_id, signature)
     if receipt is not None:
         return receipt
@@ -88,7 +88,7 @@ def save_session(db, session_id, signature, turns, practice_terms):
                 raise SessionConflict("Conflicting facts at the same instant") from None
             saved += 1
     db.execute("""INSERT INTO vela.session_receipt
-                  (session_id,request_hash,saved,started_at,ended_at,user_turns,limited_indices)
-                  VALUES (%s,%s,%s,%s,%s,%s,%s)""", (session_id, signature, saved, min(times), max(times),
-                                                      sum(t.role == "user" for t in turns), limited_indices))
+                  (session_id,request_hash,saved,started_at,ended_at,user_turns,limited_indices,submission_digest)
+                  VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""", (session_id, signature, saved, min(times), max(times),
+                        sum(t.role == "user" for t in turns), limited_indices, submission_digest))
     return saved, limited_indices

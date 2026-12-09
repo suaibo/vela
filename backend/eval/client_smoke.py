@@ -53,11 +53,13 @@ def run():
                                                   "VELA_TEST_MEMORY_TOKEN": token}), encoding="utf8")
                     subprocess.run([shutil.which("flutter.bat") or "flutter", "test", "--no-pub",
                                     "--reporter", "expanded", f"--dart-define-from-file={config}",
-                                    "test/core_services_test.dart", "--name",
-                                    "personal memory saves once|personal backend asks|spoken clarification saves"], cwd=ROOT, check=True)
+                                    "test/core_services_test.dart", "test/memory_recovery_test.dart", "--name",
+                                    "personal memory saves once|personal backend asks|spoken clarification saves|"
+                                    "reads a matching receipt"], cwd=ROOT, check=True)
                 with psycopg.connect(base + name) as db:
-                    assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 5
-                    assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 21
+                    assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 6
+                    assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 22
+                    assert db.execute("SELECT fact_value FROM vela.latest_revision('juno/home_city',now())").fetchone() == ("Cork",)
                     for who, row in [("mira", ("York",)), ("mina", None), ("lara", (None,)), ("laura", ("York",)),
                                      ("sara", (None,)), ("sera", ("York",))]:
                         assert db.execute("SELECT fact_value FROM vela.latest_revision(%s,now())",
