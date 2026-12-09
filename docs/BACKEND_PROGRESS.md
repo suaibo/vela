@@ -31,9 +31,15 @@
 
 此前第 5 步的修复提交为 `a57011d`。目前服务在结束会话时同步提取，长通话后的等待时间、真实 Gemini 主动调工具的时机及网络断开时的体验尚未实测。服务离线时仍可聊天；如果结束通话时提交失败，界面报告未确认保存。长文逐字稿不加入磁盘重试队列。
 
-## 在 Windows 本机启停
+## Vela 的对话系统提示
 
-### 考研词库与 Vocab 接口
+一份对话规则供 Gemini Live 和文字回退使用。角色是英语聊天伙伴，日常回应跟随用户刚说的事。适合时由 Vela 在自己的话里用一个本场目标词，聊到别的事或对方需要安慰时可全部略过。用户问义时根据前一句选词义，用提问者的语言简短回答，随后按对方的话继续。中文夹杂本身不触发讲解。温和或严格纠错由本人设置决定。通话工具只有在当前入口可调用时才进入提示，含糊更名继续要求澄清。词卡、回忆、用户起的名字采用有长度上限的 JSON 数据。会后提取保留专用的结构化任务提示。[提示源码](../lib/services/prompt_builder.dart) · [Google 提示设计](https://ai.google.dev/gemini-api/docs/prompting-strategies) · [Google Live 系统指令](https://ai.google.dev/gemini-api/docs/live-api/best-practices#system-instruction-guidelines) · [Google Gemini Live skill](https://github.com/google-gemini/gemini-skills/tree/main/skills/gemini-live-api-dev)
+
+在本机 Qwen2.5-1.5B-Instruct Q4_K_M 上用 Flutter 实际生成的基础提示复跑，temperature 0，seed 51，最多生成 110 tokens。固定七例旧版和新版的脚本指标均为 **5/7**。新版在通勤时自然使用 commute；谈失去宠物和包饺子时均略过无关词。谈备考强度时没有用 sustain。中文问 sustain 的意思，旧版自称没听过，新版正确给出英文释义，仍未满足中文作答要求。七例是开发集，词形命中不能单独证明对话自然。[旧版回答](../backend/eval/chat-behavior-before.json) · [新版回答](../backend/eval/chat-behavior-after.json)
+
+留出四例 **3/4**。聊房租上涨自然使用 budget，用户转聊新生儿时没有硬接 commute，英文询问 budget 时给出简明词义。中文问学校该如何 address 延误时，模型选对“处理”这个语境义，但回答用了英语。单独核对了 Flutter 的 Live 设置帧和文字回退 HTTP 正文，两边共用聊天规则，只有语音端附上可用工具。这一轮测试没有发起真实 Gemini 调用。真实声音、长通话内的用词频率和本人对自然程度的感受仍待验收。[留出回答](../backend/eval/chat-behavior-transfer.json) · [复跑脚本](../backend/eval/chat_behavior.py)
+
+## 考研词库与 Vocab 接口
 
 **输入词卡。** 单词和批量录入都保留空释义，后端会给收录词补中文释义。自选短语可保留空白。批量支持制表符、冒号、竖线、长破折号及词与释义间的短横线，`follow-up - 后续：跟进` 会保留完整英文与中文。对照检查了纯单词、裸连字符词、连字符加释义、英文紧邻中文的短横线以及制表符短语。[Anki 导入字段](https://docs.ankiweb.net/manual/importing/text-files) · [输入验收](../test/vocab_import_test.dart)
 
@@ -54,6 +60,8 @@
 Vocab 页适合串起会前选词、会中练习、会后回顾。公共候选词采用 ECDICT 提交 `39cfb9672c0906b63569e0453c2e6abfb9ab182a` 的 `ky` 标签。固定输入 CSV 的 SHA-256，保留英文、音标和中文释义，随包附上游 MIT 版权声明。按 NeepWords 的本地词表检索方式提供离线搜索。社区标签不能证明某个考试年份的大纲收录情况。[NeepWords](https://github.com/elanzuo/NeepWords) · [ECDICT 数据与标签](https://github.com/skywind3000/ECDICT/tree/39cfb9672c0906b63569e0453c2e6abfb9ab182a) · [重建脚本](../backend/ops/build_exam_vocab.py)
 
 所有词汇接口使用个人服务的 Bearer 令牌。`GET /v1/vocab/catalog?q=sustain&limit=25&offset=0` 返回 `source`、`total`、`items` 和 `next_offset`。可搜中文释义，英文全词优先，每页最多 100 个。复跑 `.bench-env/Scripts/python.exe -B backend/eval/vocab_catalog.py`，分页核对全部 4,801 个唯一词条、鉴权与中英文查找。[接口](../backend/memory/vocab.py) · [验收入口](../backend/eval/vocab_catalog.py)
+
+## 在 Windows 本机启停
 
 ### 个人服务的 Compose 入口
 

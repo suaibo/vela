@@ -558,6 +558,43 @@ void main() {
   });
 
   group('GeminiLiveService auto-resume & GeminiRestService HTTP diagnostics', () {
+    test('Live and text fallback send the same conversation policy with available tools', () async {
+      final socket = _FakeWebSocketChannel();
+      String? restPolicy;
+      final controller = VelaController(
+        storage: InMemoryVelaStorage(), speechSynthesizer: _MockSpeechSynthesizer(),
+        audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()),
+        liveService: GeminiLiveService(channelFactory: (_) => socket),
+        memoryBackend: MemoryBackend(baseUrl: 'http://localhost', token: 'test', client: MockClient((request) async {
+          if (request.method == 'GET') {
+            return http.Response(jsonEncode({'items': [
+              {'term': 'commute', 'meaning_zh': '', 'selected': true, 'example_en': '', 'phonetic': '',
+               'created_at': '2026-01-01T00:00:00Z'}
+            ], 'next': null}), 200);
+          }
+          return http.Response('{"status":"unknown","evidence":[]}', 200);
+        })),
+        restService: GeminiRestService(client: MockClient((request) async {
+          restPolicy = jsonDecode(request.body)['system_instruction']['parts'][0]['text'] as String;
+          return http.Response('{"candidates":[{"content":{"parts":[{"text":"How long is your commute?"}]}}]}', 200);
+        })),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await controller.updateSettings(controller.settings.copyWith(apiKey: 'test', preferDemoMode: false));
+      await controller.startSession(voiceEnabled: false, playGreeting: false);
+      final setup = jsonDecode(socket.sentFrames.first)['setup'];
+      final live = setup['systemInstruction']['parts'][0]['text'] as String;
+      await controller.sendUserMessage('The train to school takes a while.');
+      expect(restPolicy, isNotNull);
+      expect(restPolicy, live.split('\n').where((line) => !line.startsWith('Use recall_')).join('\n'));
+      expect(restPolicy, contains('"word":"commute"'));
+      expect(restPolicy, isNot(contains('clarify_memory_name')));
+      for (final name in ['recall_session_context', 'recall_memory', 'clarify_memory_name']) {
+        expect(live, contains(name));
+        expect(jsonEncode(setup['tools']), contains(name));
+      }
+    });
     test('a shared vocabulary plan stays fixed until the call is saved', () async {
       const url = String.fromEnvironment('VELA_TEST_MEMORY_URL');
       const token = String.fromEnvironment('VELA_TEST_MEMORY_TOKEN', defaultValue: 'owner');
@@ -911,6 +948,9 @@ void main() {
       final mockClient = MockClient((req) async {
         mockRequests.add(req);
         expect(req.headers['Authorization'], 'Bearer test');
+        if (req.method == 'GET' && req.url.path.startsWith('/v1/vocab/')) {
+          return http.Response('{"items":[],"next":null}', 200);
+        }
         if (req.method == 'PUT') {
           expect(jsonDecode(req.body)['turns'].last['role'], 'user');
           return http.Response('{"saved":2}', 200);
@@ -983,7 +1023,11 @@ void main() {
       expect(reply['id'], 'call-2');
       expect(reply['response']['answer'], 'Lima');
       expect(reply['response']['evidence'], hasLength(2));
-      if (localUrl.isEmpty) expect(mockRequests.map((r) => r.method), ['POST', 'PUT', 'POST']);
+      if (localUrl.isEmpty) {
+        expect(mockRequests.map((r) => r.method), ['GET', 'GET', 'POST', 'PUT', 'GET', 'POST']);
+        expect(mockRequests.where((r) => r.method == 'GET').map((r) => r.url.path),
+            ['/v1/vocab/targets', '/v1/vocab/plan', '/v1/vocab/plan']);
+      }
       await controller.endSession();
     }, timeout: const Timeout(Duration(minutes: 2)));
 
