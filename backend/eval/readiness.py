@@ -37,6 +37,17 @@ def exercise(db):
         with db.transaction():
             db.execute("INSERT INTO vela_migration VALUES ('001_memory.sql')")
         check()
+        # Simulate a declared migration whose objects were damaged afterwards.
+        statuses = []
+        for table in ("vocab_example", "vocab_borrow"):
+            with db.transaction():
+                db.execute(f"ALTER TABLE vela.{table} RENAME TO unavailable_vocab_fixture")
+            statuses.append(client.get("/v1/ready").status_code)
+            with db.transaction():
+                db.execute(f"ALTER TABLE vela.unavailable_vocab_fixture RENAME TO {table}")
+            check()
+        print("Unavailable example and offer tables:", statuses)
+        assert statuses == [503, 503]
         assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone() == (0,)
         assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone() == (0,)
     print("PASS: authorization, ready, offline model, missing encoder, offline DB, incomplete schema, recovery")
