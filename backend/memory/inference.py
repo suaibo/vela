@@ -16,7 +16,7 @@ class ModelProtocolError(RuntimeError):
     """The local model service did not deliver a valid completion envelope."""
 
 LOCAL = build_opener(ProxyHandler({}))
-MODEL_URL = "http://127.0.0.1:56440"
+MODEL_URL = os.environ.get("VELA_MODEL_URL", "http://127.0.0.1:56440").rstrip("/")
 
 
 @lru_cache(maxsize=1)

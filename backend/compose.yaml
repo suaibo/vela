@@ -1,0 +1,65 @@
+name: vela-personal
+services:
+  db:
+    image: pgvector/pgvector@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+    container_name: ${COMPOSE_PROJECT_NAME}-db
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_password
+    secrets: [database_password]
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  model:
+    image: ghcr.io/ggml-org/llama.cpp@sha256:fd349ea1bebb5b2eb1e31987260d955261d6c9f2d72bf7768d7922e76f0dcb1a
+    command: ["-m", "/models/qwen.gguf", "-t", "6", "-c", "4096", "-np", "1", "--host", "0.0.0.0", "--port", "8080"]
+    volumes:
+      - type: bind
+        source: ${VELA_MODELS:-../.bench-env}/qwen.gguf
+        target: /models/qwen.gguf
+        read_only: true
+        bind: {create_host_path: false}
+    logging: {driver: none}
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+      model:
+        condition: service_started
+    stop_grace_period: 11m
+    ports: ["127.0.0.1:${VELA_PORT:-56441}:8000"]
+    environment:
+      VELA_DATABASE_URL: postgresql://postgres@db:5432/postgres
+      VELA_MODEL_URL: http://model:8080
+      VELA_MODELS: /models
+    secrets: [database_password, memory_token]
+    volumes:
+      - type: bind
+        source: ${VELA_MODELS:-../.bench-env}/e5.onnx
+        target: /models/e5.onnx
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${VELA_MODELS:-../.bench-env}/e5-tokenizer.json
+        target: /models/e5-tokenizer.json
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test: ["CMD", "python", "-m", "ops.serve", "--check"]
+      interval: 30s
+      start_period: 90s
+      start_interval: 3s
+      timeout: 10s
+      retries: 3
+volumes:
+  data:
+    name: ${COMPOSE_PROJECT_NAME}-data
+secrets:
+  database_password:
+    environment: POSTGRES_PASSWORD
+  memory_token:
+    environment: VELA_MEMORY_TOKEN

@@ -33,6 +33,16 @@
 
 ## 在 Windows 本机启停
 
+### 个人服务的 Compose 入口
+
+[Compose 配置](../backend/compose.yaml)一起运行个人 API、pgvector 和 llama.cpp。API 在数据库就绪后执行已有迁移，启动检查会实际探测数据库、Qwen 和 E5。只向主机的 `127.0.0.1:56441` 发布 API，模型文件只读挂载，数据库使用具名卷。采用 Docker Compose 的依赖就绪顺序和停止服务保留容器数据的做法。[启动顺序](https://docs.docker.com/compose/how-tos/startup-order/) · [停止服务](https://docs.docker.com/reference/cli/docker/compose/stop/) · [docker-database skill](https://www.skills.sh/mwguerra/claude-code-plugins/docker-database)
+
+准备本地模型和两个稳定凭据 `POSTGRES_PASSWORD`、`VELA_MEMORY_TOKEN` 后，在仓库根目录运行 `docker compose -f backend/compose.yaml up -d --build --wait`，结束通话并收到保存回执后运行 `docker compose -f backend/compose.yaml stop`。默认库容器名和卷名沿用 `vela-personal-db`、`vela-personal-data`。已有手动启动的同名容器可继续使用下方流程，接管前保留原密码、卷和经过恢复验证的备份。
+
+从实际 Linux API 镜像给独立 Compose 项目做了两场 37 轮干扰后的澄清。第一场只选 Nina 就挂断，停下全部三个服务，重新启动后仍是三条原事实。第二场明确将 Nina 更正为 Nia，移除容器和网络、保留同一卷，再创建三个新容器，仍查到搭档 Nia 住 Bern，Marta 住 Lund。两场都重发原提交并核对回执、住址及来源；另核对未授权访问被拒、数据库和模型均没有发布主机端口。复跑 `.bench-env/Scripts/python.exe -B backend/eval/personal_stack.py`。[实测入口](../backend/eval/personal_stack.py)
+
+### 已有环境的手动启动方式
+
 在仓库根目录使用 PowerShell。先准备 Python 3.11 的 `.bench-env` 和 Qwen、E5 三个模型文件，下载地址和校验值见[实验复跑说明](../backend/eval/mixed/README.md)。应用服务只需 `backend/requirements.txt` 中的 Python 依赖。以下使用本机 Docker 和具名数据卷。
 
 ```powershell

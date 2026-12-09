@@ -1,0 +1,9 @@
+*
+!requirements.txt
+!memory/
+!memory/**
+!migrations/
+!migrations/*.sql
+!ops/
+!ops/serve.py
+**/__pycache__/
