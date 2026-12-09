@@ -60,6 +60,7 @@ class VelaController extends ChangeNotifier {
   final MemoryBackend _memoryBackend;
   Future<SessionReflectionBundle?>? _closingSession;
   bool _useBackend = false;
+  List<VocabItem> _sessionVocab = const [];
   final Set<String> _interruptedTurnIds = {};
   // Live tool calls and input captions arrive on independent protocol events.
   int _voiceTurn = 0;
@@ -94,6 +95,8 @@ class VelaController extends ChangeNotifier {
 
   List<MemoryItem> _memories = <MemoryItem>[];
   List<VocabItem> _vocab = <VocabItem>[];
+  List<VocabItem> _sharedVocab = [];
+  bool get _usesSharedVocab => _memoryBackend.enabled && !isDemoMode;
   List<NativePolishCard> _polishCards = <NativePolishCard>[];
   List<ConversationEpisode> _episodes = <ConversationEpisode>[];
   List<DailyProgress> _dailyProgress = <DailyProgress>[];
@@ -128,7 +131,7 @@ class VelaController extends ChangeNotifier {
   bool get isFinalizingSession => _isFinalizingSession;
 
   List<MemoryItem> get memories => List<MemoryItem>.unmodifiable(_memories);
-  List<VocabItem> get vocab => List<VocabItem>.unmodifiable(_vocab);
+  List<VocabItem> get vocab => List<VocabItem>.unmodifiable(_usesSharedVocab ? _sharedVocab : _vocab);
   List<NativePolishCard> get polishCards =>
       List<NativePolishCard>.unmodifiable(_polishCards);
   List<ConversationEpisode> get episodes =>
@@ -163,7 +166,7 @@ class VelaController extends ChangeNotifier {
       _memories.where((m) => m.pinned).toList(growable: false);
 
   List<VocabItem> get activeTodayVocab =>
-      _vocab.where((v) => v.activeToday).toList(growable: false);
+      vocab.where((v) => v.activeToday).toList(growable: false);
 
   DailyProgress get todayProgress {
     final key = DailyProgress.formatDateKey(_clock());
@@ -227,7 +230,7 @@ class VelaController extends ChangeNotifier {
     final base = PromptBuilder.buildSystemInstruction(
       settings: _settings,
       memories: useBackend ? const [] : (isDemoMode ? _memories : _personalMemories),
-      vocab: _vocab,
+      vocab: useBackend ? _sessionVocab : _vocab,
       recentEpisodes: useBackend ? const [] : (isDemoMode ? _episodes : _episodes.where(_isPersonalEpisode).toList()),
       remoteMemory: useBackend,
     );
@@ -260,6 +263,7 @@ class VelaController extends ChangeNotifier {
     _episodes = await _storage.loadEpisodes();
     _dailyProgress = await _storage.loadDailyProgress();
     _settings = await _storage.loadSettings();
+    if (_usesSharedVocab) await _refreshSharedVocab();
     _sessionResumptionHandle = await _storage.loadSessionResumptionHandle();
 
     await _ensureTodayProgressRecord();
@@ -310,6 +314,7 @@ class VelaController extends ChangeNotifier {
     if (_isSessionActive || _closingSession != null) return;
     _sessionId = _uuid.v4();
     _useBackend = _memoryBackend.enabled && !isDemoMode;
+    _sessionVocab = activeTodayVocab.where((v) => !v.id.startsWith('seed_')).take(3).toList();
 
     _currentTranscript.clear();
     _interruptedTurnIds.clear();
@@ -346,6 +351,17 @@ class VelaController extends ChangeNotifier {
     }
 
     // Live Gemini WebSocket Mode
+    if (_useBackend) {
+      final session = _sessionId;
+      try {
+        final plan = await _memoryBackend.vocabularyPlan();
+        if (!_isSessionActive || _sessionId != session) return;
+        _sessionVocab = plan;
+      } catch (_) {
+        // A stopped personal service can still leave the current call usable.
+        if (!_isSessionActive || _sessionId != session) return;
+      }
+    }
     _connectionBanner = 'Connecting to ${_settings.normalizedHost}...';
     _safeNotify();
 
@@ -591,7 +607,7 @@ class VelaController extends ChangeNotifier {
       }
       if (turn.isUser) {
         finalizedUserTurn = true;
-        final hits = _demoEngine.detectUsedVocabulary(turn.text, _vocab);
+        final hits = _useBackend ? <VocabItem>[] : _demoEngine.detectUsedVocabulary(turn.text, _vocab);
         final hitWords = hits.map((e) => e.word).toList(growable: false);
         _currentTranscript[i] = turn.copyWith(
           isStreaming: false,
@@ -637,7 +653,7 @@ class VelaController extends ChangeNotifier {
     await _audioEngine.interruptPlayback();
     if (!inSameCall()) return;
 
-    final vocabHits = _demoEngine.detectUsedVocabulary(text, _vocab);
+    final vocabHits = _useBackend ? <VocabItem>[] : _demoEngine.detectUsedVocabulary(text, _vocab);
     final hitWords = vocabHits.map((e) => e.word).toList(growable: false);
 
     final userTurn = TranscriptTurn(
@@ -1019,7 +1035,7 @@ class VelaController extends ChangeNotifier {
       if (_useBackend) {
         try {
           final receipt = await _memoryBackend.finishWithReceipt(
-            sessionId, transcriptSnapshot, activeTodayVocab.map((v) => v.word),
+            sessionId, transcriptSnapshot, _sessionVocab.map((v) => v.word),
           );
           savedOnBackend = receipt.saved;
           if (receipt.limitedTurns > 0) {
@@ -1270,6 +1286,15 @@ class VelaController extends ChangeNotifier {
 
   // --- Vocabulary CRUD ---
 
+  Future<void> _refreshSharedVocab() async {
+    try {
+      _sharedVocab = await _memoryBackend.vocabularyTargets();
+    } catch (_) {
+      _lastError = '个人词单暂时无法读取，可以继续聊天。';
+    }
+    _safeNotify();
+  }
+
   Future<VocabItem> addVocab({
     required String word,
     String phonetic = '',
@@ -1290,6 +1315,11 @@ class VelaController extends ChangeNotifier {
       spokenCount: 0,
       createdAt: _clock(),
     );
+    if (_usesSharedVocab) {
+      final shared = await _memoryBackend.putVocabulary(item.copyWith(exampleEn: exampleEn.trim()));
+      await _refreshSharedVocab();
+      return shared;
+    }
     await _storage.upsertVocab(item);
     _vocab = await _storage.loadVocab();
     _safeNotify();
@@ -1297,35 +1327,43 @@ class VelaController extends ChangeNotifier {
   }
 
   Future<void> updateVocab(VocabItem item) async {
+    if (_usesSharedVocab) {
+      await _memoryBackend.putVocabulary(item);
+      await _refreshSharedVocab();
+      return;
+    }
     await _storage.upsertVocab(item);
     _vocab = await _storage.loadVocab();
     _safeNotify();
   }
 
   Future<void> toggleVocabActiveToday(String id) async {
-    final idx = _vocab.indexWhere((v) => v.id == id);
+    final items = vocab;
+    final idx = items.indexWhere((v) => v.id == id);
     if (idx < 0) return;
-    final toggled = _vocab[idx].copyWith(activeToday: !_vocab[idx].activeToday);
-    await _storage.upsertVocab(toggled);
-    _vocab = await _storage.loadVocab();
-    _safeNotify();
+    await updateVocab(items[idx].copyWith(activeToday: !items[idx].activeToday));
   }
 
   Future<void> cycleVocabStatus(String id) async {
-    final idx = _vocab.indexWhere((v) => v.id == id);
+    final items = vocab;
+    final idx = items.indexWhere((v) => v.id == id);
     if (idx < 0) return;
-    final current = _vocab[idx];
+    final current = items[idx];
     final nextStatus = switch (current.status) {
       VocabStatus.queued => VocabStatus.spokenInChat,
       VocabStatus.spokenInChat => VocabStatus.naturalized,
       VocabStatus.naturalized => VocabStatus.queued,
     };
-    await _storage.upsertVocab(current.copyWith(status: nextStatus));
-    _vocab = await _storage.loadVocab();
-    _safeNotify();
+    await updateVocab(current.copyWith(status: nextStatus));
   }
 
   Future<void> deleteVocab(String id) async {
+    if (_usesSharedVocab) {
+      final target = _sharedVocab.where((v) => v.id == id).firstOrNull;
+      if (target != null) await _memoryBackend.deleteVocabulary(target.word);
+      await _refreshSharedVocab();
+      return;
+    }
     await _storage.deleteVocab(id);
     _vocab = await _storage.loadVocab();
     _safeNotify();
@@ -1357,8 +1395,10 @@ class VelaController extends ChangeNotifier {
   // --- Settings & Data Management ---
 
   Future<void> updateSettings(AppSettings next) async {
+    final previouslyShared = _usesSharedVocab;
     _settings = next;
     await _storage.saveSettings(next);
+    if (_usesSharedVocab && !previouslyShared) await _refreshSharedVocab();
     _safeNotify();
   }
 

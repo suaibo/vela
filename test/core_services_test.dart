@@ -558,6 +558,46 @@ void main() {
   });
 
   group('GeminiLiveService auto-resume & GeminiRestService HTTP diagnostics', () {
+    test('a shared vocabulary plan stays fixed until the call is saved', () async {
+      final rows = <String, Map<String, dynamic>>{};
+      List<dynamic>? submitted;
+      final socket = _FakeWebSocketChannel();
+      final controller = VelaController(
+        storage: InMemoryVelaStorage(), speechSynthesizer: _MockSpeechSynthesizer(),
+        audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()),
+        liveService: GeminiLiveService(channelFactory: (_) => socket),
+        restService: GeminiRestService(client: MockClient((_) async => http.Response('', 503))),
+        memoryBackend: MemoryBackend(baseUrl: 'http://localhost', token: 'owner', client: MockClient((request) async {
+          final path = request.url.pathSegments;
+          if (path.contains('sessions')) {
+            submitted = jsonDecode(request.body)['practice_terms'] as List;
+            return http.Response('{"saved":0}', 200);
+          }
+          if (request.method == 'PUT') {
+            final row = {'term': path.last, 'created_at': '2026-01-01T12:00:00Z',
+              ...jsonDecode(request.body) as Map<String, dynamic>};
+            rows[path.last] = row;
+            return http.Response.bytes(utf8.encode(jsonEncode(row)), 200);
+          }
+          final items = rows.values.where((r) => path.last != 'plan' || r['selected'] == true);
+          return http.Response.bytes(utf8.encode(jsonEncode({'items': items.toList(), 'next': null})), 200);
+        })),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await controller.updateSettings(controller.settings.copyWith(apiKey: 'test', preferDemoMode: false));
+      final target = await controller.addVocab(word: 'sustain', meaningZh: '维持');
+      await controller.startSession(voiceEnabled: false, playGreeting: false);
+      expect(socket.sentFrames.first, contains('sustain'));
+      expect(socket.sentFrames.first, isNot(contains('procrastinate')));
+      socket.emitServerFrame('{"setupComplete":{}}');
+      await Future<void>.delayed(Duration.zero);
+      await controller.toggleVocabActiveToday(target.id);
+      expect(controller.activeTodayVocab, isEmpty);
+      await controller.sendUserMessage('We can sustain this pace.');
+      await controller.endSession();
+      expect(submitted, ['sustain']);
+    });
     for (final ending in ['new call', 'new call error', 'newer turn', 'same turn']) {
       test('REST fallback binds its result to the originating turn ($ending)', () async {
         const url = String.fromEnvironment('VELA_TEST_MEMORY_URL');

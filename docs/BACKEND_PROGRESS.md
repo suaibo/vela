@@ -35,6 +35,10 @@
 
 ### 考研词库与 Vocab 接口
 
+**个人词单和本场目标。** 搜到词后，`PUT /v1/vocab/targets/sustain` 配空 JSON 对象即可采用词库中的释义。自选短语使用同一接口，可提供 `meaning_zh`、`phonetic`、`example_en`、`selected` 和 `self_status`。PUT 是完整替换。`GET /v1/vocab/targets` 用 `after`、`limit` 分页，`DELETE /v1/vocab/targets/{word}` 移出个人词单。重复添加大小写变体保留同一条。个人模式下原页面的新增、选择、状态和删除都走这个接口。已有仅在设备上的词保留在本地库，个人服务的词单独立维护。
+
+`GET /v1/vocab/plan` 返回最多 3 个已选词，可在适合的话题中择机引入。个人模式开聊时固定这份列表，语音和文字共用它，会后仍按当时的词提交。个人服务暂时不可达时可继续聊天。选词与用户自评分别保存，演示数据不参与个人选词。[Anki 筛选词组](https://github.com/ankitects/anki/blob/main/docs-site/manual/filtered-decks.mdx) · [双客户端和 PostgreSQL 验收](../backend/eval/vocab_targets.py)
+
 Vocab 页适合串起会前选词、会中练习、会后回顾。公共候选词采用 ECDICT 提交 `39cfb9672c0906b63569e0453c2e6abfb9ab182a` 的 `ky` 标签。固定输入 CSV 的 SHA-256，保留英文、音标和中文释义，随包附上游 MIT 版权声明。按 NeepWords 的本地词表检索方式提供离线搜索。社区标签不能证明某个考试年份的大纲收录情况。[NeepWords](https://github.com/elanzuo/NeepWords) · [ECDICT 数据与标签](https://github.com/skywind3000/ECDICT/tree/39cfb9672c0906b63569e0453c2e6abfb9ab182a) · [重建脚本](../backend/ops/build_exam_vocab.py)
 
 所有词汇接口使用个人服务的 Bearer 令牌。`GET /v1/vocab/catalog?q=sustain&limit=25&offset=0` 返回 `source`、`total`、`items` 和 `next_offset`。可搜中文释义，英文全词优先，每页最多 100 个。复跑 `.bench-env/Scripts/python.exe -B backend/eval/vocab_catalog.py`，分页核对全部 4,801 个唯一词条、鉴权与中英文查找。[接口](../backend/memory/vocab.py) · [验收入口](../backend/eval/vocab_catalog.py)

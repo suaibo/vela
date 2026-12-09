@@ -27,6 +27,47 @@ class MemoryBackend {
   final http.Client _client;
   bool get enabled => baseUrl.isNotEmpty && token.isNotEmpty;
 
+  static VocabItem _vocabularyItem(Map<String, dynamic> row) => VocabItem(
+        id: 'shared_${row['term']}', word: row['term'] as String,
+        meaningZh: row['meaning_zh'] as String, phonetic: row['phonetic'] as String,
+        exampleEn: row['example_en'] as String, activeToday: row['selected'] as bool,
+        createdAt: DateTime.parse(row['created_at'] as String),
+        status: VocabStatus.fromName(row['self_status'] as String?), spokenCount: row['used_sessions'] as int? ?? 0,
+      );
+
+  Future<List<VocabItem>> vocabularyPlan() async {
+    final response = _json(await _send('GET', '/v1/vocab/plan', const Duration(seconds: 2)));
+    return (response['items'] as List).take(3).cast<Map<String, dynamic>>().map(_vocabularyItem).toList();
+  }
+
+  Future<List<VocabItem>> vocabularyTargets() async {
+    final items = <VocabItem>[];
+    String? after;
+    do {
+      final path = Uri(path: '/v1/vocab/targets', queryParameters: {'limit': '100', 'after': ?after});
+      final page = _json(await _send('GET', path.toString(), const Duration(seconds: 2)));
+      items.addAll((page['items'] as List).cast<Map<String, dynamic>>().map(_vocabularyItem));
+      final next = page['next'] as String?;
+      if (next != null && (next.isEmpty || (after != null && next.compareTo(after) <= 0))) {
+        throw const FormatException('Invalid vocabulary page cursor');
+      }
+      after = next;
+    } while (after != null);
+    return items;
+  }
+
+  Future<VocabItem> putVocabulary(VocabItem item) async {
+    final row = await _request('PUT', '/v1/vocab/targets/${Uri.encodeComponent(item.word)}', {
+      'meaning_zh': item.meaningZh, 'phonetic': item.phonetic, 'example_en': item.exampleEn,
+      'selected': item.activeToday, 'self_status': item.status.name,
+    }, const Duration(seconds: 4));
+    return _vocabularyItem(row);
+  }
+
+  Future<void> deleteVocabulary(String word) async {
+    await _send('DELETE', '/v1/vocab/targets/${Uri.encodeComponent(word)}', const Duration(seconds: 4));
+  }
+
   Future<Map<String, dynamic>> _request(
     String method,
     String path,
