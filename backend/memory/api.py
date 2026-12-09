@@ -74,6 +74,10 @@ class Session(BaseModel):
     practice_terms: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(default_factory=list, max_length=200)
 
 
+class ClarificationRequest(Session):
+    input_complete: bool = True
+
+
 class Recall(BaseModel):
     question: str = Field(min_length=1, max_length=1500)
     current_residences: list[Turn] | None = Field(default=None, max_length=32)
@@ -86,12 +90,13 @@ def readiness():
 
 
 @app.post("/v1/clarification")
-def clarification(body: Session):
+def clarification(body: ClarificationRequest):
     result = review(body.turns)
     if result.repairs:
         with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
             result = review_with_history(db, body.turns)
-    return {"message": result.message}
+    message = result.message if body.input_complete or result.is_question else None
+    return {"message": message, "is_question": result.is_question}
 
 
 @app.get("/v1/sessions/{session_id}/receipt")

@@ -122,7 +122,7 @@ class MemoryBackend {
     return rows;
   }
 
-  Future<String?> clarification(List<TranscriptTurn> history) async {
+  Future<String?> clarification(List<TranscriptTurn> history, {bool inputComplete = true}) async {
     if (history.isEmpty ||
         !history.last.isUser ||
         !history.reversed
@@ -136,8 +136,13 @@ class MemoryBackend {
     }
     final result = await _request('POST', '/v1/clarification', {
       'turns': evidence,
+      'input_complete': inputComplete,
     }, const Duration(seconds: 4));
-    return result['message'] as String?;
+    final message = result['message'] as String?;
+    if (inputComplete || message == null) return message;
+    // Earlier servers returned only their own fixed prompts and acknowledgements.
+    final isQuestion = result['is_question'] ?? (message.endsWith('？') || message.endsWith('?'));
+    return isQuestion == true ? message : null;
   }
 
   Future<Map<String, dynamic>> recall(

@@ -36,6 +36,14 @@ def dialogue(client, label, spoken, replies):
         result = client.post("/v1/clarification", json={"turns": turns})
         result.raise_for_status()
         prompt = result.json()["message"]
+        if label == "exact":
+            interim = client.post("/v1/clarification", json={"turns": turns, "input_complete": False})
+            interim.raise_for_status()
+            if i == 0:
+                assert interim.json() == {"message": prompt, "is_question": True}
+            else:
+                assert "Nia" in prompt
+                assert interim.json() == {"message": None, "is_question": False}
         if prompt:
             prompts.append(prompt)
             append("assistant", spoken if i == 0 and spoken else prompt)

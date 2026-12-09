@@ -241,7 +241,8 @@ class VelaController extends ChangeNotifier {
         'use its resolved answer; if unknown or unavailable, say you do not know. '
         '${useBackend ? "Use recall_memory for previous calls. Episode updates describe that past call. "
             "For an unclear name correction and replies to your clarification, call clarify_memory_name. "
-            "Speak the returned question verbatim. If there is no question, ask for the full correction when unclear. "
+            "Speak the returned message verbatim. If the tool returns no message, do not confirm a name change. "
+            "Ask for the full correction if it is unclear. "
             "Candidates are suggestions: only use matching evidence and acknowledge uncertainty otherwise." : ""}';
   }
 
@@ -406,7 +407,7 @@ class VelaController extends ChangeNotifier {
         // The read-only tool can propose a question while the caption streams.
         // The post-call writer independently checks completed input.
         final snapshot = [...observed.take(index), input.copyWith(isStreaming: false)];
-        final message = await _memoryBackend.clarification(snapshot);
+        final message = await _memoryBackend.clarification(snapshot, inputComplete: !input.isStreaming);
         if (_voiceTurn != turn) return null;
         if (!change.isCompleted && (message != null || !input.isStreaming)) return message;
       }

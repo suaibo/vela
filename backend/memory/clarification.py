@@ -84,6 +84,7 @@ class Review:
     message: str | None = None
     repairs: dict = field(default_factory=dict)
     chinese: bool = False
+    is_question: bool = False
 
 
 def review_with_history(db, turns):
@@ -210,4 +211,5 @@ def review(turns, *, known_person=None):
                     mentions.setdefault(value.casefold(),set()).add(existing)
                 else:
                     places.pop(existing,None)
+    result.is_question = prompt is not None and result.message == prompt
     return result

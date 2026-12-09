@@ -521,6 +521,20 @@ void main() {
   });
 
   group('GeminiLiveService auto-resume & GeminiRestService HTTP diagnostics', () {
+    test('older memory servers can ask but cannot acknowledge an unfinished name correction', () async {
+      var reply = '{"message":"Did you mean Marta or Nina?"}';
+      final backend = MemoryBackend(baseUrl: 'http://localhost', token: 'test',
+          client: MockClient((_) async => http.Response(reply, 200)));
+      addTearDown(backend.close);
+      final turns = [TranscriptTurn(id: 'cue', isUser: true, text: 'I got the name wrong.', timestamp: DateTime.utc(2026))];
+      expect(await backend.clarification(turns, inputComplete: false), 'Did you mean Marta or Nina?');
+      reply = '{"message":"Understood, you meant Nia."}';
+      expect(await backend.clarification(turns, inputComplete: false), isNull);
+      expect(await backend.clarification(turns), 'Understood, you meant Nia.');
+      reply = '{"message":"An acknowledgement?","is_question":false}';
+      expect(await backend.clarification(turns, inputComplete: false), isNull);
+    });
+
     for (final boundary in ['interrupted', 'turnComplete', 'inputFinished', 'interleavedDoubt', 'interleavedYes']) {
       test('spoken clarification saves only a completed confirmation ($boundary)', () async {
         const url = String.fromEnvironment('VELA_TEST_MEMORY_URL');
@@ -610,19 +624,31 @@ void main() {
         final interleaved = uncertain || boundary == 'interleavedYes';
         if (interleaved) {
           await content({'inputTranscription': {'text': uncertain ? '对' : 'Ye'}});
+          requestClarification('still-speaking');
+          if (uncertain) {
+            expect(await toolMessage('still-speaking'), isNull, reason: 'The speaker may qualify this yes');
+          }
           await content({'outputTranscription': {'text': 'I see'}});
           await content({'inputTranscription': {'text': uncertain ? '，但我也不确定。' : 's.', 'finished': true}});
+          if (uncertain) requestClarification('qualified');
+          expect(await toolMessage(uncertain ? 'qualified' : 'still-speaking'),
+              uncertain ? isNull : contains(replacement));
           await content({'outputTranscription': {'text': '.'}, 'turnComplete': true});
         } else {
           await content({'inputTranscription': {'text': '对。'}, if (boundary == 'turnComplete') 'turnComplete': true});
         }
         if (boundary == 'inputFinished') {
+          requestClarification('before-finished');
+          expect(await toolMessage('before-finished'), isNull, reason: 'A lone yes is still streaming');
           await content({'inputTranscription': {'finished': true}});
+          requestClarification('after-finished');
+          expect(await toolMessage('after-finished'), contains(replacement));
           await content({'outputTranscription': {'text': 'Got it'}});
         }
         final result = await controller.endSession();
         if (interleaved) {
           final reader = MemoryBackend(baseUrl: url, token: const String.fromEnvironment('VELA_TEST_MEMORY_TOKEN'));
+          addTearDown(reader.close);
           final beforeName = await reader.recall('Where does $original live?');
           final afterName = await reader.recall('Where does $replacement live?');
           expect([beforeName['answer'], afterName['answer']], uncertain

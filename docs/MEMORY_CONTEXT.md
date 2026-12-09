@@ -165,6 +165,12 @@ Google 的输入转写与工具请求可以先后独立到达。用真实 Flutte
 
 同批两场从 **0/2 到 2/2**。不确定时只有原来三条事实，明确确认时产生六次事实变动，两场里另一人都仍住 Rome。含原用例的 Flutter 与本机 HTTP 集成复跑 **8/8**，隔离库中共八份回执、31 条事实。此项采用模拟 Google 协议事件及真实 PostgreSQL。[端到端复跑](../backend/eval/client_smoke.py)
 
+### 用户还在说话时工具可以返回什么
+
+字幕能正确入库后，继续在“对”的片段到达时调用澄清工具。旧服务给 Gemini 返回“明白了，你指的是住在 York 的 Delia。”，即便下一段是“但我也不确定”。另一场本应等到说完才确认的 Sera 也出现相同问题。参考 Google 流式转写的完成语义，客户端现在告诉后端最后这段输入是否结束。澄清接口可以在此期间返回需要用户回答的问题，表示已理解更正的答复要等到输入结束。旧服务只返回固定文案时，新客户端只允许提前返回问句。[Google SDK](https://googleapis.github.io/js-genai/release_docs/interfaces/types.LiveServerContent.html) · [流式转写语义](https://docs.cloud.google.com/speech-to-text/docs/reference/rest/v2/StreamingRecognitionResult)
+
+复测两场都没有提前确认。追加“不确定”后工具返回空，原名不变；收到单独的输入完成事件后，同一个“对”能正确确认 Sera。在途工具也能在收到 `Ye` 的后半句 `s.` 和完成信号后确认 Mavis。前三步追问仍可在输入流中返回。直接请求后端也验证了同一段明确更正只有标为完整时才会返回确认。此处观测的是工具返回给模型的内容。真实模型发声与主动调用还待独立通话验证。[协议端到端](../test/core_services_test.dart) · [后端接口对照](../backend/eval/long/spoken_choices.py)
+
 ### 实际问出的候选及其顺序
 
 同一段长聊结束时，澄清工具生成“你指的是哪位，Marta、Nina？”。实际语音模型可能换一种说法。旧版接受原问句和标点变化，但模拟它说出“你是说 Marta 还是 Nina？”后，即使用户点名并给出正确姓名，也没有认出这次更正。九个分支的通话内、会后及事实数量合计只有六个分支符合预期。
