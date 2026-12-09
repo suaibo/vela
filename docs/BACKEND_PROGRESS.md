@@ -16,6 +16,20 @@
 
 本轮也复跑了报名和两天后体检的原句查询，角色、措辞、来源或应答未知 14/14。借半句与对照 15/15，改口的 16 条请求及相应收词资格均判对。37 轮后模糊更名的七条分支都先问到了 Marta 和 Nina，仅两条明确给出正确姓名的分支写入更名，其余五条分别保留两人的原始事实。[原句](../backend/eval/vocab_recall.py) · [借半句](../backend/eval/vocab_borrow.py) · [长聊](../backend/eval/long/clarification_bench.py)
 
+### 词条原句写到一半时重开
+
+把同一组报名和体检样例送进真实保存事务。报名留下搭子的 “What made you put it off?” 和本人跟说的 “Yeah, I put it off.”。两天后，体检这场没有当日目标词，本人先说 “I kept putting it off.”。在第二场已执行回执与词条写入、即将提交时暂停，用另一条连接同时读取批量回执和词条原句，再触发回滚。预期来自 PostgreSQL 的 Read Committed 规则。[事务隔离](https://www.postgresql.org/docs/current/transaction-iso.html#XACT-READ-COMMITTED)
+
+| 查询时刻 | 可核对的回执 | 可见的词条原句 |
+| --- | ---: | --- |
+| 报名已保存 | 1 | 搭子先用、本人跟说 |
+| 体检写入尚未提交 | 1 | 仍为报名的两句 |
+| 体检写入返回 503 并回滚 | 1 | 仍为报名的两句 |
+| 重试体检并提交 | 2 | 报名两句，加体检的本人先用 |
+| 再次提交同一请求 | 2 | 仍为上述三句 |
+
+每一步都比对完整例句、归属与来源会话，以及回执的指纹和计数。另测老回执缺少指纹时能继续读取原句，批量查询不把该回执交给客户端确认。未认证、空列表及超出 64 个编号的请求分别返回 401、422、422。复跑命令为 `.bench-env/Scripts/python.exe -B backend/eval/write_recovery.py`。[测试实现](../backend/eval/write_recovery.py)
+
 ### 此前的长聊与词汇验收
 
 在通话里问 “Why did I put off registration?” 现在可以找回报名费由妹妹分摊的原因。日常叙事和要求重提旧话题的同一批八题从 **1/8 到 8/8**。三场旧长聊六道话题题证据齐全，本机小模型答对 5/6。最终常规 Flutter 测试 89 项通过、9 项因需要专用环境跳过，静态分析通过。[样例、参考和答错的原话](MEMORY_CONTEXT.md#说起拖延和要求接回旧话题)

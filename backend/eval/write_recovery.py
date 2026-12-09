@@ -5,7 +5,7 @@ from hashlib import sha256
 import json
 import os
 from secrets import token_urlsafe
-from threading import Barrier
+from threading import Barrier, Event
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -16,6 +16,7 @@ from hybrid import ROOT, run
 from memory import api, ingestion
 from memory.extraction import extract_updates
 from memory.postgres import lock_timeline
+from vocab_examples import CASES as WORDING_CASES
 
 
 def exercise(db):
@@ -139,6 +140,88 @@ def expression_case_check(db):
     assert len(updates) == 1 and updates[0][1:] == ("used_expression", "rain check")
 
 
+def vocabulary_recovery(db):
+    token = token_urlsafe()
+    os.environ.update(VELA_MEMORY_TOKEN=token, VELA_MODELS=str(ROOT / ".bench-env"))
+    headers = {"Authorization": "Bearer " + token}
+    registration, checkup = map(str, (uuid4(), uuid4()))
+    start = datetime.now(timezone.utc) - timedelta(days=3)
+    target = "/v1/vocab/targets/put off"
+    lookup = "/v1/sessions/receipts"
+
+    def build_body(case, time):
+        _, planned, lines, _ = case
+        return {"practice_terms": ["put off"] if planned else [], "turns": [
+            {"role": role, "text": text, "at": (time + timedelta(seconds=i)).isoformat()}
+            for i, (role, text) in enumerate(lines)]}
+
+    with TestClient(api.app, headers=headers) as reader:
+        reader.put(target, json={}).raise_for_status()
+        db.execute("UPDATE vela.vocab_target SET created_at=%s WHERE term='put off'", (start - timedelta(days=1),))
+        db.commit()
+        expected = {}
+        originals = set()
+
+        def send(session, body):
+            with TestClient(api.app, headers=headers) as writer:
+                request = writer.build_request("PUT", "/v1/sessions/" + session, json=body)
+                response = writer.send(request)
+                return response, sha256(request.content).hexdigest()
+
+        def observe():
+            response = reader.post(lookup, json={"sessions": [registration, checkup]})
+            response.raise_for_status()
+            assert response.headers["cache-control"] == "no-store"
+            assert {r["session"]: r for r in response.json()["items"]} == expected
+            examples = reader.get(target + "/examples")
+            examples.raise_for_status()
+            rows = [(r["session_id"], r["kind"], r["sentence"]) for r in examples.json()["items"]]
+            assert len(rows) == len(originals) and set(rows) == originals
+
+        def accept(session, case, response, digest):
+            response.raise_for_status()
+            expected[session] = {"session": session, "saved": response.json()["saved"],
+                                 "digest": digest, "limited_turns": response.json().get("limited_turns", 0)}
+            originals.update((session, kind, sentence) for kind, sentence in case[3])
+
+        accept(registration, WORDING_CASES[0], *send(registration, build_body(WORDING_CASES[0], start)))
+        observe()
+        later_body = build_body(WORDING_CASES[1], start + timedelta(days=2))
+        staged, release = Event(), Event()
+        original = ingestion.record_borrowed
+
+        def interrupt_before_commit(*args):
+            original(*args)
+            staged.set()
+            if not release.wait(10):
+                raise AssertionError("Timed out waiting for the independent read")
+            raise psycopg.OperationalError("synthetic loss before commit")
+
+        with patch.object(ingestion, "record_borrowed", side_effect=interrupt_before_commit):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pending = pool.submit(send, checkup, later_body)
+                try:
+                    assert staged.wait(15), "The vocabulary write did not reach the end of its transaction"
+                    observe()
+                finally:
+                    release.set()
+                assert pending.result()[0].status_code == 503
+        observe()
+        accept(checkup, WORDING_CASES[1], *send(checkup, later_body))
+        observe()
+        send(checkup, later_body)[0].raise_for_status()
+        observe()
+        assert reader.post(lookup, json={"sessions": [checkup]}, headers={"Authorization": ""}).status_code == 401
+        for ids in ([], [checkup] * 65):
+            assert reader.post(lookup, json={"sessions": ids}).status_code == 422
+        db.execute("UPDATE vela.session_receipt SET submission_digest=NULL WHERE session_id=%s", (registration,))
+        db.commit()
+        del expected[registration]
+        observe()
+        print("PASS: put off excerpts and receipts before commit, after rollback, retry, replay and legacy digest")
+
+
 if __name__ == "__main__":
     run(exercise)
     run(expression_case_check)
+    run(vocabulary_recovery)
