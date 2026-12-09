@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 import re
+from typing import NamedTuple
 from .vocab_matching import head_forms, term_pattern
 
 WORDS = re.compile(r"[a-z]+(?:['-][a-z]+)*")
@@ -30,7 +31,7 @@ ASK_ZH = re.compile(r"^['\"”’ ]*(?:在(?:这里|这(?:一)?句话[里中])|�
 ASK_EN = re.compile(r"^['\"”’ ]*means?\b")
 QUESTION_CLAUSES = re.compile(r"[.!?。！？；;\n]+|\b(?:but|however)\b|但是|不过|但(?=我)")
 REPORTED = re.compile(
-    r"\b(?:asked|asks|said|says|told|wondered|wonders|wanted to know|already know|i know|"
+    r"\b(?:asked|asks|said|says|told|wondered|wonders|looked up|wanted to know|already know|i know|"
     r"we know|they know|knows|knew|do(?: not|n't) need to know)\b"
     r"|(?:问过|问道|问了|问我|已经知道|早就知道|不用解释)"
     r"|(?:他|她|他们|她们|别人|有人|同学|老师|同桌|朋友|家人|我[哥弟姐妹爸妈])(?:也|就|曾经|刚才|刚刚)?问"
@@ -94,6 +95,15 @@ class Example:
     sentence: str
     topic: str | None
     assistant_first: bool | None
+
+
+class PracticeFlags(NamedTuple):
+    assistant_mentioned: bool
+    asked_meaning: bool
+    repeated: bool
+    used_in_sentence: bool
+    assistant_contextual_use: bool
+    assistant_teaching: bool
 
 
 def observe(turns, term, *, complete_call=True):
@@ -182,7 +192,7 @@ def observe(turns, term, *, complete_call=True):
         preceding_cue = False
         last_model_sentences = set()
         last_topic = topic
-    return (heard, asked, repeated, used, contextual, teaching), list(examples.values())
+    return PracticeFlags(heard, asked, repeated, used, contextual, teaching), list(examples.values())
 
 
 def record_practice(db, session_id, turns, terms):
@@ -199,7 +209,7 @@ def record_practice(db, session_id, turns, terms):
         if not planned and head_forms(term).isdisjoint(user_tokens):
             continue
         flags, examples = observe([t for t in ordered if t.at >= created], term, complete_call=ordered[0].at >= created)
-        if not planned and not any(e.role == "user" for e in examples):
+        if not planned and not flags.asked_meaning and not any(e.role == "user" for e in examples):
             continue
         db.execute("""INSERT INTO vela.vocab_practice
                    (term,session_id,practiced_at,assistant_mentioned,asked_meaning,repeated,used_in_sentence,

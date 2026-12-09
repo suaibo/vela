@@ -160,6 +160,55 @@ def question_ownership(db):
     assert all(correct_cases)
 
 
+def off_plan_questions(db):
+    os.environ.update(VELA_MEMORY_TOKEN=token_urlsafe(), VELA_MODELS=str(ROOT / ".bench-env"))
+    cases = [
+        (None, "体检那里，put off 是什么意思？", "put off"),
+        ("What made you put it off?", "What does 'put it off' mean here?", "put off"),
+        (None, "她问过 put off 是什么意思，但我想问 call off 是什么意思？", "call off"),
+        (None, "Can you look up the meaning of put off for me?", "put off"),
+        (None, "My sister asked what put off means.", None),
+        (None, "I looked up the meaning of put off yesterday.", None),
+        ("The phrase put off means postpone.", "Thanks.", None),
+        ("What made you put it off?", "什么意思？", None),
+    ]
+    terms = ("put off", "call off")
+    with TestClient(app, headers={"Authorization": "Bearer " + os.environ["VELA_MEMORY_TOKEN"]}) as client:
+        for term in terms:
+            client.put("/v1/vocab/targets/" + term, json={"selected": False}).raise_for_status()
+        start = datetime.now(timezone.utc) + timedelta(seconds=1)
+        hits = 0
+        for i, (cue, line, expected) in enumerate(cases):
+            sid = str(uuid4())
+            lines = ([("assistant", cue)] if cue else []) + [("user", line), ("assistant", "这里指刚才说的那件事。")]
+            body = {"practice_terms": [], "turns": [
+                dict(role=role, text=text, at=(start + timedelta(minutes=i, seconds=j)).isoformat())
+                for j, (role, text) in enumerate(lines)]}
+            path = "/v1/sessions/" + sid
+            client.put(path, json=body).raise_for_status()
+            client.put(path, json=body).raise_for_status()
+            observed = []
+            for term in terms:
+                base = "/v1/vocab/targets/" + term
+                history = client.get(base + "/practice").json()["items"]
+                for row in history:
+                    if row["session_id"] == sid:
+                        observed.append((term, row["asked_meaning"], row["assistant_teaching"], row["planned"],
+                                         row["used_in_sentence"], row["repeated"]))
+                examples = client.get(base + "/examples").json()["items"]
+                assert not any(r["session_id"] == sid and r["role"] == "user" for r in examples)
+            wanted = [(expected, True, True, False, False, False)] if expected else []
+            if observed != wanted:
+                print("Off-plan mismatch:", line, observed)
+            hits += observed == wanted
+        print(f"Off-plan questions with source and usage flags: {hits}/{len(cases)}")
+        assert hits == len(cases)
+        targets = client.get("/v1/vocab/targets").json()["items"]
+        assert {r["term"]: r["asked_sessions"] for r in targets} == {"put off": 3, "call off": 1}
+        assert all(r["planned_sessions"] == r["used_sessions"] == 0 and r["self_status"] == "queued" for r in targets)
+        assert client.get("/v1/vocab/plan").json()["items"] == []
+
+
 def presentation_check(db):
     os.environ.update(VELA_MEMORY_TOKEN=token_urlsafe(), VELA_MODELS=str(ROOT / ".bench-env"))
     cases = [
@@ -199,6 +248,7 @@ def presentation_check(db):
 
 
 if __name__ == "__main__":
+    run(off_plan_questions)
     run(check)
     with patch("hybrid.migrate", side_effect=v11):
         run(assistant_check)
