@@ -180,6 +180,8 @@ $copyDir = Join-Path 'E:\VelaCopies' (Get-Date -Format 'yyyyMMdd-HHmmss')
 
 按身份选人及会后入库校验在 `7e04269` 单独提交。随后在老搭档、新搭档、另一位已知人物之间检查十三种住址问法。通话内从 3/13 提高到 13/13，会后从 6/13 提高到 13/13。覆盖中英夹杂、已经换人、他人的搭档及搭档的亲属。可执行 `.bench-env/Scripts/python.exe -B backend/eval/long/partner_scope.py` 复核。[基线、证据与参考](MEMORY_CONTEXT.md#当前搭档与他人搭档的住址)
 
+两跳查询人物归属在 `2ea8007` 单独提交。随后在跨会话更名测试中发现，同名同城的其他人可能被合并，或界面说改好了而库里拒绝了。五条用例由 2/5 到 5/5，各自检查提示、两次查询和原人物历史。可执行 `.bench-env/Scripts/python.exe -B backend/eval/long/identity_collision.py` 复核。[实测与选型依据](MEMORY_CONTEXT.md#跨会话更名遇到已有姓名)
+
 ## 待本人决定或参与
 
 - 真机跨设备常用的连接方式：Windows 主机开机时使用本地服务，或在需要时启动 GCP VM。先按零新增费用验证本机链路，公网部署等待决定。

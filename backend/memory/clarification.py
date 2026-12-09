@@ -73,7 +73,18 @@ class Review:
     chinese: bool = False
 
 
-def review(turns):
+def review_with_history(db, turns):
+    def known_person(name, at):
+        return db.execute("""SELECT EXISTS (
+            SELECT 1 FROM vela.latest_revision(%s,%s)
+            UNION ALL
+            SELECT 1 FROM vela.fact_event WHERE fact_key='user/practice_partner'
+                AND effective_at <= %s AND lower(fact_value)=lower(%s)
+        )""", (fact_key(name, "home_city", None), at, at, name)).fetchone()[0]
+    return review(turns, known_person=known_person)
+
+
+def review(turns, *, known_person=None):
     result = Review()
     if not any(t.role == "user" and CUE.fullmatch(clean(t.text)) for t in turns):
         return result
@@ -144,7 +155,9 @@ def review(turns):
                               f"Just to confirm, your speaking partner is {proposed}, and {selected} was the wrong name. Is that right?")
                 result.message = prompt
                 continue
-            if who and new and distinct_names(new, who) and any(n.casefold() == new.casefold() for n in names):
+            if who and new and distinct_names(new, who) and (
+                    any(n.casefold() == new.casefold() for n in names)
+                    or (known_person and known_person(new, t.at))):
                 result.message = collision_message(new, result.chinese)
             elif who and new:
                 city = places.get(who)

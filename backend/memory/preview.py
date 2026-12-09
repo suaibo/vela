@@ -3,7 +3,7 @@ from collections import defaultdict
 import re
 
 from .corrections import resolve_correction
-from .clarification import review
+from .clarification import review_with_history
 from .extraction import extract_updates, PERSON
 from .postgres import fact_key, permitted_updates
 from .residence_intent import partner_residence_intent
@@ -32,7 +32,7 @@ def residence_preview(db, question, turns, now):
         active = pending.get(key)
         return active if active and (not stored or active[1] > stored[1]) else stored
 
-    repairs = review(turns).repairs
+    repairs = review_with_history(db, turns).repairs
     for i, t in sorted(enumerate(turns), key=lambda pair: pair[1].at):
         if t.role != "user" or t.at > now:
             continue

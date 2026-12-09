@@ -4,7 +4,7 @@ from uuid import uuid5
 
 import psycopg
 
-from .clarification import confirmed_updates, review
+from .clarification import confirmed_updates, review_with_history
 from .corrections import correction_updates
 from .extraction import extract, suggested_terms
 from .inference import ask, encoder
@@ -57,7 +57,7 @@ def save_session(db, session_id, signature, turns, practice_terms):
     taught = dict(db.execute("SELECT term, first_taught_at FROM vela.taught_term WHERE first_taught_at <= %s",
                              (max(times),)))
     terms = set(practice_terms)
-    repairs = review(turns).repairs
+    repairs = review_with_history(db, turns).repairs
     saved = 0
     limited_indices = []
     for index, turn in sorted(enumerate(turns), key=lambda pair: pair[1].at):
