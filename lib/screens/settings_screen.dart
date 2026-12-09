@@ -148,12 +148,12 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Future<void> _saveConnectionFields({bool showToast = true}) async {
     final next = _buildDraftSettings();
-    await widget.controller.updateSettings(next);
-    if (showToast && mounted) {
+    final saved = await widget.controller.updateSettings(next);
+    if ((showToast || !saved) && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('已保存'),
-          duration: Duration(milliseconds: 1200),
+        SnackBar(
+          content: Text(saved ? '已保存' : widget.controller.settingsError ?? '正在保存其他设置，请稍后重试。'),
+          duration: Duration(milliseconds: saved ? 1200 : 3000),
         ),
       );
     }
@@ -161,7 +161,14 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Future<void> _runConnectionTest() async {
     final draft = _buildDraftSettings();
-    await widget.controller.updateSettings(draft);
+    final saved = await widget.controller.updateSettings(draft);
+    if (!mounted) return;
+    if (!saved) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(widget.controller.settingsError ?? '正在保存其他设置，请稍后重试。'),
+      ));
+      return;
+    }
     setState(() {
       _testingConnection = true;
       _testResult = null;
@@ -273,6 +280,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 const SizedBox(height: 18),
 
                 // Section 1: Gemini Live & Proxy Config
+                if (c.settingsError != null) Text(c.settingsError!),
                 _buildConnectionCard(context, c, s, p),
                 const SizedBox(height: 18),
                 if (c.supportsServiceSettings) ...[

@@ -19,7 +19,7 @@
 
 首版的跨会话记忆承诺限于当前可验证的搭档、住址、练习安排、学习偏好和词汇证据。开放生活话题仍待产品决定。历史独立英文小样本中，12 道可答题均未取回所需来源，2 道未知题正确拒答。扩大该承诺会改变首版验收范围。[公开样本与逐题结果](MEMORY_CONTEXT.md#longmemeval-公开小样本的首次来源检查)
 
-**发布前需本人提供的条件。** 确定首个实际运行主机（建议先复用 Windows 主机，GCP 仅在确定费用后启用），提供可参加联调的 Android 设备，确认实际 Gemini API 项目的模型可用性、免费层与剩余额度。当前测试进程没有 Google API 密钥，ADB 未列出连接设备。主机的 HTTPS 接入与凭据轮换方案需在目标环境复核。Windows 与 Android 已接入个人服务令牌的运行时安全存储。当前 Gemini 长期密钥仍会随普通设置 JSON 保存；发布前需要由服务端和客户端一起验收凭据交付、设备存储和清理。若选择由服务端持有 Google 密钥，Live 的短期令牌适用于实时链路，REST 回退还需单独处理。[Google Live 短期令牌](https://ai.google.dev/gemini-api/docs/ephemeral-tokens)
+**发布前需本人提供的条件。** 确定首个实际运行主机（建议先复用 Windows 主机，GCP 仅在确定费用后启用），提供可参加联调的 Android 设备，确认实际 Gemini API 项目的模型可用性、免费层与剩余额度。当前测试进程没有 Google API 密钥，ADB 未列出连接设备。主机的 HTTPS 接入与凭据轮换方案需在目标环境复核。Windows 与 Android 已接入个人服务令牌和 Gemini 配置的系统保护存储，普通设置导出省略密钥。旧版配置在首次成功读取时迁移。还需用两端正式发布包验收。若选择由服务端持有 Google 密钥，Live 的短期令牌适用于实时链路，REST 回退还需单独处理。[设备迁移实测](BACKEND_PROGRESS.md#单人生产-v1-收尾) · [Google Live 短期令牌](https://ai.google.dev/gemini-api/docs/ephemeral-tokens)
 
 ### 给前端的 V1 接口样例
 

@@ -121,6 +121,9 @@ class VelaController extends ChangeNotifier {
   String? _sessionResumptionHandle;
   String? _connectionBanner;
   String? _lastError;
+  String? _settingsError;
+  bool _settingsLoadFailed = false;
+  bool _settingsSaving = false;
 
   DemoScenario _activeDemoScenario = DemoScenario.postExamDebrief;
   final List<TranscriptTurn> _currentTranscript = <TranscriptTurn>[];
@@ -155,6 +158,7 @@ class VelaController extends ChangeNotifier {
   String? get sessionResumptionHandle => _sessionResumptionHandle;
   String? get connectionBanner => _connectionBanner;
   String? get lastError => _lastError;
+  String? get settingsError => _settingsError;
   DemoScenario get activeDemoScenario => _activeDemoScenario;
   List<TranscriptTurn> get currentTranscript =>
       List<TranscriptTurn>.unmodifiable(_currentTranscript);
@@ -257,7 +261,12 @@ class VelaController extends ChangeNotifier {
     _polishCards = await _storage.loadPolishCards();
     _episodes = await _storage.loadEpisodes();
     _dailyProgress = await _storage.loadDailyProgress();
-    _settings = await _storage.loadSettings();
+    try {
+      _settings = await _storage.loadSettings();
+    } catch (_) {
+      _settingsLoadFailed = true;
+      _settingsError = '设备设置暂时无法读取，请解锁设备并重新打开 Vela。';
+    }
     if (_personalCredentials != null) {
       try {
         final saved = await _personalCredentials.read();
@@ -1513,12 +1522,24 @@ class VelaController extends ChangeNotifier {
     }
   }
 
-  Future<void> updateSettings(AppSettings next) async {
+  Future<bool> updateSettings(AppSettings next) async {
+    if (_settingsLoadFailed || _settingsSaving) return false;
+    _settingsSaving = true;
     final previouslyShared = _usesSharedVocab;
+    try {
+      await _storage.saveSettings(next);
+    } catch (_) {
+      _settingsError = '设备设置保存失败，请稍后重试。';
+      _safeNotify();
+      return false;
+    } finally {
+      _settingsSaving = false;
+    }
+    _settingsError = null;
     _settings = next;
-    await _storage.saveSettings(next);
     if (_usesSharedVocab && !previouslyShared) await _refreshSharedVocab();
     _safeNotify();
+    return true;
   }
 
   Future<void> toggleDarkMode() async {

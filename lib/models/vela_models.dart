@@ -872,9 +872,9 @@ class AppSettings {
     );
   }
 
-  Map<String, dynamic> toJson() {
+  Map<String, dynamic> toJson({bool includeApiKey = false}) {
     return <String, dynamic>{
-      'apiKey': apiKey,
+      if (includeApiKey) 'apiKey': apiKey,
       'customHost': customHost,
       'useTls': useTls,
       'liveModel': liveModel,

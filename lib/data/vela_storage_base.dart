@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/vela_models.dart';
+import 'personal_service_credentials.dart';
 import 'vela_seed_data.dart';
 
 /// Platform-agnostic persistent memory & state storage contract for Vela.
@@ -87,8 +88,10 @@ abstract class VelaStorage {
 /// Used natively on Web and Desktop (Windows/macOS/Linux), and as a resilient
 /// fallback if SQLite is unavailable.
 class SharedPreferencesVelaStorage extends VelaStorage {
-  SharedPreferencesVelaStorage({SharedPreferences? preferences})
+  SharedPreferencesVelaStorage({SharedPreferences? preferences, this.protectedSettings})
     : _prefs = preferences;
+
+  final ProtectedAppSettings? protectedSettings;
 
   static const String _kSeeded = 'vela_seeded_v1';
   static const String _kMemories = 'vela_memories_v1';
@@ -356,6 +359,8 @@ class SharedPreferencesVelaStorage extends VelaStorage {
   Future<AppSettings> loadSettings() async {
     final prefs = await _ensurePrefs();
     final raw = prefs.getString(_kSettings);
+    final secure = protectedSettings;
+    if (secure != null) return secure.load(raw, removeLegacySettings);
     if (raw == null || raw.isEmpty) return const AppSettings();
     try {
       final decoded = jsonDecode(raw);
@@ -368,10 +373,22 @@ class SharedPreferencesVelaStorage extends VelaStorage {
     return const AppSettings();
   }
 
+  Future<String?> legacySettings() async => (await _ensurePrefs()).getString(_kSettings);
+
+  Future<void> removeLegacySettings() async {
+    final prefs = await _ensurePrefs();
+    if (!await prefs.remove(_kSettings)) {
+      await prefs.reload();
+      throw StateError('无法清除旧版设置。');
+    }
+  }
+
   @override
   Future<void> saveSettings(AppSettings settings) async {
+    final secure = protectedSettings;
+    if (secure != null) return secure.save(settings);
     final prefs = await _ensurePrefs();
-    await prefs.setString(_kSettings, jsonEncode(settings.toJson()));
+    await prefs.setString(_kSettings, jsonEncode(settings.toJson(includeApiKey: true)));
   }
 
   @override

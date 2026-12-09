@@ -2,6 +2,10 @@
 
 ## 单人生产 V1 收尾
 
+**2026-12-10 迁移设备上的 Gemini 配置。** 旧版把密钥和反代地址一起保存于普通 JSON。Windows 与 Android 现将整份小配置存入同一个系统保护条目，重开时密钥仍匹配保存时的主机和 TLS 选择。先成功写入保护条目，再删除原设置记录。Android 读取旧 SQLite 设置时也检查曾经作为回退的 SharedPreferences。迁移完成后，旧副本重新出现也以保护条目为准。清空设置中的 API Key 并保存即可断开该密钥；普通设置导出默认省略密钥。读取保护存储失败时仍能进入离线模式，设置页提示解锁重开，避免用空配置覆盖原值。历史外部备份及 Web 开发版不在本次迁移范围。[OWASP 本机存储原则](https://mas.owasp.org/MASVS/controls/MASVS-STORAGE-1/) · [Gemini API 密钥](https://ai.google.dev/gemini-api/docs/api-key)
+
+本轮凭据专项 5/5，Flutter 静态分析通过，常规测试 98 项通过、9 项需专用环境。Windows 真实 DPAPI 配合临时目录，从旧设置读取合成密钥、保留原主机与偏好、检查密文和公开 JSON、清除再重开。故障注入覆盖保护写入失败、旧记录清理中断、已清除密钥遇到旧副本、无法解锁时编辑设置。Android Keystore 和旧 SQLite 的实际设备迁移仍列入两端签收。[可复跑用例](../test/personal_service_test.dart)
+
 **2026-12-10 设备运行时个人服务凭据。** 旧版从编译参数读取个人令牌，轮换后需要重新打包。Windows 和 Android 现在从设置的「个人记忆服务」验证 `/v1/ready` 后，将地址与令牌作为一个条目存入 `flutter_secure_storage`。错误令牌保留原配置。通话或挂断保存期间无法更换服务。清除此设备连接后重开应用仍断开；个人服务主机和其他设备可继续使用。开发构建可沿用既有编译参数，发布构建只使用运行时配置。[安全存储插件](https://pub.dev/packages/flutter_secure_storage) · [Flutter 包内凭据说明](https://docs.flutter.dev/deployment/obfuscate) · [Android 备份规则](https://developer.android.com/identity/data/autobackup)
 
 Windows 测试使用真实 DPAPI 与独立临时目录，经过本机 HTTP 检查首次保存、保存在磁盘上的内容、错误令牌、轮换、重建控制器读取和清除后重开。Flutter 静态分析通过，常规 95 项通过、9 项需专用环境。Android release APK 已实际构建。解包检查 433 个条目和 3 份 Dart 原生库，均未找到作为编译令牌传入的合成标记，三份库均找到安全存储键名作正对照。清单包含云备份与设备迁移排除配置。APK 沿用工程的调试签名，正式签名密钥由本人保管。Windows 桌面发布构建因缺少 Flutter 可用的 Visual Studio C++ 工具链未生成，两端真实设备上的配置、清除与访问仍待联调。[可复跑用例](../test/personal_service_test.dart)

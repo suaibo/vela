@@ -5,8 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage_windows/flutter_secure_storage_windows.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vela/data/personal_service_credentials.dart';
 import 'package:vela/data/vela_storage.dart';
+import 'package:vela/models/vela_models.dart';
 import 'package:vela/services/memory_backend.dart';
 import 'package:vela/state/vela_controller.dart';
 
@@ -23,8 +25,94 @@ class _LocalHttp extends HttpOverrides {
       super.createHttpClient(context)..findProxy = (_) => 'DIRECT';
 }
 
+class _InterruptedVault extends ProtectedAppSettings {
+  AppSettings? stored;
+  bool locked = false;
+  bool writeFails = false;
+
+  @override
+  Future<AppSettings?> read() async {
+    if (locked) throw StateError('locked');
+    return stored;
+  }
+
+  @override
+  Future<void> save(AppSettings value) async {
+    if (locked || writeFails) throw StateError('write failed');
+    stored = value;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('an interrupted migration retries cleanup and a cleared key wins over an old copy', () async {
+    final vault = _InterruptedVault()..writeFails = true;
+    final old = jsonEncode({'apiKey': 'old-fixture', 'customHost': 'old.example'});
+    var cleared = false;
+    Future<void> clear() async { cleared = true; }
+    await expectLater(vault.load(old, clear), throwsStateError);
+    expect(cleared, isFalse);
+    vault.writeFails = false;
+    await expectLater(vault.load(old, () async => throw StateError('cleanup interrupted')), throwsStateError);
+    expect(vault.stored?.apiKey, 'old-fixture');
+    await vault.save(vault.stored!.copyWith(apiKey: '', customHost: 'new.example'));
+    final recovered = await vault.load(old, clear);
+    expect(cleared, isTrue);
+    expect(recovered.apiKey, isEmpty);
+    expect(recovered.customHost, 'new.example');
+    expect(recovered.toJson(), isNot(contains('apiKey')));
+  });
+
+  test('a locked store starts offline and prevents an edit overwriting existing credentials', () async {
+    SharedPreferences.setMockInitialValues({});
+    final vault = _InterruptedVault()
+      ..stored = const AppSettings(apiKey: 'fixture-existing')
+      ..locked = true;
+    final c = VelaController(storage: SharedPreferencesVelaStorage(protectedSettings: vault));
+    addTearDown(c.dispose);
+    await c.initialize();
+    expect(c.isInitialized, isTrue);
+    expect(c.settings.apiKey, isEmpty);
+    expect(c.settingsError, isNotNull);
+    expect(await c.updateSettings(c.settings.copyWith(darkMode: false)), isFalse);
+    expect(vault.stored?.apiKey, 'fixture-existing');
+  });
+
+  test('Windows migrates the old Gemini key to DPAPI and reopens the saved host, then clears it', () async {
+    final dir = await Directory.systemTemp.createTemp('vela-gemini-dpapi-');
+    final previous = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _TestDirectory(dir.path);
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    FlutterSecureStorageWindows.registerWith();
+    addTearDown(() async {
+      debugDefaultTargetPlatformOverride = null;
+      PathProviderPlatform.instance = previous;
+      await dir.delete(recursive: true);
+    });
+    const key = 'synthetic-gemini-migration-canary';
+    const ordinary = 'vela_settings_v1';
+    SharedPreferences.setMockInitialValues({
+      ordinary: jsonEncode({'apiKey': key, 'customHost': 'fixture.invalid', 'darkMode': false}),
+    });
+    final prefs = await SharedPreferences.getInstance();
+    SharedPreferencesVelaStorage open() => SharedPreferencesVelaStorage(
+      preferences: prefs, protectedSettings: const ProtectedAppSettings(),
+    );
+    final migrated = await open().loadSettings();
+    expect(migrated.apiKey, key);
+    expect(migrated.customHost, 'fixture.invalid');
+    expect(migrated.darkMode, isFalse);
+    expect(migrated.preferDemoMode, isFalse);
+    expect(prefs.containsKey(ordinary), isFalse);
+    expect(jsonEncode(migrated.toJson()), isNot(contains(key)));
+    final file = (await dir.list().where((f) => f is File).toList()).single as File;
+    expect(latin1.decode(await file.readAsBytes()), isNot(contains(key)));
+    expect(await open().loadSettings(), migrated);
+    await open().saveSettings(migrated.copyWith(apiKey: ''));
+    expect((await open().loadSettings()).apiKey, isEmpty);
+    expect(prefs.containsKey(ordinary), isFalse);
+  }, skip: !Platform.isWindows);
 
   test('personal service accepts only an HTTPS origin or loopback HTTP', () {
     expect(MemoryBackend.serviceOrigin(' https://device.example/ '), 'https://device.example');

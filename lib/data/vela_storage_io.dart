@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/vela_models.dart';
+import 'personal_service_credentials.dart';
 import 'vela_storage_base.dart';
 
 /// Native IO platform factory:
@@ -13,14 +14,19 @@ import 'vela_storage_base.dart';
 /// - Windows / macOS / Linux (without sqflite_ffi): seamlessly uses
 ///   [SharedPreferencesVelaStorage] for zero-crash desktop persistence.
 VelaStorage createPlatformStorage() {
+  final secure = Platform.isAndroid || Platform.isWindows ? const ProtectedAppSettings() : null;
   if (Platform.isAndroid || Platform.isIOS) {
-    return SqfliteVelaStorage();
+    return SqfliteVelaStorage(protectedSettings: secure);
   }
-  return SharedPreferencesVelaStorage();
+  return SharedPreferencesVelaStorage(protectedSettings: secure);
 }
 
 /// Persistent SQLite storage engine (`vela_memory.db`) for mobile platforms.
 class SqfliteVelaStorage extends VelaStorage {
+  SqfliteVelaStorage({this.protectedSettings});
+
+  final ProtectedAppSettings? protectedSettings;
+  late final _preferences = SharedPreferencesVelaStorage(protectedSettings: protectedSettings);
   static const String _dbName = 'vela_memory.db';
   static const int _dbVersion = 2;
 
@@ -54,7 +60,7 @@ class SqfliteVelaStorage extends VelaStorage {
         },
       );
     } catch (_) {
-      _fallback = SharedPreferencesVelaStorage();
+      _fallback = _preferences;
       await _fallback!.initialize();
     }
   }
@@ -452,6 +458,14 @@ class SqfliteVelaStorage extends VelaStorage {
     final db = await _ensureDb();
     if (db == null) return _fallback!.loadSettings();
     final raw = await _getKv(db, _kSettings);
+    final secure = protectedSettings;
+    if (secure != null) {
+      final fallback = await _preferences.legacySettings();
+      return secure.load(raw ?? fallback, () async {
+        if (raw != null) await _deleteKv(db, _kSettings);
+        if (fallback != null) await _preferences.removeLegacySettings();
+      });
+    }
     if (raw == null || raw.isEmpty) return const AppSettings();
     try {
       final decoded = jsonDecode(raw);
@@ -466,12 +480,14 @@ class SqfliteVelaStorage extends VelaStorage {
 
   @override
   Future<void> saveSettings(AppSettings settings) async {
+    final secure = protectedSettings;
+    if (secure != null) return secure.save(settings);
     final db = await _ensureDb();
     if (db == null) {
       await _fallback!.saveSettings(settings);
       return;
     }
-    await _setKv(db, _kSettings, jsonEncode(settings.toJson()));
+    await _setKv(db, _kSettings, jsonEncode(settings.toJson(includeApiKey: true)));
   }
 
   @override
