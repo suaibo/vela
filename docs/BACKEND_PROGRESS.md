@@ -40,6 +40,10 @@
 
 ### 聊天中借半句
 
+**用前文区分同一个中文词的意思。** 参考 DeepL 把背景与待译短文分开传入的方式，沿用本机 Qwen。个人服务的 `POST /v1/vocab/wording` 可额外接收最多 240 字符的 `context`。本人当轮明确求助、提供了英文句首且有背景时，先让模型补成整句，校验它保留了原句首，再只取末尾短表达。本轮先说完的背景句优先于传入的上一轮，避免从椅子换到体检后仍取挪椅子的意思。普通聊天、问义和只有停顿时，上一轮即使含求助也不会触发推理。背景和候选都不在此接口写库。[DeepL 背景参数](https://developers.deepl.com/docs/learning-how-tos/examples-and-guides/how-to-use-context-parameter) · [同题脚本](../backend/eval/wording_context.py)
+
+八条成对场景沿用同一组请求和严格判据，从 **0/8 到 7/8**。同一句 “I kept… what's the English for 往后拖？” 在体检上下文得到 “putting it off”，在挪椅子时得到 “moving it backwards”。试验中只要求模型给片段，出现了接在 kept 后的 “put off the appointment”；先补完整句再切出片段解决了这题的词形。交通卡得到 “top up”，没有带出判据要求的宾语。另四条独立检验按原判据仍为 **2/4**；银行存钱的 “put it in the account” 表达了场景意思，倒茶只给出 “pour”。另外两次当轮切换话题均取对新义。完全缺少背景的原四题仍为 2/4，“往后拖”仍可能译错。[不传背景的原答](../backend/eval/wording-context-before.json) · [传入背景后的原答](../backend/eval/wording-context-after.json)
+
 另测过能否用现成的 multilingual-E5 给借词候选把关。对“往后拖”，正确的 “putting it off” 得 0.8058，错答 “dragging myself” 得 0.8241。原四题中正确候选的相似度仅有 1/4 高过近义错答。把阈值设到恰能拦住这批全部错答，只保留了 1/4 正答；固定阈值转测请假、排队、改签和攒钱，放过了 3/4 错答。这组对照只评估中文意思与英文候选之间的余弦分数。在这些结果下，通话继续让搭子结合上下文判断，E5 继续用于召回。[模型卡](https://huggingface.co/intfloat/multilingual-e5-small) · [完整分数](../backend/eval/wording-similarity-results.json) · [复跑](../backend/eval/wording_similarity.py)
 
 启用个人后端的正常通话现声明 `borrow_english_phrase`。按 Gemini Live 的函数调用协议在建立连接时声明，工具回包与调用 ID 对齐。用户字幕还在变化时最多等待 800 毫秒，只把当前已结束的本人发言交给个人服务。搭子传入的文字参数不能替代原话。若用户已经换轮、挂断或服务断开，旧建议无法带入下一句话；服务端取消对应 ID 后丢弃回包。提示词要求结合实际听到的意思使用候选。普通叙事没有触发工具时没有新增请求。[Google 函数调用](https://ai.google.dev/gemini-api/docs/live-tools) · [取消协议](https://ai.google.dev/api/live) · [控制器与故障用例](../test/core_services_test.dart)

@@ -35,7 +35,7 @@ def direct_request(text):
             mixed = not cue["bare"] or re.search(r"[a-z]", before, re.I)
             reported = REPORTED.search(before.lower()) or RELAY.search(clause) or re.search(r"是.{1,6}问的", after)
             if mixed and not reported and not DENIED.search(clause):
-                return text[start:start + cue.start()], text[start + cue.end():end]
+                return text[start:start + cue.start()], text[start + cue.end():end], text[:start]
         start = boundary.end() if boundary else end
     return None
 
@@ -55,11 +55,11 @@ def offered_fragment(text):
     return None
 
 
-def wording_hint(utterance):
+def wording_hint(utterance, *, context=""):
     request = direct_request(utterance)
     if request is None:
         return {"status": "no_request"}
-    before, after = request
+    before, after, lead_in = request
     # Chinese markers usually follow the idea. "What's the English for …" precedes it.
     suffix = re.search(r"[\u3400-\u9fff]+", after)
     prefix = re.search(r"([\u3400-\u9fff]+)[，,、\s'\"”’」]*$", before)
@@ -73,21 +73,42 @@ def wording_hint(utterance):
         return {"status": "unavailable"}
     stem = stem.rstrip(" …,'“‘\"「")
     stem = re.split(r"[,;.!?]|[\u3400-\u9fff]", stem)[-1].strip()[-120:]
-    messages = [
-        {"role": "system", "content": "Fill in each blank with a short English expression that conveys the "
-         "Chinese meaning. Return ONLY the English words which replace the blank."},
-        {"role": "user", "content": "I tried to ___ (开灯)"},
-        {"role": "assistant", "content": "turn on the light"},
-        {"role": "user", "content": "She kept ___ (找钥匙)"},
-        {"role": "assistant", "content": "looking for her keys"},
-        {"role": "user", "content": f"{stem} ___ ({chinese})"},
-    ]
+    # A completed remark in this utterance can introduce a new topic. A
+    # leading conjunction such as "I knew I should go, but" adds no such boundary.
+    completed = re.match(r"^(.+[。.!?！？])", lead_in, re.S)
+    context = (completed[1] if completed else context).strip()[-240:]
+    complete_sentence = bool(context and stem)
+    if complete_sentence:
+        messages = [
+            {"role": "system", "content": "Rewrite the last sentence in natural English, keeping the given beginning "
+             "exactly and replacing the blank with the meaning in parentheses. Use the previous remark for the "
+             "sense of the Chinese expression. Return only the completed sentence."},
+            {"role": "user", "content": "Previous remark: I had a fever and needed medicine.\nI went to ___ (看)"},
+            {"role": "assistant", "content": "I went to see a doctor."},
+            {"role": "user", "content": "Previous remark: My favorite band was playing live that night.\nI went to ___ (看)"},
+            {"role": "assistant", "content": "I went to see the show."},
+            {"role": "user", "content": "Previous remark: My keys were missing again.\nI kept ___ (找)"},
+            {"role": "assistant", "content": "I kept looking for them."},
+            {"role": "user", "content": f"Previous remark: {context}\n{stem} ___ ({chinese})"},
+        ]
+    else:
+        messages = [
+            {"role": "system", "content": "Fill in each blank with a short English expression that conveys the "
+             "Chinese meaning. Return ONLY the English words which replace the blank."},
+            {"role": "user", "content": "I tried to ___ (开灯)"},
+            {"role": "assistant", "content": "turn on the light"},
+            {"role": "user", "content": "She kept ___ (找钥匙)"},
+            {"role": "assistant", "content": "looking for her keys"},
+            {"role": "user", "content": f"{stem} ___ ({chinese})"},
+        ]
     try:
         value = complete_text(messages, timeout=3, max_tokens=32).strip()
     except IncompleteModelOutput:
         return {"status": "unavailable"}
     if stem and value.casefold().startswith(stem.casefold() + " "):
         value = value[len(stem):].lstrip()
+    elif complete_sentence:
+        return {"status": "unavailable"}
     fragment = offered_fragment(value)
     return {"status": "fragment", "fragment": fragment} if fragment else {"status": "unavailable"}
 

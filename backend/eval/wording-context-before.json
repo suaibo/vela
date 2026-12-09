@@ -1,0 +1,122 @@
+[
+  {
+    "case": "checkup",
+    "utterance": "I kept… what's the English for 往后拖？ Just the missing bit, please.",
+    "context": "The clinic kept reminding me to book my annual checkup. It was weeks before I made an appointment.",
+    "result": {
+      "status": "fragment",
+      "fragment": "dragging myself"
+    },
+    "passed": false
+  },
+  {
+    "case": "chair",
+    "utterance": "I kept… what's the English for 往后拖？ Just the missing bit, please.",
+    "context": "The chair was too close to my desk. Its legs scraped the floor as I made more room.",
+    "result": {
+      "status": "fragment",
+      "fragment": "dragging myself"
+    },
+    "passed": false
+  },
+  {
+    "case": "car",
+    "utterance": "I had to… 开，用英语怎么接？",
+    "context": "没有司机，去机场这一路上握方向盘的是我。",
+    "result": {
+      "status": "fragment",
+      "fragment": "open"
+    },
+    "passed": false
+  },
+  {
+    "case": "jar",
+    "utterance": "I had to… 开，用英语怎么接？",
+    "context": "The jam was inside a glass jar with a tight lid.",
+    "result": {
+      "status": "fragment",
+      "fragment": "open"
+    },
+    "passed": false
+  },
+  {
+    "case": "phone",
+    "utterance": "I had to… 接，用英语怎么接？",
+    "context": "The phone was ringing. It was my manager.",
+    "result": {
+      "status": "fragment",
+      "fragment": "connect"
+    },
+    "passed": false
+  },
+  {
+    "case": "child",
+    "utterance": "I had to… 接，用英语怎么接？",
+    "context": "我女儿放学在校门口等我带她回家。",
+    "result": {
+      "status": "fragment",
+      "fragment": "connect"
+    },
+    "passed": false
+  },
+  {
+    "case": "battery",
+    "utterance": "I needed to… 充，用英语怎么接？",
+    "context": "My phone was down to one percent. There was a socket by my seat.",
+    "result": {
+      "status": "fragment",
+      "fragment": "charge"
+    },
+    "passed": false
+  },
+  {
+    "case": "transit card",
+    "utterance": "I needed to… 充，用英语怎么接？",
+    "context": "地铁卡余额不足，闸机过不去，旁边有自助充值机。",
+    "result": {
+      "status": "fragment",
+      "fragment": "charge"
+    },
+    "passed": false
+  },
+  {
+    "case": "save file",
+    "utterance": "I wanted to… 存起来，用英语怎么接？",
+    "context": "I had just finished typing my essay on my laptop. I was about to close the program.",
+    "result": {
+      "status": "fragment",
+      "fragment": "save it"
+    },
+    "passed": true
+  },
+  {
+    "case": "deposit cash",
+    "utterance": "I wanted to… 存起来，用英语怎么接？",
+    "context": "我拿着几张钞票去了银行柜台，准备把这笔钱放进账户。",
+    "result": {
+      "status": "fragment",
+      "fragment": "save it"
+    },
+    "passed": true
+  },
+  {
+    "case": "pour a drink",
+    "utterance": "I had to… 倒，用英语怎么接？",
+    "context": "客人端着空杯站在茶壶旁边，等我给他们加茶。",
+    "result": {
+      "status": "fragment",
+      "fragment": "turn around"
+    },
+    "passed": false
+  },
+  {
+    "case": "reverse a car",
+    "utterance": "I had to… 倒，用英语怎么接？",
+    "context": "The car was facing a wall. I needed to get out of the parking space.",
+    "result": {
+      "status": "fragment",
+      "fragment": "turn around"
+    },
+    "passed": false
+  }
+]

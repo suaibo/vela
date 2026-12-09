@@ -21,11 +21,12 @@ SOURCE = "ECDICT ky @ 39cfb967"
 class WordingRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     utterance: str = Field(min_length=1, max_length=800)
+    context: str = Field(default="", max_length=240)
 
 
 @router.post("/wording")
 def complete_wording(body: WordingRequest):
-    return wording_hint(body.utterance)
+    return wording_hint(body.utterance, context=body.context)
 
 
 @router.get("/catalog")

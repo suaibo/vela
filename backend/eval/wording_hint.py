@@ -57,9 +57,9 @@ def exercise(db, output):
                 result, _ = hint(text)
                 assert result == {"status":"no_request"}, text
             assert hint("那个用英语怎么说？")[0] == {"status":"unavailable"}
-        with patch.object(vocab_borrow, "complete_text", return_value="putting it off") as model:
+        with patch.object(vocab_borrow, "complete_text", return_value="I kept putting it off.") as model:
             assert hint("她刚才聊到报名。不过 I kept 拖着没去怎么说？")[0]["fragment"] == "putting it off"
-            assert model.call_args.args[0][-1]["content"] == "I kept ___ (拖着没去)"
+            assert model.call_args.args[0][-1]["content"].endswith("\nI kept ___ (拖着没去)")
         for invalid in ("", "这里需要用动词", "Here is a long story about my last trip."):
             with patch.object(vocab_borrow, "complete_text", return_value=invalid):
                 assert hint(CASES[0][1])[0] == {"status":"unavailable"}
