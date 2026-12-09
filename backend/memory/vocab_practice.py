@@ -12,17 +12,31 @@ WORD_LABEL = re.compile(r"(?:\b(?:the word|the phrase|pronounce|spell|translate|
 GLOSS = re.compile(r"^['\"”’ ,，]*(?:means?\b|can mean\b|refers to\b|在这里(?:是|指)|的意思是|意思是|指的是)")
 GLOSS_REPLY = re.compile(r"^\s*(?:(?:here[, ]+)?it (?:means|refers to)|in this context[, ]+it means|这里(?:是|指)|意思是|就是)")
 ASK_PREFIX = re.compile(r"(?:\b(?:meaning of|pronounce|spell|translate|mean by)|怎么(?:读|拼)|什么叫)\s*['\"“‘]?$")
-ASK_ZH = re.compile(r"^['\"”’ ]*(?:在这里|这个词|这个短语|到底|是|\s)*(?:什么意思|啥意思|怎么读|怎么拼)")
+ASK_ZH = re.compile(r"^['\"”’ ]*(?:在(?:这里|这(?:一)?句话[里中])|这个词|这个短语|到底|是|\s)*(?:什么意思|啥意思|指什么|怎么读|怎么拼)")
 ASK_EN = re.compile(r"^['\"”’ ]*means?\b")
+QUESTION_CLAUSES = re.compile(r"[.!?。！？；;\n]+|\b(?:but|however)\b|但是|不过|但(?=我)")
+REPORTED = re.compile(
+    r"\b(?:asked|asks|said|says|told|wondered|wonders|wanted to know|already know|i know|"
+    r"we know|they know|knows|knew|do(?: not|n't) need to know)\b"
+    r"|(?:问过|问道|问了|问我|已经知道|早就知道|不用解释)"
+    r"|(?:他|她|他们|她们|别人|有人|同学|老师|同桌|朋友|家人|我[哥弟姐妹爸妈])(?:也|就|曾经|刚才|刚刚)?问"
+)
 
 
-def asks_about(sentence, term_match):
-    for hit in term_match.finditer(sentence):
-        before, after = sentence[:hit.start()], sentence[hit.end():]
-        if ASK_PREFIX.search(before) or ASK_ZH.match(after):
-            return True
-        if ASK_EN.match(after) and re.search(r"\b(?:what|know|wonder)\b", before):
-            return True
+def question_target(sentence, hit):
+    before, after = sentence[:hit.start()], sentence[hit.end():]
+    return (ASK_PREFIX.search(before) or ASK_ZH.match(after)
+            or (ASK_EN.match(after) and re.search(r"\b(?:what|know|wonder)\b", before)))
+
+
+def learner_question(text, term_match):
+    # Preserve quotation marks around a word being asked about. A quoted
+    # utterance as a whole is not evidence of a question addressed to Vela.
+    unquoted = QUOTED.sub(lambda q: q[0] if term_match.fullmatch(q[0][1:-1].strip()) else " ", text)
+    for clause in QUESTION_CLAUSES.split(unquoted):
+        for hit in term_match.finditer(clause):
+            if question_target(clause, hit) and not REPORTED.search(clause[:hit.start()]):
+                return True
     return False
 
 
@@ -48,7 +62,8 @@ def observe(turns, term):
     previous_named_question = False
     last_model_sentences = set()
     for turn in turns:
-        sentences = re.split(r"[.!?。！？；;\n]+", turn.text.lower().replace("’", "'"))
+        text = turn.text.lower().replace("’", "'")
+        sentences = re.split(r"[.!?。！？；;\n]+", text)
         if turn.role == "assistant":
             if previous_named_question and GLOSS_REPLY.match(turn.text.lower()):
                 teaching = True
@@ -63,16 +78,14 @@ def observe(turns, term):
                     last_model_sentences.add(" ".join(WORDS.findall(quote.strip("'"))))
             heard |= bool(last_model_sentences)
             continue
-        previous_named_question = False
+        previous_named_question = learner_question(re.sub(r"(?<=[a-z])’(?=[a-z])", "'", turn.text.lower()), match)
+        asked |= previous_named_question
         for sentence in sentences:
             if not match.search(sentence):
                 continue
             tokens = WORDS.findall(sentence)
             normalized = " ".join(tokens)
-            if asks_about(sentence, match):
-                asked = True
-                previous_named_question = True
-            elif MEANING.search(sentence):
+            if any(question_target(sentence, hit) for hit in match.finditer(sentence)) or MEANING.search(sentence):
                 continue
             elif normalized in last_model_sentences or (match.fullmatch(normalized) and last_model_sentences):
                 repeated = True

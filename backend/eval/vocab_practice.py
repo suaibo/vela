@@ -105,7 +105,62 @@ def assistant_check(db):
     print("PASS: 9/9 assistant-use cases, two targets in one sentence, populated v11 history stays unknown")
 
 
+def question_ownership(db):
+    os.environ.update(VELA_MEMORY_TOKEN=token_urlsafe(), VELA_MODELS=str(ROOT / ".bench-env"))
+    cases = [
+        ("unnamed source", "A classmate asked me what charge means.", set()),
+        ("direct quote", 'My sister asked, “What does charge mean?”', set()),
+        ("Chinese report", "我弟问我 charge 是什么意思。", set()),
+        ("past question", "昨天我问过老师 charge 是什么意思。", set()),
+        ("already known", "我已经知道 charge 是什么意思了。", set()),
+        ("reported after quote", "“charge 是什么意思？”是同桌问的。", set()),
+        ("report then ask", "He asked what budget means, but what does charge mean here?", {"charge"}),
+        ("switch in Chinese", "她问过 charge 是什么意思，但我想问 budget 是什么意思？", {"budget"}),
+        ("question with quotes", "What does 'charge' mean here?", {"charge"}),
+        ("embedded request", "Can you explain what budget means here?", {"budget"}),
+        ("Chinese context", "charge 在这句话里是什么意思？", {"charge"}),
+        ("which sense", "你刚才说的 budget 在这里指什么？", {"budget"}),
+        ("indirect first person", "I wonder what charge means here.", {"charge"}),
+    ]
+    transfer = [
+        ("direct learner", "Do you know what charge means in this sentence?", {"charge"}),
+        ("originally asked", "I asked a friend what budget means last night.", set()),
+        ("intentional quote", "刚才的“charge”是什么意思？", {"charge"}),
+        ("already clear", "I know what budget means now.", set()),
+        ("learner is curious", "I'd like to know what charge means here.", {"charge"}),
+        ("reverse attribution", "“What does budget mean?” was the question on the board.", set()),
+        ("switched question", "我哥问 budget 是什么意思。不过 charge 是什么意思呢？", {"charge"}),
+    ]
+    correct_cases = []
+    at = datetime.now(timezone.utc)
+    with TestClient(app, headers={"Authorization":"Bearer " + os.environ["VELA_MEMORY_TOKEN"]}) as client:
+        terms = ["charge", "budget"]
+        for term in terms:
+            client.put("/v1/vocab/targets/" + term, json={}).raise_for_status()
+        for name, text, expected in cases + transfer:
+            sid = uuid4()
+            at += timedelta(seconds=3)
+            client.put(f"/v1/sessions/{sid}", json={"practice_terms":terms, "turns":[
+                {"role":"user","text":text,"at":at.isoformat()},
+                {"role":"assistant","text":"这里指刚才说的那件事。","at":(at+timedelta(seconds=1)).isoformat()},
+            ]}).raise_for_status()
+            facts = db.execute("""SELECT term, asked_meaning, assistant_teaching, used_in_sentence
+                                  FROM vela.vocab_practice WHERE session_id=%s""", (sid,)).fetchall()
+            assert len(facts) == len(terms)
+            asked = {term for term, flag, _, _ in facts if flag}
+            taught = {term for term, _, flag, _ in facts if flag}
+            used = {term for term, _, _, flag in facts if flag}
+            correct = asked == expected and taught == expected and not used
+            correct_cases.append(correct)
+            if not correct:
+                print(name, "asked", sorted(asked), "taught", sorted(taught), "used", sorted(used))
+    print(f"Question ownership and follow-up attribution: {sum(correct_cases[:len(cases)])}/{len(cases)}; "
+          f"additional cases {sum(correct_cases[len(cases):])}/{len(transfer)}")
+    assert all(correct_cases)
+
+
 if __name__ == "__main__":
     run(check)
     with patch("hybrid.migrate", side_effect=v11):
         run(assistant_check)
+    run(question_ownership)

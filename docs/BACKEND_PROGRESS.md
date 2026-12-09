@@ -49,6 +49,10 @@
 
 ## 考研词库与 Vocab 接口
 
+**是谁在问词。** 复习队列会优先显示本人问过的词，因此转述“我弟问我 charge 是什么意思”会直接影响排序。现在按分句识别当前提问的人，保留被引号括住的单词，忽略转述的完整问句、已经理解和过去问过的表达。遇到“她问过 charge 是什么意思，但我想问 budget 是什么意思”，仅给 budget 记录本人问义；助手下一句只说“这里指……”时，也只归给 budget。采用 DialogBank 对说话者和对话行为的区分，以及 Cambridge 对直接、间接转述的用法说明。首版用已有规则在会后判定，无额外模型调用。[DialogBank](https://dialogbank.lsv.uni-saarland.de/?page_id=268) · [Cambridge](https://dictionary.cambridge.org/uk/grammar/british-grammar/reported-speech-indirect-speech)
+
+通过实际保存接口向临时 PostgreSQL 提交每条话轮，并同时核对两个词的本人问义、助手解释、本人另造句标记。固定十三例从 **3/13 到 13/13**，独立增加的七种改述 **7/7**。原用户侧 10/10 和助手侧 9/9 也通过。更正适用于新提交；旧记录没有逐字稿，无法据此回算。[逐项输入与数据库断言](../backend/eval/vocab_practice.py)
+
 **Vela 自己如何用词。** `assistant_context_sessions` 统计助手在对话句中用过该词的场数，`assistant_teaching_sessions` 统计显式释义、示范或要求跟读的场数。两者可在一场内同时出现。上版的 `assistant_sessions` 仍表示助手直接提及该词。逐场接口新增 `assistant_contextual_use` 和 `assistant_teaching`，从旧库升级时两者为 null，总览用 `unclassified_sessions` 单列。指标来自转录文本中的可识别结构；口吻是否自然仍要读回答或听实际通话。
 
 真实库 **9/9**。例如 “How long is your commute?” 计入句中使用，“Commute means the journey to work.” 计入讲词。用户问 commute 后，助手只回“这里指通勤”，仍可归到该词的讲解。另一条在同一句里把 commute 用在故事中、询问 budget 的意思，两个词分别归类。测试先创建有历史记录的第 11 版库再升级，旧记录保留未知。原十场用户侧观测也通过 **10/10**。[TeachingEnglish](https://www.teachingenglish.org.uk/professional-development/teachers/knowing-subject/vocabulary-and-autonomy) · [证据归属与旧库验收](../backend/eval/vocab_practice.py)
