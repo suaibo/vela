@@ -220,5 +220,6 @@ $copyDir = Join-Path 'E:\VelaCopies' (Get-Date -Format 'yyyyMMdd-HHmmss')
 - 真机跨设备常用的连接方式：Windows 主机开机时使用本地服务，或在需要时启动 GCP VM。先按零新增费用验证本机链路，公网部署等待决定。
 - 实际通话的 Android 真机与一小时续聊验证需要可用设备、本人网络和模型额度，在上述条件确定后进行。
 - 此轮本机检查中，ADB 列表为空，测试进程也没有 Gemini API 环境密钥。用户此前在 Windows 成功通话的反馈仍有效。真实验收先用已确认零自费的项目和独立测试库做一场短通话。观察模型是否主动调用澄清工具、实际问出了哪些候选，以及未确认就挂断后两人事实是否保留。目前支持原问句和首次二选一的若干中英改述，其他模型措辞仍可能漏掉简短确认。短通话通过后再测约一小时和短暂停顿。只记录模型版本、调用结果、事实数与通过情况。[免费层核对](BACKEND_PLAN.md#进度和验收)
+- 已验证无需本人开麦的短测输入。Windows 脚本从原有冻结样例读取模糊更名句，用系统自带的英语或普通话音色在内存中合成。运行 `powershell.exe -NoProfile -File backend/eval/long/synthesize_cue.ps1 -Language zh` 输出音频规格；改用 `en` 可复测英文，加 `-Raw` 可向调用进程提供二进制 PCM。实测“刚才那个名字说错了。”为 91,200 字节、2.85 秒，“I got one of those names wrong.” 为 80,320 字节、2.51 秒。已独立检查二进制管道，两段均为非静音 16 kHz 单声道 PCM16，符合应用的发送格式。真实项目额度、模型主动调用、真人网络和长通话仍待验收。[复跑脚本](../backend/eval/long/synthesize_cue.ps1) · [微软合成流](https://learn.microsoft.com/en-us/dotnet/api/system.speech.synthesis.speechsynthesizer.setoutputtoaudiostream) · [语音引擎选择](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ms722624(v=vs.85)) · [应用发送格式](../lib/services/gemini_live_service.dart)
 - 当前 Flutter 记忆页仍管理设备内旧记忆。服务已提供单人跨端读写接口。旧演示数据是否挑选迁入、界面如何区分撤回和永久删除，留给本人和前端工作线决定。
 - 安卓本地录音的 M4A 格式已记录在后端约定，手机端实现与回放验收属于客户端工作。服务端不接收录音。
