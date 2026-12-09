@@ -405,6 +405,10 @@ Live 尚未就绪时，在第一通等待文字回复期间挂断。第二通得
 
 ## 恢复中断和同名竞争
 
+**个人词汇的恢复。** 构造一个保留第 12 版迁移记录、校验值正确，但缺少复习表的备份。旧版会把它发布成恢复成功的数据库，复习接口随后无法使用。现在在暂存库按已声明的迁移检查词单、用词证据、进度视图和复习记录所需的列，检查通过才发布。对同一份缺表备份，最终库从“已发布”变为“拒绝发布”。真正的第 8 版备份仍能恢复。[PostgreSQL 备份](https://www.postgresql.org/docs/current/app-pgdump.html) · [还原](https://www.postgresql.org/docs/current/app-pgrestore.html)
+
+完整备份的演练现在比较九张表的行。通过正常 API 创建 commute 词卡、一次含自然用词和本人问义的会话、一次“又忘了”反馈。恢复后查到同一会话的学习标记、个人义项及复习到期时间，重复提交原会话与原评分均未改变表内数据；携上次评分 ID 继续反馈“记住了”能进入第一档。原有向量查询、搭档住址、损坏备份重试和同名竞争也通过。[实测与复跑](../backend/eval/archive_restore.py)
+
 旧版先创建用户指定的最终数据库，再调用恢复工具。校验值正确但无法还原的文件会留下空库；拥有合法归档格式但没有记忆表的文件则会被当成成功。现在先还原到随机临时数据库，检查回执和事实表可读，再由维护连接通过数据库改名发布。仍使用项目原有 Docker、pg_dump 和 pg_restore，成功导入为一个事务。[database-admin skill](https://www.skills.sh/majesticlabs-dev/majestic-abilities/database-admin) · [pg_restore](https://www.postgresql.org/docs/current/app-pgrestore.html) · [ALTER DATABASE](https://www.postgresql.org/docs/current/sql-alterdatabase.html)
 
 真实 PostgreSQL 故障演练中，导入期间目标名尚未出现、失败后清理完成、原名重试成功三项由 **0/3 到 3/3**。另测有效归档缺少记忆表时，旧版发布，新版拒绝发布。在最终改名前抢先创建同名库，核对其数据库 OID 保持原值，失败一方清理暂存库。最终用正常档案比对全部六张表、历史日期、搭档住址、向量检索和重放回执。强杀整个恢复进程或数据库持续离线时，可能留下以 `vela_restore_stage_` 开头的临时库，需恢复连接后核对。[恢复及竞争实测](../backend/eval/archive_restore.py)

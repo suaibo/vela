@@ -23,9 +23,34 @@ def command(container, executable, database, *options, stream=False):
 
 
 def check_memory_schema(container, database):
+    # A legacy backup can predate the vocabulary tables. A database which
+    # declares those migrations must be able to serve the corresponding reads.
+    check_vocab = """
+        DO $$
+        DECLARE applied text[];
+        BEGIN
+            IF to_regclass('public.vela_migration') IS NULL THEN RETURN; END IF;
+            SELECT array_agg(name) INTO applied FROM public.vela_migration;
+            IF '009_vocab_target.sql' = ANY(applied) THEN
+                PERFORM term, meaning_zh, selected FROM vela.vocab_target LIMIT 0;
+            END IF;
+            IF '010_vocab_practice.sql' = ANY(applied) THEN
+                PERFORM term, session_id, asked_meaning FROM vela.vocab_practice LIMIT 0;
+                PERFORM term, used_sessions FROM vela.vocab_progress LIMIT 0;
+            END IF;
+            IF '011_vocab_review.sql' = ANY(applied) THEN
+                PERFORM review_id, previous_review, step, due_at FROM vela.vocab_review LIMIT 0;
+            END IF;
+            IF '012_vocab_assistant_use.sql' = ANY(applied) THEN
+                PERFORM assistant_contextual_use, assistant_teaching FROM vela.vocab_practice LIMIT 0;
+                PERFORM assistant_context_sessions, assistant_teaching_sessions FROM vela.vocab_progress LIMIT 0;
+            END IF;
+        END $$;
+    """
     subprocess.run(command(container, "psql", database, "-XAt", "-v", "ON_ERROR_STOP=1",
                            "-c", "SELECT session_id FROM vela.session_receipt LIMIT 0",
-                           "-c", "SELECT fact_key FROM vela.fact_event LIMIT 0"),
+                           "-c", "SELECT fact_key FROM vela.fact_event LIMIT 0",
+                           "-c", check_vocab),
                    stdout=subprocess.DEVNULL, check=True)
 
 
