@@ -54,13 +54,24 @@ class MemoryBackend {
   static final _namedCity = RegExp(
     r"^(?:[Ww]here does [A-Z][\w'’-]*(?: [A-Z][\w'’-]*)* (?:currently )?live|(?:[A-Z][\w'’-]*(?: [A-Z][\w'’-]*)*|(?![我你他她咱它])[\u3400-\u9fff]{2,4}?)(?:现在)?住(?:在哪儿|在哪里|在哪座城市|哪儿|哪里))[?？.。]?$",
   );
-  static final _partnerCity = RegExp(
-    r'^(?:where does my (?:current )?(?:speaking|practice|conversation) partner (?:currently )?live|我(?:现在的|的(?:现任)?)?(?:口语搭档|语伴)(?:现在)?住(?:在哪儿|在哪里|在哪座城市|哪儿|哪里))[?？.。]?$',
+  // Send bounded current-call evidence. The backend resolves the subject.
+  static final _partner = RegExp(
+    r'\b(?:speaking|practice|conversation)\s+partner\b|搭档|语伴',
+    caseSensitive: false,
+  );
+  static final _place = RegExp(
+    r'\b(?:where|which city|what city)\b|哪|什么(?:城市|地方)|居住地',
+    caseSensitive: false,
+  );
+  static final _residence = RegExp(
+    r'\b(?:live[sd]?|living|home city|based)\b|住|家在哪',
     caseSensitive: false,
   );
   static bool isResidenceLookup(String question) =>
       _namedCity.hasMatch(question.trim()) ||
-      _partnerCity.hasMatch(question.trim());
+      (_partner.hasMatch(question) &&
+          _place.hasMatch(question) &&
+          _residence.hasMatch(question));
 
   static final _nameRepair = RegExp(
     r'名字.{0,4}(?:错|反)|人名.{0,4}(?:错|反)|names?.{0,8}wrong|mixed up (?:a name|the names)',

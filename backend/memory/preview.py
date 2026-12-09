@@ -6,19 +6,19 @@ from .corrections import resolve_correction
 from .clarification import review
 from .extraction import extract_updates, PERSON
 from .postgres import fact_key, permitted_updates
+from .residence_intent import partner_residence_intent
 
 
 NAMED_CITY = re.compile(rf"(?:(?i:where does) (?P<en>{PERSON}) (?i:(?:currently )?live)|"
                         rf"(?P<zh>{PERSON}|(?![我你他她咱它])[\u4e00-\u9fff]{{2,4}}?)(?:现在)?住(?:在哪儿|在哪里|在哪座城市|哪儿|哪里))[?？.。]?",
                         re.ASCII)
-PARTNER_CITY = re.compile(r"(?:where does my (?:current )?(?:speaking|practice|conversation) partner "
-                          r"(?:currently )?live|我(?:现在的|的(?:现任)?)?(?:口语搭档|语伴)"
-                          r"(?:现在)?住(?:在哪儿|在哪里|在哪座城市|哪儿|哪里))[?？.。]?", re.I)
 
 
 def residence_preview(db, question, turns, now):
+    partner_lookup = partner_residence_intent(question)
+    if partner_lookup is False:
+        return {"status": "unknown", "scope": "residence_lookup", "answer": "unknown", "evidence": []}
     match = NAMED_CITY.fullmatch(question.strip())
-    partner_lookup = PARTNER_CITY.fullmatch(question.strip())
     if not match and not partner_lookup:
         return None
     pending = {}

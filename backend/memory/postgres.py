@@ -4,6 +4,7 @@ import json
 import re
 
 from .profile import profile_question
+from .residence_intent import PARTNER, partner_residence_intent
 
 
 def lock_timeline(db):
@@ -57,10 +58,12 @@ def nearest(db, vector, at):
 def structured_answer(db, question, at):
     """Return (answer, evidence) for supported intents, None for semantic retrieval."""
     city = re.search(r"\blive(?:s)?\b|home city|住|居住地|家在哪", question, re.I)
-    partner = re.search(r"\b(?:speaking|practice|conversation) partner\b|搭档|语伴", question, re.I)
+    partner = PARTNER.search(question)
     foreign_partner = re.search(r"(?:\w+['’]s|his|her|their)\s+(?:speaking |practice )?partner|[她他]的.*搭档", question, re.I)
-    # Scope relationship traversal to the speaker's own partner.
-    if city and partner and not foreign_partner and re.search(r"\bmy\b|我的|我.{0,8}(?:搭档|语伴)", question, re.I):
+    partner_path = partner_residence_intent(question)
+    if partner_path is False:
+        return "unknown", []
+    if partner_path:
         row = db.execute("SELECT * FROM vela.partner_residence(%s,%s)", ("user", at)).fetchone()
         if row is None:
             return "unknown", []

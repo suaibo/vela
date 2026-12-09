@@ -178,6 +178,14 @@ Google 的输入转写与工具请求可以先后独立到达。用真实 Flutte
 
 同批“列出两个人”从 **0/5 到 5/5**，当前通话与会后两条检索路径均从 **3/5 到 5/5**。明确更正和裸名再确认均得到 Mara，未确认、取消和重名均保留 Marta。逐库核对始终只有 Nina 的 Bern 住址，更正前的时间点仍可查到搭档 Marta。不同会话中两个同名的人仍需要进一步的身份线索。[基线](../backend/eval/long/partner-no-city-first.json) · [复测](../backend/eval/long/partner-no-city-replay.json) · [测试脚本](../backend/eval/long/partner_repair.py)
 
+## 当前搭档与他人搭档的住址
+
+固定旧会话的搭档为住在 Rome 的 Ada，新会话的搭档为住在 Lima 的 Sam，另有 Nina 住在 Bern，随后插入 37 轮中英闲聊。十三种问法在通话中和保存后各问一次。评分同时比较返回状态、城市和整条证据。对于未提供关系的第三人，预期是未知且证据为空。
+
+基线在通话内为 **3/13**，会后 **6/13**。“我的 speaking partner 住哪里”在通话中返回旧搭档的 Rome。“我同学的口语搭档住哪儿”甚至在会后给出了 Sam 的 Lima。另有问法虽然只返回候选，却把本人的搭档关系和城市一起交给了回答模型。
+
+参考 [Neo4j 固定长度路径](https://neo4j.com/docs/cypher-manual/current/patterns/fixed-length-patterns/) 与 [memory-systems 的实体追踪](https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering/blob/main/skills/memory-systems/SKILL.md)，通话中和会后共用一处主体判定。先确认正在问“本人 → 当前搭档 → 此人住址”，再使用现有 PostgreSQL 查询。客户端将相关的当前话轮发给只读入口。主体属于同学、前同事、另一位具名人物，或问的是搭档的姐姐时，返回未知，不附带本人的住址。普通具名查询仍能得到 Nina 的 Bern。相同十三题复跑，两次均 **13/13**，通话内预览后事实表仍只有旧会话的两条记录。[复跑脚本](../backend/eval/long/partner_scope.py)
+
 ## 信息密集的一小时会后保存
 
 按 Grafana 和 k6-load-testing skill 的基线方法，固定一份负载并同时检验答案和延迟。240 条合成话轮，每条相距 15 秒，使用现有中英话题作穿插。预期 26 条观测，包括 8 位朋友的住址、8 次本人用过的表达、搭档与目标变更、改期和取消。另一个客户端在真实本地模型推理期间读取已经提交的搭档，再核验新回执和重放。这是一次本机服务测试，时间戳代表对话跨度；并未录制一小时音频。[Grafana](https://grafana.com/docs/learning-paths/establish-k6-baseline/) · [k6-load-testing skill](https://www.skills.sh/meisijiya/skills/k6-load-testing) · [复跑脚本](../backend/eval/long/dense_hour.py)
