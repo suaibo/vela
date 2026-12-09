@@ -20,6 +20,8 @@ BOTH = re.compile(rf"(?:(?i:not) |不是\s*)(?P<old>{ZH_NAME})[,，]\s*(?:(?i:I 
 CANCEL = re.compile(r"never mind|nevermind|forget it|cancel|算了|先不改|别改了", re.I)
 ORDINAL = re.compile(rf"(?:我指的是|我是说)?第(?P<number>[一二])(?:个人|位|个)"
                      rf"(?:[，,]\s*(?:她|他)(?:其实|应该)?叫\s*(?P<new>{ZH_NAME}))?")
+SPOKEN_PAIR = re.compile(r"(?:(?:did|do) you mean\s+(.+?)\s*,?\s+or\s+(.+?)|"
+                        r"你(?:是说|说的是|指的是)\s*(.+?)\s*还是\s*(.+?))", re.I)
 
 
 def clean(text):
@@ -28,6 +30,17 @@ def clean(text):
 
 def signature(text):
     return re.sub(r"[\W_]+", "", text.casefold())
+
+
+def spoken_pair(text, candidates):
+    if len(candidates) != 2:
+        return []
+    match = SPOKEN_PAIR.fullmatch(text.strip().rstrip("?？。.!！").strip())
+    if not match:
+        return []
+    first, second = [s.strip().casefold() for s in match.groups() if s is not None]
+    names = {n.casefold(): n for n in candidates}
+    return [names[first], names[second]] if {first, second} == names.keys() else []
 
 
 def collision_message(name, chinese):
@@ -92,6 +105,7 @@ def review(turns, *, known_person=None):
     mentions = {}
     partner = None
     names = []
+    offered_order = []
     selected = proposed = prompt = None
     asked = False
     for i, t in sorted(enumerate(turns), key=lambda pair: pair[1].at):
@@ -101,6 +115,9 @@ def review(turns, *, known_person=None):
             # Bind a short answer to a question that actually appeared in the conversation.
             if prompt:
                 asked = signature(t.text) == signature(prompt)
+                if not selected:
+                    offered_order = names if asked else spoken_pair(t.text, names)
+                    asked = bool(offered_order) or asked
                 if not asked:
                     selected = proposed = prompt = None
             continue
@@ -118,13 +135,13 @@ def review(turns, *, known_person=None):
             continue
         if prompt and asked and not CANCEL.fullmatch(text):
             both = BOTH.fullmatch(text)
-            ordinal = ORDINAL.fullmatch(text) if not selected and 1 < len(names) <= 5 else None
+            ordinal = ORDINAL.fullmatch(text) if not selected and 1 < len(offered_order) <= 5 else None
             selection = SELECT.fullmatch(text)
             old = both["old"] if both else (selection[1] if selection else "")
             if not selected and not both and partner and PARTNER_REFERENCE.fullmatch(old):
                 old = partner
             if ordinal:
-                old = names[0 if ordinal["number"] == "一" else 1]
+                old = offered_order[0 if ordinal["number"] == "一" else 1]
             name = next((n for n in names if n.casefold() == old.casefold()), None)
             if not selected and name and not both and not (ordinal and ordinal["new"]):
                 selected, asked = name, False
