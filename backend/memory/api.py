@@ -92,7 +92,7 @@ def readiness():
 @app.post("/v1/clarification")
 def clarification(body: ClarificationRequest):
     result = review(body.turns)
-    if result.repairs:
+    if result.repairs or result.needs_stored_city:
         with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
             result = review_with_history(db, body.turns)
     message = result.message if body.input_complete or result.is_question else None

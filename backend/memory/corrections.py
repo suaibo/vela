@@ -1,7 +1,9 @@
 """Resolve explicit residence misattributions against the known temporal state."""
 import re
+from difflib import SequenceMatcher
 
 from .extraction import CITY, PERSON
+from .locations import city_names
 from .postgres import fact_key
 
 
@@ -13,6 +15,16 @@ EN = re.compile(
     rf"(?i:who lives in) (?P<city>{CITY})[.!。]?"
 )
 ZH_NAME = rf"(?:{PERSON}|[\u4e00-\u9fff]{{2,4}})"
+INLINE_MARK = re.compile(
+    r"[.!。！,，;；]\s*(?:(?i:sorry)[,\s]*(?=(?i:that was|I meant|(?:her|his|their|the correct) name)\b)"
+    r"|(?:我)?刚才(?:那个)?名字说错了[，,：:\s]*)"
+)
+INLINE_RESIDENT = re.compile(rf"(?P<old>{ZH_NAME})\s*(?:(?i: lives in )|住在\s*)(?P<city>{CITY})")
+INLINE_NAME = re.compile(
+    rf"(?:(?:(?i:(?:I meant )?(?:her|his|their|the correct) name (?:is|was))\s+|(?:应该叫|[他她]叫)\s*)"
+    rf"|(?P<implicit>(?i:that was|I meant)\s+))(?P<new>{ZH_NAME})[.!。！]?"
+)
+UNNAMED = re.compile(r"^[我你他她]|^(?:my|the|maybe|unknown)\b|^(?:不确定|不知道)$", re.I)
 ZH = re.compile(
     rf"(?:关于\s*(?P<reference>{CITY})\s*那句[，,、]?\s*)?"
     rf"(?:(?:我)?(?:把名字说反了|把名字记反了|说错名字了|更正一下)[。！:：，, ]+)?"
@@ -50,9 +62,41 @@ def correction_updates(db, text, at, session_id):
     return resolve_correction(text, latest, owners)
 
 
-def resolve_correction(text, latest, owners):
+def inline_residence(text, latest):
+    """A repair of this statement supplies one fact, never a retraction of an older person."""
+    marker = INLINE_MARK.search(text)
+    if not marker:
+        return None
+    assertion = text[:marker.start()].strip()
+    if not re.search(r"\blives? in\b|住在", assertion, re.I):
+        return None
+    resident = INLINE_RESIDENT.fullmatch(assertion)
+    repair = INLINE_NAME.fullmatch(text[marker.end():].strip())
+    if not resident or not repair:
+        return []
+    old, city, new = resident["old"], resident["city"], repair["new"]
+    if not distinct_names(new, old) or UNNAMED.match(old) or UNNAMED.match(new):
+        return []
+    if repair["implicit"]:
+        # A bare replacement can refer to the city. Require a close spelling
+        # of the person and reject a place reading of either name.
+        old_key, city_key, new_key = old.casefold(), city.casefold(), new.casefold()
+        similarity = SequenceMatcher(None, old_key, new_key).ratio()
+        if (old_key in city_names() or new_key in city_names() or similarity < 0.8
+                or similarity <= SequenceMatcher(None, city_key, new_key).ratio()):
+            return []
+    prior = latest(new)
+    if prior and (prior[0] is None or prior[0].casefold() != city.casefold()):
+        return []
+    return [(new, "home_city", city)]
+
+
+def resolve_correction(text, latest, owners, *, inline_latest=None):
     """None means ordinary input. [] means recognized but unsafe to apply."""
     text = text.strip()
+    inline = inline_residence(text, inline_latest or latest)
+    if inline is not None:
+        return inline
     match = next((m for pattern in (EN, ZH, RESIDENT, WRITTEN_NAME)
                   if (m := pattern.fullmatch(text))), None)
     if match:

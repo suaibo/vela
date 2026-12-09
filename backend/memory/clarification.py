@@ -97,6 +97,7 @@ class Review:
     repairs: dict = field(default_factory=dict)
     chinese: bool = False
     is_question: bool = False
+    needs_stored_city: bool = False
 
 
 def review_with_history(db, turns):
@@ -107,10 +108,13 @@ def review_with_history(db, turns):
             SELECT 1 FROM vela.fact_event WHERE fact_key='user/practice_partner'
                 AND effective_at <= %s AND lower(fact_value)=lower(%s)
         )""", (fact_key(name, "home_city", None), at, at, name)).fetchone()[0]
-    return review(turns, known_person=known_person)
+    def stored_city(name, at):
+        return db.execute("SELECT fact_value FROM vela.latest_revision(%s,%s)",
+                          (fact_key(name, "home_city", None), at)).fetchone()
+    return review(turns, known_person=known_person, stored_city=stored_city)
 
 
-def review(turns, *, known_person=None):
+def review(turns, *, known_person=None, stored_city=None):
     result = Review()
     if not any(t.role == "user" and CUE.fullmatch(clean(t.text)) for t in turns):
         return result
@@ -210,8 +214,18 @@ def review(turns, *, known_person=None):
         selected = proposed = prompt = None
         asked = False
         # Candidates need an affirmed fact in this conversation.
-        updates = resolve_correction(t.text, lambda n: next(((v,) for k,v in places.items()
-                                     if k.casefold()==n.casefold()),None), lambda c: mentions.get(c.casefold(),set()))
+        def current_city(name):
+            return next(((v,) for k, v in places.items() if k.casefold() == name.casefold()), None)
+
+        def inline_city(name):
+            local = current_city(name)
+            if local or stored_city:
+                return local or stored_city(name, t.at)
+            result.needs_stored_city = True
+            return None
+
+        updates = resolve_correction(t.text, current_city, lambda c: mentions.get(c.casefold(), set()),
+                                     inline_latest=inline_city)
         if updates is None:
             updates = extract_updates([{"role":"user","text":t.text}], t.at.date().isoformat(),
                                       lambda *_: {"events":[]})

@@ -89,7 +89,7 @@ def evaluate(db):
         response.raise_for_status()
         assert response.json()["saved"] == 2 and calls.call_count == 1
         print("synthetic hour, saved, LLM calls, wall seconds:", 2, calls.call_count, round(perf_counter() - start, 2))
-        assert expected == actual and correct == 12 and (passed, matched, predicted, gold) == (13, 9, 9, 10)
+        assert expected == actual and correct == 12 and (passed, matched, predicted, gold) == (14, 10, 10, 10)
 
 
 if __name__ == "__main__":
