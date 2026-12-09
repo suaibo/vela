@@ -12,6 +12,10 @@
 
 ### 词条里的原句
 
+**从通话字幕到词汇页的两天。** 用同一个 Flutter 通话控制器完成报名、挂断、移出当日词单、推进两天、聊体检、再次挂断。输入是模拟 Live 的分段字幕，保存和读取走真实个人服务及 PostgreSQL。词条接口依时间倒序返回三条原句：体检的 “I kept putting it off.” 为本场本人先用；报名的 “Yeah, I put it off.” 为本人紧接着说；报名的 “What made you put it off?” 有搭子最先自然使用的标志。两场有不同的来源会话，第二场确实没有计划这个词，旁边的其他话没有出现在原句里。本人自评仍是「待开口」。当另外换台设备或改用真实麦克风时，字幕本身还需要分别验证。[W3C 来源归属](https://www.w3.org/TR/prov-o/) · [Dart 可控时间](https://pub.dev/documentation/clock/latest/clock/Clock-class.html)
+
+用 `.bench-env/Scripts/python.exe -B backend/eval/client_smoke.py` 复跑，实际 HTTP 集成 **13/13** 通过，数据库有 14 份会话回执。此前九场直接保存接口的原句对照仍为 9/9。两种测法分别覆盖通话入口和更多用词边界。[通话入口](../test/core_services_test.dart) · [数据库归属核对](../backend/eval/client_smoke.py)
+
 通话中的记忆查询现在也能沿原句核对归属。报名场之后问“我自己先用过哪个英语短语？”返回未知；问 “Which phrase did I repeat after you?” 能看到本人说的 “Yeah, I put it off.”。两天后的体检场之后再问谁先用，能取回本场本人说的 “I kept putting it off.”。点名询问原句时，回答给原文。查到的每条证据包含说话人、归属、时间、原句 ID 和来源会话。个人页改正原句后再问，读取改正后的文字；删除后只有那条证据消失。这里的“本人先用”只表示在那一通里，搭子此前没有提到该词。[来源归属的参考模型](https://www.w3.org/TR/prov-o/) · [xAPI 的学习事件](https://github.com/adlnet/xAPI-Spec/blob/master/xAPI-Data.md)
 
 使用相同的报名和体检会话，经 `POST /v1/recall` 逐项核对确切原句、归属、来源或未知，从 **5/14 到 14/14**。旧版通过的五项全部是应答未知的情况。再加入较晚跟说的 `call off`，确认指定词能查回较早的报名原句，四项均过。查询以现存词条原句为依据。历史会话缺少原句、原句超过保留限额、或查询使用未覆盖的说法时，不能保证还原当时的归属。[同题与第二个自选词](../backend/eval/vocab_recall.py)

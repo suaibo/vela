@@ -815,6 +815,76 @@ void main() {
         expect(item.spokenCount, 1);
       }
     });
+    const examplesUrl = String.fromEnvironment('VELA_TEST_MEMORY_URL');
+    test('personal vocab separates partner use, immediate follow-up and later first use', () async {
+      const token = String.fromEnvironment('VELA_TEST_MEMORY_TOKEN');
+      final backend = MemoryBackend(baseUrl: examplesUrl, token: token);
+      final sockets = <_FakeWebSocketChannel>[];
+      var now = DateTime.now().toUtc().add(const Duration(minutes: 1));
+      final registrationDay = now;
+      final controller = VelaController(
+        storage: InMemoryVelaStorage(), clock: () => now, memoryBackend: backend,
+        liveService: GeminiLiveService(channelFactory: (_) {
+          final socket = _FakeWebSocketChannel();
+          sockets.add(socket);
+          return socket;
+        }),
+        audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()),
+        restService: GeminiRestService(client: MockClient((_) async => http.Response('', 503))),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await controller.updateSettings(controller.settings.copyWith(apiKey: 'fixture', preferDemoMode: false));
+      final target = await controller.addVocab(word: 'put off', meaningZh: '推迟');
+
+      Future<void> openCall({required bool planned}) async {
+        await controller.startSession(voiceEnabled: false, playGreeting: false);
+        final setup = jsonDecode(sockets.last.sentFrames.first)['setup'];
+        final prompt = setup['systemInstruction']['parts'][0]['text'] as String;
+        expect(prompt.contains('"word":"put off"'), planned);
+        sockets.last.emitServerFrame('{"setupComplete":{}}');
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      Future<void> caption(Map<String, dynamic> content) async {
+        now = now.add(const Duration(seconds: 1));
+        sockets.last.emitServerFrame(jsonEncode({'serverContent': content}));
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      await openCall(planned: true);
+      await caption({'inputTranscription': {'text': '本来想报名，结果又拖到最后一天。', 'finished': true}});
+      await caption({'outputTranscription': {'text': 'Thanks for telling me. What made you put'}});
+      await caption({'outputTranscription': {'text': ' it off?'}, 'turnComplete': true});
+      await caption({'inputTranscription': {'text': 'Yeah, I put it off. My phone number is private.', 'finished': true}});
+      await caption({'outputTranscription': {'text': 'Did you get to sign up?'}, 'turnComplete': true});
+      final registration = (await controller.endSession())!.episode.id.substring('ep_'.length);
+
+      await controller.toggleVocabActiveToday(target.id);
+      now = registrationDay.add(const Duration(days: 2));
+      await openCall(planned: false);
+      await caption({'inputTranscription': {'text': 'I finally booked my checkup. I kept putting'}});
+      await caption({'inputTranscription': {'text': ' it off.', 'finished': true}});
+      await caption({'outputTranscription': {'text': 'How did the appointment go?'}, 'turnComplete': true});
+      final checkup = (await controller.endSession())!.episode.id.substring('ep_'.length);
+      expect(checkup, isNot(registration));
+
+      final response = await http.get(Uri.parse(examplesUrl).resolve('/v1/vocab/targets/put%20off/examples'),
+          headers: {'Authorization': 'Bearer $token'});
+      expect(response.statusCode, 200);
+      final rows = (jsonDecode(utf8.decode(response.bodyBytes))['items'] as List)
+          .where((r) => [registration, checkup].contains(r['session_id'])).toList();
+      expect(rows.map((r) => [r['session_id'], r['topic'], r['role'], r['kind'], r['assistant_first'], r['sentence']]), [
+        [checkup, '体检', 'user', 'user_first', null, 'I kept putting it off.'],
+        [registration, '报名', 'user', 'user_followup', null, 'Yeah, I put it off.'],
+        [registration, '报名', 'assistant', 'assistant_use', true, 'What made you put it off?'],
+      ]);
+      final spoken = rows.map((r) => DateTime.parse(r['spoken_at'] as String).toUtc()).toList();
+      expect(spoken[0], registrationDay.add(const Duration(days: 2, seconds: 1)));
+      expect(spoken[1].isAfter(spoken[2]), isTrue);
+      expect((await backend.vocabularyTargets()).singleWhere((t) => t.word == target.word).status, VocabStatus.queued);
+    }, skip: examplesUrl.isEmpty ? 'Requires the disposable personal HTTP backend' : false);
+
     for (final ending in ['new call', 'new call error', 'newer turn', 'same turn']) {
       test('REST fallback binds its result to the originating turn ($ending)', () async {
         const url = String.fromEnvironment('VELA_TEST_MEMORY_URL');
