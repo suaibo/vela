@@ -2,7 +2,7 @@
 
 目标是让 Windows 和 Android 的真实会话能共享用户确认或明确表达的事实，保留来源与变更历史；遇到记不清的事，允许回答不知道。长期记忆不存录音、逐字稿。语音延迟与识别质量按用户要求暂缓排查。
 
-最近一次本机验收覆盖 **25/25 组，325.9 秒**，对应实现 `9966833`。Flutter 静态分析通过，常规测试 48 项通过，需专用服务的 4 项在常规运行中跳过。真实本机 HTTP 组单独运行 5 项，全部通过。记忆写入经过 PostgreSQL、pgvector 和本地模型。语音入口的 Google 服务端事件由测试模拟，真人一小时连续通话仍待验证。[验收命令](#重跑跨会话验证) · [长聊与逐分支成绩](MEMORY_CONTEXT.md)
+本轮本机验收在实现 `a460c50` 上连续通过 **27/27 组，288.3 秒**。另用已有数据的第 7 版数据库通过 1 组迁移验证，提交 `d00ac67` 已将它纳入同一入口，共覆盖 28 组。Flutter 静态分析通过，常规测试 50 项通过、5 项因需专用服务跳过。启动真实本机 HTTP 服务后，6 项集成检查全部通过。记忆写入经过 PostgreSQL、pgvector 和本地模型。语音入口的 Google 服务端事件由测试模拟，真人一小时通话仍待验证。[验收命令](#重跑跨会话验证) · [旧库升级](#第-7-版个人库升级演练) · [长聊逐分支成绩](MEMORY_CONTEXT.md)
 
 ## 已完成
 
@@ -114,7 +114,7 @@ flutter test --no-pub
 
 ## 会后保存故障与重试（2026-12-09）
 
-采用会话 UUID 作为幂等键。原始请求在客户端内存保留到本次提交结束。连接中断、超时、HTTP 502/503/504 等待 500 毫秒后重试一次，同一地址、同一请求体。401、409、422 直接报告。服务端将依赖连接错误返回 503。带个人令牌的 `GET /v1/sessions/{uuid}/receipt` 可读取已提交的条数，404 表示查询时尚无已提交回执。PUT 相同 UUID、不同内容仍为 409。设计依据为 AWS 的重试与意图标识、PostgreSQL 原子事务、distributed-systems skill 的退避和去重。[AWS](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/) · [PostgreSQL](https://www.postgresql.org/docs/current/tutorial-transactions.html) · [skill](https://www.skills.sh/yonatangross/orchestkit/distributed-systems)
+采用会话 UUID 作为幂等键。原始请求在客户端内存保留到本次提交结束。遇到断连、超时或 HTTP 502/503/504，当前客户端会先凭个人令牌查询回执并校验提交指纹。尚无法确认时才重发一次原请求。401、409、422 直接报告。服务端将依赖连接错误返回 503。回执查询返回 404 表示查询时尚无已提交回执，相同 UUID 提交不同内容会返回 409。具体重试顺序见[客户端回执校验](#客户端收到失败时核对本次提交)。设计参考 [AWS 幂等请求](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/) · [PostgreSQL 事务](https://www.postgresql.org/docs/current/tutorial-transactions.html) · [分布式系统 skill](https://www.skills.sh/yonatangross/orchestkit/distributed-systems)
 
 先写入教学词、第一条事实及其 E5 向量，再注入数据库操作错误。修复前事务已完整回滚，但 HTTP 返回 500。复跑返回 503，事实、向量、教学词、回执四张表均为零。在该会话上同时提交三个相同请求，三个都返回已保存两条，数据库共两条事实、两个向量、一条教学词、一份回执。模拟调用方遗失回包后读回执和重发原请求，均未增加行数；关闭编码器也可重放。客户端重试单测从 4/9 到 9/9。客户端退出时，尚未提交的会话原文随进程内存释放，服务端无法恢复这部分。
 
