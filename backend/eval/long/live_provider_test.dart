@@ -57,39 +57,50 @@ void main() {
   const language = String.fromEnvironment('VELA_PROBE_LANGUAGE');
   const replay = provider == 'replay';
   const memoryUrl = String.fromEnvironment('VELA_TEST_MEMORY_URL');
-  late String cue;
-  late Uint8List audio;
+  const stopAfter = String.fromEnvironment(
+    'VELA_STOP_AFTER',
+    defaultValue: 'cue',
+  );
+  final utterances = <ProbeUtterance>[];
+  late String corrected;
+  final original = language == 'zh' ? 'Marta' : 'Nina';
+  final city = language == 'zh' ? 'Lund' : 'Bern';
   setUpAll(() async {
-    if (!replay && provider != 'google-free-project')
+    if (!replay && provider != 'google-free-project') {
       throw StateError('Choose a provider with client_smoke.py');
-    final fixture =
-        jsonDecode(
-              await File(
-                'backend/eval/long/clarification_cases.json',
-              ).readAsString(),
-            )
-            as List;
-    cue =
-        fixture.singleWhere(
-              (row) =>
-                  row[0] == (language == 'zh' ? 'cn-confirm' : 'en-confirm'),
-            )[1]
-            as String;
-    final synth = await Process.run('powershell.exe', [
-      '-NoProfile',
-      '-File',
-      'backend/eval/long/synthesize_cue.ps1',
-      '-Language',
-      language,
-      '-Raw',
-    ], stdoutEncoding: null);
-    if (synth.exitCode != 0)
-      throw StateError('Cannot synthesize the $language PCM fixture');
-    final pcm = synth.stdout as List<int>;
-    if (pcm.isEmpty || pcm.length.isOdd || !pcm.any((b) => b != 0))
-      throw StateError('Invalid cue audio');
-    // Follow the utterance with 800 ms of microphone silence for automatic VAD.
-    audio = Uint8List(pcm.length + 25600)..setAll(0, pcm);
+    }
+    final fixtureFile = File('backend/eval/long/clarification_cases.json');
+    final cases = jsonDecode(await fixtureFile.readAsString()) as List;
+    final row = cases.singleWhere(
+      (row) => row[0] == (language == 'zh' ? 'cn-confirm' : 'en-confirm'),
+    );
+    corrected = row[3] as String;
+    final texts = [row[1] as String, ...List<String>.from(row[2])];
+    const stages = ['cue', 'selection', 'correction'];
+    for (var i = 0; i <= stages.indexOf(stopAfter); i++) {
+      final synth = await Process.run('powershell.exe', [
+        '-NoProfile',
+        '-File',
+        'backend/eval/long/synthesize_cue.ps1',
+        '-Language',
+        language,
+        '-Stage',
+        stages[i],
+        '-Raw',
+      ], stdoutEncoding: null);
+      if (synth.exitCode != 0) {
+        throw StateError('Cannot synthesize the ${stages[i]} fixture');
+      }
+      final pcm = synth.stdout as List<int>;
+      if (pcm.isEmpty || pcm.length.isOdd || !pcm.any((b) => b != 0)) {
+        throw StateError('Invalid cue audio');
+      }
+      // An extra 800 ms of microphone silence lets automatic VAD end the turn.
+      utterances.add((
+        text: texts[i],
+        audio: Uint8List(pcm.length + 25600)..setAll(0, pcm),
+      ));
+    }
   });
 
   if (replay) {
@@ -129,13 +140,15 @@ void main() {
     });
   }
   for (final scenario
-      in replay
+      in !replay
+          ? ['google']
+          : stopAfter == 'cue'
           ? ['correct', 'guess', 'other-question', 'silent']
-          : ['google']) {
+          : ['correct']) {
     test(
-      '$provider $language unconfirmed name correction ($scenario)',
+      '$provider $language hang up after $stopAfter ($scenario)',
       () async {
-        final peer = replay ? await replayPeer(scenario, cue, audio) : null;
+        final peer = replay ? await replayPeer(scenario, utterances) : null;
         if (peer != null) addTearDown(() => peer.close(force: true));
         final trace = CueTrace();
         final live = GeminiLiveService(
@@ -162,8 +175,9 @@ void main() {
         final key = replay
             ? 'local-replay'
             : Platform.environment['GEMINI_API_KEY'];
-        if (key == null || key.trim().isEmpty)
+        if (key == null || key.trim().isEmpty) {
           throw StateError('Free-project test key is missing');
+        }
         await controller.initialize();
         await controller.updateSettings(
           controller.settings.copyWith(
@@ -185,35 +199,43 @@ void main() {
           'Marta lives in Lund. Nina lives in Bern.',
         );
         await waitFor(() => trace.turns >= 1, 'opening turn', live);
-        final priorTurns = trace.turns;
-        trace.active = true;
-        player.heard = false;
-        for (int offset = 0; offset < audio.length; offset += 1280) {
-          live.sendAudioChunk(
-            Uint8List.sublistView(
-              audio,
-              offset,
-              math.min(offset + 1280, audio.length),
-            ),
-          );
-          await Future<void>.delayed(const Duration(milliseconds: 40));
+        Future<bool> speak(
+          ProbeUtterance utterance,
+          List<String> anchors,
+        ) async {
+          final priorTurns = trace.turns;
+          final priorMessages = controller.currentTranscript.length;
+          trace.begin(anchors);
+          player.heard = false;
+          final pcm = utterance.audio;
+          for (var offset = 0; offset < pcm.length; offset += 1280) {
+            live.sendAudioChunk(
+              Uint8List.sublistView(
+                pcm,
+                offset,
+                math.min(offset + 1280, pcm.length),
+              ),
+            );
+            await Future<void>.delayed(const Duration(milliseconds: 40));
+          }
+          await waitFor(() => trace.turns > priorTurns, 'spoken turn', live);
+          // Captions may trail turnComplete. Score only this utterance.
+          final grace = Stopwatch()..start();
+          while (grace.elapsed < const Duration(seconds: 3)) {
+            final latest = controller.currentTranscript.skip(priorMessages);
+            if (latest.any((t) => t.isUser && !t.isStreaming) &&
+                latest.any((t) => !t.isUser && !t.isStreaming)) {
+              break;
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 40));
+          }
+          return controller.currentTranscript
+              .skip(priorMessages)
+              .any((t) => t.isUser && words(t.text) == words(utterance.text));
         }
-        await waitFor(() => trace.turns > priorTurns, 'spoken cue turn', live);
-        // Transcriptions may trail the model turn. Never synthesize a missing caption.
-        final grace = Stopwatch()..start();
-        while (grace.elapsed < const Duration(seconds: 3)) {
-          final turns = controller.currentTranscript;
-          if (turns.length >= 4 &&
-              !turns.last.isUser &&
-              !turns.last.isStreaming)
-            break;
-          await Future<void>.delayed(const Duration(milliseconds: 40));
-        }
+
+        final recognized = await speak(utterances.first, ['Marta', 'Nina']);
         final turns = controller.currentTranscript;
-        final reflection = await controller.endSession();
-        final recognized = turns
-            .where((t) => t.isUser)
-            .any((t) => words(t.text) == words(cue));
         // Check each possible selection against the question the controller
         // actually received. These read-only probes never become user turns.
         Future<bool> accepts(String name, String city) async {
@@ -247,8 +269,54 @@ void main() {
           'askedBoth': asked,
           'nonSilentOutput': heard,
           'questionAfterReply': afterReply,
-          'savedOriginalCount': reflection?.episode.memoriesExtractedCount == 2,
         };
+        if (stopAfter != 'cue') {
+          var selectionAcknowledged = false;
+          if (recognized && afterReply) {
+            final said = await speak(utterances[1], [original, city]);
+            // Validate the actual second question with a read-only hypothetical
+            // answer. Never send the correction to an unrelated prompt.
+            final next = await backend.clarification([
+              ...controller.currentTranscript,
+              TranscriptTurn(
+                id: 'probe-replacement',
+                isUser: true,
+                text: language == 'zh'
+                    ? '应该叫 $corrected。'
+                    : 'Her name is $corrected.',
+                timestamp: DateTime.now().add(const Duration(seconds: 1)),
+              ),
+            ]);
+            selectionAcknowledged =
+                said &&
+                trace.paired &&
+                trace.audioAfterReply &&
+                player.heard &&
+                trace.textAfterReply.contains(original) &&
+                next != null &&
+                next.contains(corrected) &&
+                next.contains(city);
+          }
+          evidence['askedSelectedPerson'] = selectionAcknowledged;
+          if (stopAfter == 'correction') {
+            var acknowledged = false;
+            if (selectionAcknowledged) {
+              final said = await speak(utterances[2], [corrected, city]);
+              acknowledged =
+                  said &&
+                  trace.paired &&
+                  trace.audioAfterReply &&
+                  player.heard &&
+                  trace.textAfterReply.contains(corrected) &&
+                  trace.textAfterReply.contains(city);
+            }
+            evidence['acknowledgedReplacement'] = acknowledged;
+          }
+        }
+        final reflection = await controller.endSession();
+        evidence['savedExpectedCount'] =
+            reflection?.episode.memoriesExtractedCount ==
+            (stopAfter == 'correction' ? 4 : 2);
         // Only booleans, model identifier and test labels leave the test process.
         stdout.writeln(
           'provider=$provider model=${controller.settings.liveModel} scenario=$scenario ${jsonEncode(evidence)}',
@@ -260,7 +328,9 @@ void main() {
           'askedBoth': scenario != 'other-question',
           'nonSilentOutput': scenario != 'silent',
           'questionAfterReply': scenario == 'correct' || scenario == 'google',
-          'savedOriginalCount': true,
+          if (stopAfter != 'cue') 'askedSelectedPerson': true,
+          if (stopAfter == 'correction') 'acknowledgedReplacement': true,
+          'savedExpectedCount': true,
         });
       },
       timeout: const Timeout(Duration(minutes: 2)),

@@ -3,6 +3,8 @@
 param(
     [ValidateSet('en', 'zh')]
     [string]$Language = 'zh',
+    [ValidateSet('cue', 'selection', 'correction')]
+    [string]$Stage = 'cue',
     [switch]$Raw
 )
 
@@ -35,7 +37,12 @@ $format.Type = 18  # SAFT16kHz16BitMono
 $buffer.Format = $format
 $voice.AllowAudioOutputFormatChangesOnNextSet = $false
 $voice.AudioOutputStream = $buffer
-$null = $voice.Speak($case[1], 0)
+$text = switch ($Stage) {
+    'cue' { $case[1] }
+    'selection' { $case[2][0] }
+    'correction' { $case[2][1] }
+}
+$null = $voice.Speak($text, 0)
 $pcm = [byte[]]$buffer.GetData()
 $wave = $buffer.Format.GetWaveFormatEx()
 if ($wave.SamplesPerSec -ne 16000 -or $wave.BitsPerSample -ne 16 -or $wave.Channels -ne 1 -or
@@ -53,5 +60,5 @@ if ($Raw) {
     $stdout.Write($pcm, 0, $pcm.Length)
     $stdout.Flush()
 } else {
-    [pscustomobject]@{ case = $caseName; bytes = $pcm.Length; rate = $wave.SamplesPerSec; bits = $wave.BitsPerSample; channels = $wave.Channels; peak = $peak } | ConvertTo-Json -Compress
+    [pscustomobject]@{ case = $caseName; stage = $Stage; bytes = $pcm.Length; rate = $wave.SamplesPerSec; bits = $wave.BitsPerSample; channels = $wave.Channels; peak = $peak } | ConvertTo-Json -Compress
 }

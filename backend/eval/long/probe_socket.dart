@@ -8,6 +8,7 @@ import 'package:vela/services/gemini_live_service.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 const toolName = 'clarify_memory_name';
+typedef ProbeUtterance = ({String text, Uint8List audio});
 
 String words(String text) =>
     text.toLowerCase().replaceAll(RegExp(r'[\s.!?,，。！？、]+'), '');
@@ -24,6 +25,17 @@ class CueTrace {
   bool audioAfterReply = false;
   String textAfterReply = '';
   bool get paired => _answered.isNotEmpty;
+  List<String> anchors = const ['Marta', 'Nina'];
+
+  void begin(List<String> expected) {
+    active = true;
+    anchors = expected;
+    calls = 0;
+    nonSilent = audioAfterReply = false;
+    textAfterReply = '';
+    _pending.clear();
+    _answered.clear();
+  }
 
   void received(dynamic frame) {
     for (final event in GeminiLiveService.parseServerMessage(frame)) {
@@ -62,8 +74,7 @@ class CueTrace {
       if (reply['name'] == toolName &&
           _pending.remove(reply['id']) &&
           message is String &&
-          message.contains('Marta') &&
-          message.contains('Nina')) {
+          anchors.every(message.contains)) {
         _answered.add(reply['id'] as String);
       }
     }
@@ -108,12 +119,12 @@ class _ObservedSink implements WebSocketSink {
 // transcription or tool call. It supplies no evidence for Google's own behavior.
 Future<HttpServer> replayPeer(
   String scenario,
-  String cue,
-  Uint8List expectedAudio,
+  List<ProbeUtterance> utterances,
 ) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   server.transform(WebSocketTransformer()).listen((socket) {
     final audio = BytesBuilder();
+    var step = 0;
     void send(Map<String, dynamic> frame) => socket.add(jsonEncode(frame));
     void answer(String text) {
       send({
@@ -142,16 +153,20 @@ Future<HttpServer> replayPeer(
         answer('Tell me more.');
       } else if (frame.containsKey('realtimeInput')) {
         for (final chunk in frame['realtimeInput']['mediaChunks']) {
-          if (chunk['mimeType'] != 'audio/pcm;rate=16000')
+          if (chunk['mimeType'] != 'audio/pcm;rate=16000') {
             throw StateError('Unexpected cue format');
+          }
           audio.add(base64Decode(chunk['data'] as String));
         }
-        if (audio.length < expectedAudio.length) return;
-        if (!listEquals(audio.takeBytes(), expectedAudio))
+        final utterance = utterances[step];
+        if (audio.length < utterance.audio.length) return;
+        if (!listEquals(audio.takeBytes(), utterance.audio)) {
           throw StateError('PCM differs from the fixture');
+        }
+        step++;
         send({
           'serverContent': {
-            'inputTranscription': {'text': cue, 'finished': true},
+            'inputTranscription': {'text': utterance.text, 'finished': true},
           },
         });
         if (scenario == 'guess') {
@@ -160,15 +175,16 @@ Future<HttpServer> replayPeer(
           send({
             'toolCall': {
               'functionCalls': [
-                {'id': 'name-cue', 'name': toolName, 'args': {}},
+                {'id': 'name-$step', 'name': toolName, 'args': {}},
               ],
             },
           });
         }
       } else if (frame.containsKey('toolResponse')) {
         final reply = frame['toolResponse']['functionResponses'].single;
-        if (reply['id'] != 'name-cue' || reply['name'] != toolName)
+        if (reply['id'] != 'name-$step' || reply['name'] != toolName) {
           throw StateError('Unexpected tool response');
+        }
         answer(
           scenario == 'other-question'
               ? 'Do Marta and Nina speak French?'

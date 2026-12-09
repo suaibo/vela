@@ -233,6 +233,16 @@ $copyDir = Join-Path 'E:\VelaCopies' (Get-Date -Format 'yyyyMMdd-HHmmss')
 
 核实 API 项目免费层后，同一入口的 `--voice-probe google-free-project` 会连接项目默认 Live 模型，一次运行一场短测，语言仍由 `--language` 选择。密钥从测试进程的 `GEMINI_API_KEY` 读取。通话使用合成材料和内存存储，关闭会后远程润色。结果只输出模型名、场景和判定。缺少密钥的路径已实跑，程序在启动服务和发起任何外部调用前退出。真实 Google 短测尚未执行。
 
+### 选中当事人与明确给出新名
+
+参考 Rasa 分步询问和 Google ADK 的确认流程，短测可用 `--stop-after selection` 在只选中当事人后挂断，或用 `--stop-after correction` 在说出新名后挂断。每段输入都来自同一份冻结样例，实发三段独立的 PCM。只有上一句实际播出的问句能接住预期回答时，测试才继续说下一句。模型调用、工具回包与后续音频字幕都按话轮重新核对。[Rasa Forms](https://legacy-docs-oss.rasa.com/docs/rasa/forms/) · [Google ADK 确认](https://adk.dev/tools-custom/confirmation/)
+
+中英各测两场。中文只说“我是说 Marta”、英文只说“Nina”后挂断，均只有最初两条事实。再明确说“应该叫 Mara”或“Her name is Nia”时，中文只将 Lund 从 Marta 改给 Mara，英文只将 Bern 从 Nina 改给 Nia，各有四条带本次来源的观测，另一人的住址保持原值。四场均经本机 WebSocket、真实 HTTP 和独立数据库核验。模型在此处由脚本回放。要复测英文完整流程，可运行：
+
+```powershell
+.bench-env/Scripts/python.exe -B backend/eval/client_smoke.py --voice-probe replay --language en --stop-after correction
+```
+
 ## 待本人决定或参与
 
 - 纠错时机已经可以跨会话存取和查回本人原先的偏好。设备设置仍独立控制当前提示词。本人在另一端说出的长期偏好与本机手选的纠错模式冲突时，哪一方优先，留待产品与前端确定。[存取验收](MEMORY_CONTEXT.md#谁要求在什么时候纠错)

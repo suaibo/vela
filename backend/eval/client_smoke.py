@@ -20,18 +20,24 @@ sys.path.insert(0, str(ROOT / "backend"))
 from memory.migrate import migrate
 
 
-def verify_voice_probe(db, sessions):
+def verify_voice_probe(db, sessions, language, stop_after):
     receipts = db.execute("SELECT session_id,saved,user_turns FROM vela.session_receipt").fetchall()
     assert len(receipts) == sessions, "Expected one receipt for each completed synthetic call"
+    initial = [("marta/home_city", "Lund"), ("nina/home_city", "Bern")]
+    old, new, city = ("marta", "mara", "Lund") if language == "zh" else ("nina", "nia", "Bern")
+    expected = initial.copy()
+    if stop_after == "correction":
+        expected += sorted([(old + "/home_city", None), (new + "/home_city", city)])
+    turns = {"cue": 2, "selection": 3, "correction": 4}[stop_after]
     for session, saved, users in receipts:
-        facts = db.execute("SELECT fact_key,fact_value FROM vela.fact_event WHERE source_session_id=%s ORDER BY fact_key",
+        facts = db.execute("SELECT fact_key,fact_value FROM vela.fact_event WHERE source_session_id=%s ORDER BY effective_at,fact_key",
                            (session,)).fetchall()
-        assert (saved, users) == (2, 2) and facts == [("marta/home_city", "Lund"), ("nina/home_city", "Bern")], (
-            "An unconfirmed call changed a person or lost a turn")
-    print(f"PASS: {sessions} unconfirmed calls kept both original residences in PostgreSQL")
+        assert (saved, users) == (len(expected), turns) and facts == expected, (
+            f"Incorrect facts or user turn count after {stop_after}")
+    print(f"PASS: PostgreSQL facts and original sources in {sessions} call(s) ending after {stop_after}")
 
 
-def run(voice_probe=None, language="zh"):
+def run(voice_probe=None, language="zh", stop_after="cue"):
     if voice_probe == "google-free-project" and not os.environ.get("GEMINI_API_KEY", "").strip():
         raise SystemExit("Google probe requires GEMINI_API_KEY from a verified free project; no call started.")
     base = "postgresql://postgres@127.0.0.1:56438/"
@@ -67,7 +73,7 @@ def run(voice_probe=None, language="zh"):
                     config = Path(folder, "test.json")
                     settings = {"VELA_TEST_MEMORY_URL": f"http://127.0.0.1:{port}", "VELA_TEST_MEMORY_TOKEN": token}
                     if voice_probe:
-                        settings.update(VELA_VOICE_PROBE=voice_probe, VELA_PROBE_LANGUAGE=language)
+                        settings.update(VELA_VOICE_PROBE=voice_probe, VELA_PROBE_LANGUAGE=language, VELA_STOP_AFTER=stop_after)
                     config.write_text(json.dumps(settings), encoding="utf8")
                     targets = (["backend/eval/long/live_provider_test.dart"] if voice_probe else
                                ["test/core_services_test.dart", "test/memory_recovery_test.dart", "--name",
@@ -78,7 +84,8 @@ def run(voice_probe=None, language="zh"):
                                              *targets], cwd=ROOT)
                 with psycopg.connect(base + name) as db:
                     if voice_probe:
-                        verify_voice_probe(db, 4 if voice_probe == "replay" else 1)
+                        verify_voice_probe(db, 4 if voice_probe == "replay" and stop_after == "cue" else 1,
+                                           language, stop_after)
                         result.check_returncode()
                         return
                     result.check_returncode()
@@ -106,5 +113,8 @@ if __name__ == "__main__":
     parser.add_argument("--voice-probe", choices=("replay", "google-free-project"),
                         help="Test a synthetic cue. Select google-free-project only after verifying free API use.")
     parser.add_argument("--language", choices=("zh", "en"), default="zh")
+    parser.add_argument("--stop-after", choices=("cue", "selection", "correction"), default="cue")
     args = parser.parse_args()
-    run(args.voice_probe, args.language)
+    if args.stop_after != "cue" and not args.voice_probe:
+        parser.error("--stop-after requires --voice-probe")
+    run(args.voice_probe, args.language, args.stop_after)
