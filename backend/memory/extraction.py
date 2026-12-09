@@ -2,7 +2,7 @@
 
 import re
 
-from dateutil.parser import parse as parse_date
+from .practice_dates import CANCELLED_PRACTICE, UNDATED_CANCEL, resolve_dates
 
 
 FIELDS = ("practice_date", "practice_partner", "home_city", "feedback_timing",
@@ -27,11 +27,8 @@ PRACTICE = re.compile(r"speaking|practice|practise|练口语|口语练习|练习
 CANCEL = re.compile(r"\b(?:cancel(?:led|ed)|called off|is off)\b|取消(?:了)?|作废", re.I)
 OWN_PLAN = re.compile(r"\b(?:I|we)\b|\b(?:our|my) (?:next |weekly )?(?:speaking|practice|session)\b|我|咱", re.I)
 IMPERSONAL_PLAN = re.compile(r"^(?:(?:the )?speaking practice|口语练习|练口语)", re.I)
-OTHER_PLAN = re.compile(r"\b(?:his|her|their|someone else's)\b|[她他]的|我(?:的)?(?:朋友|室友|姐姐|妹妹|哥哥|弟弟)"
+OTHER_PLAN = re.compile(r"\b(?:his|her|their|someone else's)\b|[她他](?:的|们?说)|我(?:的)?(?:朋友|室友|姐姐|妹妹|哥哥|弟弟)"
                         r"(?:自己|单独)?取消|\b(?:heard|said|told me)\b", re.I)
-DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|"
-                  r"May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|"
-                  r"Dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?\b", re.I)
 RESCHEDULE = re.compile(r"(?:\b(?:moved|rescheduled|rebooked|switched)\b.*?\b(?:to|for)\b|改到|改为|改成)(.*)$", re.I)
 PERSON = r"[A-Z][a-zA-Z'’-]*(?:\s+[A-Z][a-zA-Z'’-]*)*"
 CITY = r"(?:[A-Z][a-zA-Z'’-]*(?:\s+[A-Z][a-zA-Z'’-]*)*|[\u4e00-\u9fff]{2,10})"
@@ -104,19 +101,14 @@ def extract_updates(turns, day, propose, *, current_practice_date=None, practice
             r"原本|原来|originally|used to", sentence, re.I
         ):
             replacement = RESCHEDULE.search(sentence)
-            dates = []
-            for token in DATE.findall(replacement[1] if replacement else sentence):
-                try:
-                    when = parse_date(token, default=parse_date(day)).date()
-                except ValueError:
-                    continue
-                dates.append(when.isoformat())
+            dates = resolve_dates(replacement[1] if replacement else sentence, day)
             if CANCEL.search(sentence) and not replacement:
-                if not dates or current_practice_date is None or current_practice_date in dates:
+                if (UNDATED_CANCEL.fullmatch(sentence) or
+                    (dates == {current_practice_date} and CANCELLED_PRACTICE.search(sentence))):
                     put("user", "practice_date", None)
                     current_practice_date = None
-            elif len(dates) == 1:
-                current_practice_date = dates[0]
+            elif dates and len(dates) == 1:
+                current_practice_date = next(iter(dates))
                 put("user", "practice_date", current_practice_date)
 
         named = NAMED_PARTNER.search(sentence)

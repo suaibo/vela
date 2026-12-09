@@ -119,3 +119,9 @@ flutter test --no-pub
 现在轮换优先等服务端给出可恢复位置；如果对端提前关闭或接近截止时间，则使用最近一次有效句柄。旧句柄之后的未确认音频可能需要重说。按 Google 的会话恢复语义，个人后端模式的恢复句柄保留在本次通话内存中。显式结束后，新通话从新上下文开始。[Google 会话管理](https://ai.google.dev/gemini-api/docs/live-session) · [Live 协议](https://ai.google.dev/api/live#SessionResumptionUpdate) · [Google Gemini Live skill](https://www.skills.sh/google-gemini/gemini-skills/gemini-live-api-dev)
 
 复测等待新句柄后只重连一次。时钟再推进两分钟，模拟服务请求当前通话上下文，返回最后那句中文和蓝色门边的灯，整个包在 6,400 字节以内。另一项测试验证始终未收到新句柄时的截止回退。重新开一场没有前一场句柄或文字。Flutter 全量 47 项通过、1 项需真实本机 HTTP 的测试单独运行，静态分析通过。这是时间跨度和协议事件的模拟，真人一小时、真实网络和听感仍需单独验收。
+
+## 相对日期、改期与取消
+
+首轮 17 条日期对照仅 6 条通过。旧逻辑把没有解析到日期的取消当成取消当前安排，实际可用“取消后天的练习”误删明天的安排。现以用户话轮所带 UTC 偏移的本地日期为锚，解析今天、明天、后天、本周及明确的下周几。明确日期与标注的星期矛盾、模糊时段或多个备选日期时放弃更新。带日期的取消必须指向当前已知的同一场练习。无日期取消要求发言明确取消练习。复用已有的 dateutil 处理月名，参考 dateparser 的参考时间和 Duckling 的分语言规则，无须增加日期服务。[dateparser](https://dateparser.readthedocs.io/en/stable/settings.html#relative-dates) · [Duckling](https://github.com/meta/duckling)
+
+同批 17/17，另加转述、取消火车但保留练习、超出支持范围的周数、紧邻中文的 ISO 日期，合计 21/21。按 UTC+9 月末零点分四次真实提交，依次查到 2 月 1 日、仍为 2 月 1 日、改到 2 月 3 日、取消后未知，仅写三次。旧基准仍是 11/11 状态变化、12/12 问答，14 段改述整段命中 12 段。方言、全部自然语言日期、没有足够线索的“下次改天”仍有覆盖边界。[复跑脚本](../backend/eval/practice_dates.py)
