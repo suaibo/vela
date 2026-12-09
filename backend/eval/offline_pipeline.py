@@ -21,7 +21,7 @@ def evaluate(db):
     token = token_urlsafe()
     os.environ.update(VELA_MODELS=str(ROOT / ".bench-env"), VELA_MEMORY_TOKEN=token)
     with TestClient(app, headers={"Authorization": "Bearer " + token}) as client, patch(
-        "memory.api.ask", wraps=ask
+        "memory.ingestion.ask", wraps=ask
     ) as calls:
         sessions = {}
         for sid, day, dialogue in load("sessions.json"):

@@ -11,7 +11,7 @@ import psycopg
 from fastapi.testclient import TestClient
 
 from hybrid import ROOT, run
-from memory import api
+from memory import api, ingestion
 
 
 def exercise(db):
@@ -36,8 +36,8 @@ def exercise(db):
             original(*args)
             raise psycopg.OperationalError("simulated interruption")
 
-        original = api.write_fact
-        with patch.object(api, "write_fact", side_effect=interrupted) as failed:
+        original = ingestion.write_fact
+        with patch.object(ingestion, "write_fact", side_effect=interrupted) as failed:
             response = client.put(path, json=body)
             assert failed.call_count == 1 and counts() == (0, 0, 0, 0)
             print("rollback after partial write:", response.status_code, counts())
@@ -59,7 +59,7 @@ def exercise(db):
         # Caller lost the success reply. A separate request uses the committed receipt.
         assert client.get(path + "/receipt").json() == {"saved": 2}
         assert client.get(path + "/receipt", headers={"Authorization": ""}).status_code == 401
-        with patch.object(api, "encoder", side_effect=AssertionError("replay ran inference")):
+        with patch.object(ingestion, "encoder", side_effect=AssertionError("replay ran inference")):
             assert client.put(path, json=body).json() == {"saved": 2}
             changed = dict(body, practice_terms=["at ease"])
             assert client.put(path, json=changed).status_code == 409

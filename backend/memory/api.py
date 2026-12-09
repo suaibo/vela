@@ -3,10 +3,9 @@ from datetime import datetime, timezone
 import hashlib
 import hmac
 import os
-import re
 from typing import Annotated, Literal
 from urllib.error import URLError
-from uuid import UUID, uuid5
+from uuid import UUID
 
 import psycopg
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -15,12 +14,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, Field
 
-from .extraction import extract_updates, suggested_terms
 from .episodes import episode_for
-from .corrections import correction_updates
-from .clarification import confirmed_updates, review
-from .inference import ask, encoder
-from .postgres import fact_key, permitted_updates, lock_timeline, provenance, structured_answer, write_fact
+from .clarification import review
+from .inference import encoder
+from .ingestion import SessionConflict, save_session
+from .postgres import provenance, structured_answer
 from .facts import router as facts_router
 from .retrieval import hybrid
 from .preview import residence_preview
@@ -99,58 +97,11 @@ def session_receipt(session_id: UUID):
 @app.put("/v1/sessions/{session_id}")
 def finish(session_id: UUID, body: Session):
     signature = hashlib.sha256(body.model_dump_json().encode()).digest()
-    with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
-        # One personal timeline. Readers can continue using the last committed state.
-        lock_timeline(db)
-        receipt = db.execute("SELECT request_hash,saved FROM vela.session_receipt WHERE session_id=%s",
-                             (session_id,)).fetchone()
-        if receipt:
-            if receipt[0] != signature:
-                raise HTTPException(409, "Session already submitted with different input")
-            return {"saved": receipt[1]}
-        terms = set(body.practice_terms)
-        repairs = review(body.turns).repairs
-        saved = 0
-        for index, turn in sorted(enumerate(body.turns), key=lambda pair: pair[1].at):
-            piece = {"role": turn.role, "text": turn.text}
-            if turn.role == "assistant":
-                for term in suggested_terms([piece]):
-                    term = term.casefold()
-                    if not re.fullmatch(r"[a-z]+(?:['’-][a-z]+)*(?: [a-z]+(?:['’-][a-z]+)*){0,5}", term):
-                        continue
-                    db.execute("""INSERT INTO vela.taught_term VALUES (%s,%s,%s)
-                                  ON CONFLICT (term) DO UPDATE SET first_taught_at=excluded.first_taught_at,
-                                    source_session_id=excluded.source_session_id
-                                  WHERE excluded.first_taught_at < vela.taught_term.first_taught_at""",
-                               (term, turn.at, session_id))
-                continue
-            taught = db.execute("""SELECT term FROM vela.taught_term WHERE first_taught_at <= %s
-                                   AND strpos(lower(%s), term) > 0""", (turn.at, turn.text)).fetchall()
-            plan = db.execute("SELECT fact_value FROM vela.latest_revision('user/practice_date',%s)",
-                              (turn.at,)).fetchone()
-            if index in repairs:
-                updates = confirmed_updates(db, repairs[index], turn.at, session_id)
-            else:
-                updates = correction_updates(db, turn.text, turn.at, session_id)
-            correction = updates is not None
-            if updates is None:
-                updates = extract_updates([piece], turn.at.date().isoformat(), ask, practice_terms=terms.union(t[0] for t in taught),
-                                          current_practice_date=plan[0] if plan else None)
-            for who, field, value in permitted_updates(db, updates, turn.at, atomic=correction):
-                key = fact_key(who, field, value)
-                embedding = None if value is None else encoder().encode(
-                    f"passage: {who} | {field.replace('_', ' ')} | {value}")
-                try:
-                    write_fact(db, uuid5(session_id, f"{index}/{key}"), session_id,
-                               who, field, value, turn.at, embedding)
-                except psycopg.errors.UniqueViolation:
-                    raise HTTPException(409, "Conflicting facts at the same instant") from None
-                saved += 1
-        times = [turn.at for turn in body.turns]
-        db.execute("""INSERT INTO vela.session_receipt
-                   (session_id,request_hash,saved,started_at,ended_at,user_turns)
-                   VALUES (%s,%s,%s,%s,%s,%s)""",
-                   (session_id, signature, saved, min(times), max(times), sum(t.role == "user" for t in body.turns)))
+    try:
+        with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
+            saved = save_session(db, session_id, signature, body.turns, body.practice_terms)
+    except SessionConflict as exc:
+        raise HTTPException(409, str(exc)) from None
     return {"saved": saved}
 
 

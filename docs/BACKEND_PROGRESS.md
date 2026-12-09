@@ -132,6 +132,12 @@ $copyDir = Join-Path 'E:\VelaCopies' (Get-Date -Format 'yyyyMMdd-HHmmss')
 
 真实数据库实测了鉴权、分页、两台模拟客户端争写、来源标注、两跳查询、向量检索、历史分页、撤回、删除及回包重放。旧会话延迟送达后写入零条，被删除的值也无法从通话内预览重新取出；后来重新声明的值可以保存。备份演练已扩展为逐行比对六张表，包含人工修订和删除截止记录。复跑用 `.bench-env/Scripts/python.exe -B backend/eval/fact_management.py` 和 `.bench-env/Scripts/python.exe -B backend/eval/archive_restore.py`。
 
+## 逐字稿的数据库边界核查
+
+在一次合成会话中给两句用户发言和一句助手发言各加一个独立标记，只在其临时数据库连接打开语句及完整绑定参数日志。旧实现将用户整句作为教学词匹配的 SQL 参数，实际在数据库日志找到 **2/3** 个标记。现将会后处理集中到 `memory/ingestion.py`，从库中取带首次教学时间的短语，在应用内存匹配发言。修复后相同测试为 **0/3**，同时能在日志找到本次会话 ID，证明捕获到了对应请求。事实表与教学表分别只留下用户后来用过的表达和助手教过的短语，验证失败响应也没有回显标记。实际数据库故障注入和并发重放复跑通过。[PostgreSQL 参数日志](https://www.postgresql.org/docs/18/runtime-config-logging.html) · [OWASP 日志指南](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) · [logging-standards skill](https://www.skills.sh/khasky/awesome-agent-skills/logging-standards)
+
+复跑命令为 `.bench-env/Scripts/python.exe -B backend/eval/transcript_boundary.py`。该测试只对合成数据启用 SQL 参数日志。测试范围是 Vela 写入服务和 PostgreSQL，第三方模型供应商的数据处理仍按各自服务约定。
+
 ## 待本人决定或参与
 
 - 真机跨设备常用的连接方式：Windows 主机开机时使用本地服务，或在需要时启动 GCP VM。先按零新增费用验证本机链路，公网部署等待决定。
