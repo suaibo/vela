@@ -63,7 +63,8 @@ class VelaController extends ChangeNotifier {
   final Set<String> _interruptedTurnIds = {};
   // Live tool calls and input captions arrive on independent protocol events.
   int _voiceTurn = 0;
-  String? _voiceInputId;
+  int? _voiceInputIndex;
+  int? _voiceOutputIndex;
   Completer<void>? _captionChange;
   final VelaAudioEngine _audioEngine;
   final DemoCompanionEngine _demoEngine;
@@ -387,7 +388,8 @@ class VelaController extends ChangeNotifier {
 
   void _advanceVoiceTurn() {
     _voiceTurn++;
-    _voiceInputId = null;
+    _voiceInputIndex = null;
+    _voiceOutputIndex = null;
     _signalCaptionChange();
   }
 
@@ -397,10 +399,9 @@ class VelaController extends ChangeNotifier {
     final elapsed = Stopwatch()..start();
     while (_isSessionActive && !_isDisposed && _closingSession == null && _voiceTurn == turn) {
       final change = _captionChange ??= Completer<void>();
-      if (_voiceInputId != null) {
+      final index = _voiceInputIndex;
+      if (index != null) {
         final observed = _memoryTurns;
-        final index = observed.lastIndexWhere((t) => t.id == _voiceInputId);
-        if (index < 0) return null;
         final input = observed[index];
         // The read-only tool can propose a question while the caption streams.
         // The post-call writer independently checks completed input.
@@ -508,7 +509,6 @@ class VelaController extends ChangeNotifier {
 
       case GeminiLiveInputTranscriptEvent():
         _appendStreamingTurn(isUser: true, delta: event.text);
-        if (event.text.isNotEmpty) _voiceInputId = _currentTranscript.last.id;
         if (event.finished && _finalizeStreamingTurns(userOnly: true)) {
           unawaited(_recordProgressIncrement(addedTurns: 1));
           _safeNotify();
@@ -520,9 +520,7 @@ class VelaController extends ChangeNotifier {
         _appendStreamingTurn(isUser: false, delta: event.text);
 
       case GeminiLiveTextPartEvent():
-        if (_currentTranscript.isEmpty ||
-            _currentTranscript.last.isUser ||
-            !_currentTranscript.last.isStreaming) {
+        if (_voiceOutputIndex == null) {
           _appendStreamingTurn(isUser: false, delta: event.text);
         }
 
@@ -552,15 +550,19 @@ class VelaController extends ChangeNotifier {
 
   void _appendStreamingTurn({required bool isUser, required String delta}) {
     if (delta.isEmpty) return;
-    if (_currentTranscript.isNotEmpty &&
-        _currentTranscript.last.isUser == isUser &&
-        _currentTranscript.last.isStreaming) {
-      final last = _currentTranscript.last;
-      final merged = _mergeStreamingDelta(last.text, delta);
-      _currentTranscript[_currentTranscript.length - 1] = last.copyWith(
-        text: merged,
+    // Google can interleave input and output captions within one Live turn.
+    final index = isUser ? _voiceInputIndex : _voiceOutputIndex;
+    if (index != null && _currentTranscript[index].isStreaming) {
+      final turn = _currentTranscript[index];
+      _currentTranscript[index] = turn.copyWith(
+        text: _mergeStreamingDelta(turn.text, delta),
       );
     } else {
+      if (isUser) {
+        _voiceInputIndex = _currentTranscript.length;
+      } else {
+        _voiceOutputIndex = _currentTranscript.length;
+      }
       _currentTranscript.add(
         TranscriptTurn(
           id: 'turn_${_uuid.v4()}',
@@ -641,6 +643,7 @@ class VelaController extends ChangeNotifier {
       highlightedVocab: hitWords,
       isStreaming: false,
     );
+    final userIndex = _currentTranscript.length;
     _currentTranscript.add(userTurn);
     _orbState = OrbState.thinking;
     _safeNotify();
@@ -682,7 +685,8 @@ class VelaController extends ChangeNotifier {
       }
     }
     if (_liveService.isSetupComplete) {
-      _voiceInputId = userTurn.id;
+      if (userIndex >= _currentTranscript.length || _currentTranscript[userIndex].id != userTurn.id) return;
+      _voiceInputIndex = userIndex;
       _signalCaptionChange();
       _liveService.sendTextTurn(text);
       return;

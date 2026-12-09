@@ -159,6 +159,12 @@ Google 的输入转写与工具请求可以先后独立到达。用真实 Flutte
 
 复测保留了 37 轮中英插话，分别让工具先到、首句字幕分两段到、输入完全缺失以及工具请求被取消。缺失字幕时返回空，取消的工具没有发送响应，后续三个有效提问依次得到正确的候选、所指的人及新名确认。完整与不完整确认仍按预期分别保存或跳过。[端到端协议用例](../test/core_services_test.dart)
 
+### 双方字幕交错时的更名确认
+
+沿用两个人、37 轮中英插话和最后一次更名确认。在用户的“对”与“，但我也不确定”之间插入助手字幕，旧版把前半句当作完整确认，库中 York 的住址从 Della 错转给 Delia。在英文 `Ye` 和 `s.` 之间插入同样的字幕，已确认的 Mabel → Mavis 反而漏改。两次都通过会话结束后的 HTTP 查询核实。Google Live 将输入转录与模型回复作为独立事件，本项目据此为同轮双方各保留一个流式话轮位置，后到的片段追加给原说话人。[Google Live 协议](https://googleapis.github.io/js-genai/release_docs/interfaces/types.LiveServerContent.html) · [Google Live skill](https://github.com/google-gemini/gemini-skills/tree/main/skills/gemini-live-api-dev)
+
+同批两场从 **0/2 到 2/2**。不确定时只有原来三条事实，明确确认时产生六次事实变动，两场里另一人都仍住 Rome。含原用例的 Flutter 与本机 HTTP 集成复跑 **8/8**，隔离库中共八份回执、31 条事实。此项采用模拟 Google 协议事件及真实 PostgreSQL。[端到端复跑](../backend/eval/client_smoke.py)
+
 ### 实际问出的候选及其顺序
 
 同一段长聊结束时，澄清工具生成“你指的是哪位，Marta、Nina？”。实际语音模型可能换一种说法。旧版接受原问句和标点变化，但模拟它说出“你是说 Marta 还是 Nina？”后，即使用户点名并给出正确姓名，也没有认出这次更正。九个分支的通话内、会后及事实数量合计只有六个分支符合预期。

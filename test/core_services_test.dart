@@ -521,12 +521,14 @@ void main() {
   });
 
   group('GeminiLiveService auto-resume & GeminiRestService HTTP diagnostics', () {
-    for (final boundary in ['interrupted', 'turnComplete', 'inputFinished']) {
+    for (final boundary in ['interrupted', 'turnComplete', 'inputFinished', 'interleavedDoubt', 'interleavedYes']) {
       test('spoken clarification saves only a completed confirmation ($boundary)', () async {
         const url = String.fromEnvironment('VELA_TEST_MEMORY_URL');
         final (original, replacement, second, day) = switch (boundary) {
           'interrupted' => ('Mira', 'Mina', 'Ivan', 1),
           'turnComplete' => ('Lara', 'Laura', 'Finn', 2),
+          'interleavedDoubt' => ('Della', 'Delia', 'Zane', 4),
+          'interleavedYes' => ('Mabel', 'Mavis', 'Otis', 5),
           _ => ('Sara', 'Sera', 'Olin', 3),
         };
         var at = DateTime.utc(2026, 2, day);
@@ -604,13 +606,29 @@ void main() {
         expect(await clarify('$original.', 'old'), contains('正确的名字'));
         expect(await clarify('$replacement.', 'new'), contains('对吗'));
         expect(socket.sentFrames.where((s) => s.contains('"id":"cancelled"')), isEmpty);
-        await content({'inputTranscription': {'text': '对。'}, if (boundary == 'turnComplete') 'turnComplete': true});
+        final uncertain = boundary == 'interleavedDoubt';
+        final interleaved = uncertain || boundary == 'interleavedYes';
+        if (interleaved) {
+          await content({'inputTranscription': {'text': uncertain ? '对' : 'Ye'}});
+          await content({'outputTranscription': {'text': 'I see'}});
+          await content({'inputTranscription': {'text': uncertain ? '，但我也不确定。' : 's.', 'finished': true}});
+          await content({'outputTranscription': {'text': '.'}, 'turnComplete': true});
+        } else {
+          await content({'inputTranscription': {'text': '对。'}, if (boundary == 'turnComplete') 'turnComplete': true});
+        }
         if (boundary == 'inputFinished') {
           await content({'inputTranscription': {'finished': true}});
           await content({'outputTranscription': {'text': 'Got it'}});
         }
         final result = await controller.endSession();
-        expect(result!.episode.memoriesExtractedCount, boundary == 'interrupted' ? 3 : 6);
+        if (interleaved) {
+          final reader = MemoryBackend(baseUrl: url, token: const String.fromEnvironment('VELA_TEST_MEMORY_TOKEN'));
+          final beforeName = await reader.recall('Where does $original live?');
+          final afterName = await reader.recall('Where does $replacement live?');
+          expect([beforeName['answer'], afterName['answer']], uncertain
+              ? ['York', 'unknown'] : ['unknown', 'York']);
+        }
+        expect(result!.episode.memoriesExtractedCount, boundary == 'interrupted' || uncertain ? 3 : 6);
       }, skip: const String.fromEnvironment('VELA_TEST_MEMORY_URL').isEmpty);
     }
 
