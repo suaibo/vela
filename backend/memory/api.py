@@ -19,6 +19,7 @@ from .clarification import review, review_with_history
 from .inference import encoder, ModelProtocolError
 from .ingestion import SessionConflict, save_session
 from .postgres import provenance, structured_answer
+from .vocab_recall import usage_example
 from .facts import router as facts_router
 from .vocab import router as vocab_router
 from .retrieval import hybrid
@@ -150,6 +151,9 @@ def recall(body: Recall):
 
 
 def recall_at(db, question, at):
+    usage = usage_example(db, question, at)
+    if usage is not None:
+        return usage
     episode = episode_for(db, question, at)
     if episode is not None:
         return episode
