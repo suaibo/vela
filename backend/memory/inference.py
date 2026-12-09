@@ -9,7 +9,11 @@ import numpy as np
 import onnxruntime as ort
 from tokenizers import Tokenizer
 
-from .limits import OutputTokenLimit
+from .limits import IncompleteModelOutput, OutputTokenLimit
+
+
+class ModelProtocolError(RuntimeError):
+    """The local model service did not deliver a valid completion envelope."""
 
 LOCAL = build_opener(ProxyHandler({}))
 MODEL_URL = "http://127.0.0.1:56440"
@@ -52,10 +56,28 @@ def ask(instructions, content, schema):
     req = Request(MODEL_URL + "/v1/chat/completions",
                   data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
     with LOCAL.open(req, timeout=180) as response:
-        result = json.load(response)
-    choice = result["choices"][0]
-    if choice["finish_reason"] == "length":
+        try:
+            result = json.load(response)
+        except ValueError:
+            raise ModelProtocolError("Invalid model response") from None
+    choices = result.get("choices") if isinstance(result, dict) else None
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        raise ModelProtocolError("Missing model choice")
+    choice = choices[0]
+    reason = choice.get("finish_reason")
+    if reason == "length":
         raise OutputTokenLimit("Structured output exceeded its generation budget")
-    if choice["finish_reason"] != "stop":
-        raise RuntimeError(f"Incomplete inference: {choice['finish_reason']}")
-    return json.loads(choice["message"]["content"])
+    if reason == "content_filter":
+        raise IncompleteModelOutput("Completion was filtered")
+    message = choice.get("message")
+    if reason != "stop" or not isinstance(message, dict):
+        raise ModelProtocolError("Unexpected completion envelope")
+    if message.get("refusal"):
+        raise IncompleteModelOutput("Model declined to provide a result")
+    content = message.get("content")
+    if not isinstance(content, str):
+        raise ModelProtocolError("Missing model content")
+    try:
+        return json.loads(content)
+    except ValueError:
+        raise IncompleteModelOutput("Invalid structured output") from None

@@ -2,5 +2,9 @@
 PROPOSAL_INPUT_BYTES = 2048
 
 
-class OutputTokenLimit(RuntimeError):
+class IncompleteModelOutput(RuntimeError):
+    """A completion was delivered but contains no usable structured result."""
+
+
+class OutputTokenLimit(IncompleteModelOutput):
     """The provider generated only a prefix of the requested structured output."""

@@ -16,7 +16,7 @@ from pydantic import AwareDatetime, BaseModel, Field
 
 from .episodes import episode_for
 from .clarification import review, review_with_history
-from .inference import encoder
+from .inference import encoder, ModelProtocolError
 from .ingestion import SessionConflict, save_session
 from .postgres import provenance, structured_answer
 from .facts import router as facts_router
@@ -56,6 +56,11 @@ async def invalid_request(request, exc):
 @app.exception_handler(TimeoutError)
 async def dependency_unavailable(request, exc):
     return JSONResponse(status_code=503, content={"detail": "Memory service temporarily unavailable"})
+
+
+@app.exception_handler(ModelProtocolError)
+async def bad_model_response(request, exc):
+    return JSONResponse(status_code=502, content={"detail": "Invalid response from the local model service"})
 
 
 class Turn(BaseModel):

@@ -2,19 +2,26 @@
 
 import re
 from dataclasses import dataclass
+from typing import Literal
 
-from .limits import OutputTokenLimit, PROPOSAL_INPUT_BYTES
+from pydantic import BaseModel, ValidationError
+
+from .limits import IncompleteModelOutput, PROPOSAL_INPUT_BYTES
 from .practice_dates import CANCELLED_PRACTICE, UNDATED_CANCEL, resolve_dates
 from .profile import learner_update
 
 
-FIELDS = ("practice_date", "practice_partner", "home_city", "feedback_timing",
-          "database_exam", "used_expression")
-PROPOSAL = {"type": "object", "properties": {"events": {"type": "array", "items": {
-    "type": "object", "properties": {"field": {"enum": list(FIELDS)}, "value": {"type": "string"},
-                                    "quote": {"type": "string"}},
-    "required": ["field", "value", "quote"], "additionalProperties": False}}},
-    "required": ["events"], "additionalProperties": False}
+class ProposedEvent(BaseModel, extra="forbid"):
+    field: Literal["practice_date", "practice_partner", "home_city", "feedback_timing", "database_exam", "used_expression"]
+    value: str
+    quote: str
+
+
+class Proposal(BaseModel, extra="forbid"):
+    events: list[ProposedEvent]
+
+
+PROPOSAL = Proposal.model_json_schema()
 PROMPT = """Extract only affirmed personal memory updates from these user turns.
 For each event quote one exact supporting clause, and give its value. Use an empty
 array for no new information. Exclude guesses, examples and negated propositions.
@@ -97,13 +104,16 @@ def proposed_events(utterances, day, unresolved_terms, propose):
 
     if not any(map(relevant, utterances)):
         return [], False
+    def extract_batch(content):
+        try:
+            response = propose(PROMPT, prefix + content, PROPOSAL)
+            return Proposal.model_validate(response, strict=True).model_dump()["events"], False
+        except (IncompleteModelOutput, ValidationError):
+            return [], True
+
     content = "\n".join(utterances)
     if len(content.encode()) <= budget:
-        try:
-            return propose(PROMPT, prefix + content, PROPOSAL)["events"], False
-        except OutputTokenLimit:
-            # An incomplete object has no usable proposal. Independent rules still see the whole input.
-            return [], True
+        return extract_batch(content)
 
     events = []
     limited = False
@@ -112,10 +122,9 @@ def proposed_events(utterances, day, unresolved_terms, propose):
 
     def flush():
         nonlocal limited
-        try:
-            events.extend(propose(PROMPT, prefix + "\n".join(batch), PROPOSAL)["events"])
-        except OutputTokenLimit:
-            limited = True
+        items, incomplete = extract_batch("\n".join(batch))
+        events.extend(items)
+        limited = limited or incomplete
 
     for utterance in utterances:
         for sentence in re.findall(r"[^。！？.!?;；\n]+[。！？.!?;；]*", utterance):
