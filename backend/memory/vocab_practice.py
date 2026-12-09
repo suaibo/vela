@@ -98,6 +98,9 @@ def observe(turns, term, *, complete_call=True):
     examples = {}
     last_topic = None
     mentioned = False
+    learner_times = {turn.at for turn in turns if turn.role == "user"}
+    simultaneous_cues = {turn.at for turn in turns if turn.role == "assistant"
+                         and turn.at in learner_times and match.search(turn.text)}
     for index, turn in enumerate(turns):
         first_hit = None if mentioned else match.search(turn.text)
         mentioned |= first_hit is not None
@@ -140,6 +143,8 @@ def observe(turns, term, *, complete_call=True):
             continue
         previous_named_question = learner_question(re.sub(r"(?<=[a-z])’(?=[a-z])", "'", turn.text.lower()), match)
         asked |= previous_named_question
+        tied = turn.at in simultaneous_cues
+        uncertain_order = tied or (not complete_call and not heard)
         for span, original in zip(spans, sentences):
             sentence = original.lower()
             own = visible[span.start():span.end()].strip().lower()
@@ -154,15 +159,18 @@ def observe(turns, term, *, complete_call=True):
             normalized = " ".join(tokens)
             if any(question_target(sentence, hit) for hit in match.finditer(sentence)) or MEANING.search(sentence):
                 continue
-            elif normalized in last_model_sentences or (match.fullmatch(normalized) and last_model_sentences):
-                repeated = True
-                remember("user_followup" if preceding_cue else "user_after_cue", original)
+            elif normalized in last_model_sentences or (match.fullmatch(normalized) and (last_model_sentences or tied)):
+                repeated |= not uncertain_order
+                remember("user_order_unknown" if uncertain_order else "user_followup", original)
             elif (match.search(QUOTED.sub("", sentence)) and not MENTION.search(sentence)
                   and len(tokens) >= len(term.split()) + 2 and CLAUSE.search(sentence)):
-                repeated |= preceding_cue
-                used |= not preceding_cue
-                kind = "user_followup" if preceding_cue else "user_after_cue" if heard else "user_first"
-                remember(kind, original)
+                if uncertain_order:
+                    remember("user_order_unknown", original)
+                else:
+                    repeated |= preceding_cue
+                    used |= not preceding_cue
+                    kind = "user_followup" if preceding_cue else "user_after_cue" if heard else "user_first"
+                    remember(kind, original)
         preceding_cue = False
         last_model_sentences = set()
         last_topic = topic

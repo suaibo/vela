@@ -12,6 +12,10 @@
 
 ### 词条里的原句
 
+**双方字幕同一时间时怎样记。** 对本人说的 “I kept putting it off.” 和搭子说的 “Why did you put it off?”，旧实现会随数组顺序分别认定本人先用或跟说。现在同一时间有搭子提到同一个词，或词条在通话中途才创建、后续也未观察到明确提示时，保留本人原句并返回 `kind=user_order_unknown`。词汇页可显示「本人说过，先后不明」。这类原句不计入跟说或独立使用，询问“我先用过哪个短语”也不会据此作答。时间相同的无关回复不会挡住本人先用；中途加词后，如果随后听到了明确的搭子提示，仍可记录跟说。[W3C 事件顺序约束](https://www.w3.org/TR/prov-constraints/) · [保存与查询对照](../backend/eval/vocab_first.py)
+
+同批八种情况按原句、归属、两种记忆问答和练习计数共同评分，从 **4/8 到 8/8**。数据库第 16 版会修正过去仍能从双方原句证实的同时间记录。如无其他原句支持相应计数，就一并撤去那项计数。用两场有历史原句的第 15 版库连续升级两次，七条原句、原 ID 和后续有依据的使用记录均保留。旧会话没有整场逐字稿，如果相关搭子原句从未保存，就无法追溯那次先后。[升级脚本](../backend/migrations/016_vocab_learner_order.sql) · [PostgreSQL 表约束](https://www.postgresql.org/docs/current/ddl-alter.html)
+
 **从通话字幕到词汇页的两天。** 用同一个 Flutter 通话控制器完成报名、挂断、移出当日词单、推进两天、聊体检、再次挂断。输入是模拟 Live 的分段字幕，保存和读取走真实个人服务及 PostgreSQL。词条接口依时间倒序返回三条原句：体检的 “I kept putting it off.” 为本场本人先用；报名的 “Yeah, I put it off.” 为本人紧接着说；报名的 “What made you put it off?” 有搭子最先自然使用的标志。两场有不同的来源会话，第二场确实没有计划这个词，旁边的其他话没有出现在原句里。本人自评仍是「待开口」。当另外换台设备或改用真实麦克风时，字幕本身还需要分别验证。[W3C 来源归属](https://www.w3.org/TR/prov-o/) · [Dart 可控时间](https://pub.dev/documentation/clock/latest/clock/Clock-class.html)
 
 用 `.bench-env/Scripts/python.exe -B backend/eval/client_smoke.py` 复跑，实际 HTTP 集成 **13/13** 通过，数据库有 14 份会话回执。此前九场直接保存接口的原句对照仍为 9/9。两种测法分别覆盖通话入口和更多用词边界。[通话入口](../test/core_services_test.dart) · [数据库归属核对](../backend/eval/client_smoke.py)
