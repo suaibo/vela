@@ -44,6 +44,19 @@ Live 继续使用既有滑动窗口压缩和会话恢复。当前会话片段须
 flutter test --no-pub
 ```
 
+## LongMemEval 公开小样本的首次来源检查
+
+项目自建的 14 段中英混聊已经参与过修复。为单独检查对开放话题的覆盖，从作者发布的英文 LongMemEval Oracle 固定版本中按题目 ID 的 SHA-256 排序，六种可答题型各取两题，另从 `_abs` 题中取两题。每题独立建库，按会话日期写入，只把说话人、内容和时间交给正式写入接口。查询仅发送原问题。评分阶段再核对回包的来源会话与作者标注。Oracle 已替系统挑出证据会话，因此这里只测写入和查回来源。没有使用 Google 模型或官方回答裁判。[作者说明](https://github.com/xiaowu0162/LongMemEval) · [公开数据](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned)
+
+| 固定样本 | 实测 |
+| --- | --- |
+| 12 道可答题 | 0/12 返回任何标准来源，12 次都回答未知 |
+| 2 道应当拒答的题 | 2/2 返回未知及空证据 |
+| 截至提问时间 | 24 个输入会话，写出 0 条事实 |
+| 完整官方 Oracle | 25 个输入会话，写出 0 条事实。一题的一个证据会话晚于问题时间，加入它后结果相同 |
+
+偏好题涉及同事联系和摄影器材建议。当前进程能保存练习目标、住址等支持的字段，这些开放话题在写入时就没有留下证据。此处无法用来比较向量排名的好坏。样本规模也不足以估计整个 LongMemEval 的正确率。可运行 `.bench-env/Scripts/python.exe -B backend/eval/public_memory.py --download` 复跑。首次结果留作基线，文件只记录题号、类型、状态和计数。[逐题基线](../backend/eval/longmemeval-oracle-baseline.json) · [固定版本及评分代码](../backend/eval/public_memory.py)
+
 ## 提交与后续
 
 | 提交 | 完成的步骤 |
