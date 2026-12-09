@@ -1,0 +1,32 @@
+[
+  {
+    "case": "switch back",
+    "ok": true,
+    "reply": "That's great! Have a safe journey."
+  },
+  {
+    "case": "quoted question",
+    "ok": true,
+    "reply": "Oh, that's interesting. What's the address of his new job?"
+  },
+  {
+    "case": "Chinese anecdote",
+    "ok": false,
+    "reply": "确实，图书馆是一个很好的地方，尤其是在安静的时候。你对这里有什么特别的感受吗？"
+  },
+  {
+    "case": "explicit English",
+    "ok": true,
+    "reply": "Budget means the money you have set aside for something, like a trip."
+  },
+  {
+    "case": "ambiguous referent",
+    "ok": false,
+    "reply": "\"address\"这个词的意思是\"住址\"。"
+  },
+  {
+    "case": "no word list needed",
+    "ok": false,
+    "reply": "\"Encore\" is French for \"again\" and it means an additional performance or piece that is played after the main set of music."
+  }
+]

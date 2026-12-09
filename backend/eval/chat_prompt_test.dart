@@ -9,8 +9,12 @@ void main() {
   test('render actual conversation policies for the local model probe', () {
     final output = Platform.environment['VELA_EVAL_PROMPT_PATH']!;
     final prompts = <String, String>{};
-    for (final entry in {'sustain': '维持，持续', 'commute': '通勤', 'allocate': '分配', 'telescope': '望远镜',
-      'address': '地址；处理，应对', 'budget': '预算；安排开支'}.entries) {
+    final fixture = Platform.environment['VELA_EVAL_TERMS_PATH'];
+    final entries = fixture == null
+        ? {'sustain': '维持，持续', 'commute': '通勤', 'allocate': '分配', 'telescope': '望远镜',
+            'address': '地址；处理，应对', 'budget': '预算；安排开支'}
+        : (jsonDecode(File(fixture).readAsStringSync()) as Map).cast<String, String>();
+    for (final entry in entries.entries) {
       prompts[entry.key] = PromptBuilder.buildSystemInstruction(
         settings: const AppSettings(correctionStyle: CorrectionStyle.postChatSummary),
         memories: [], recentEpisodes: [],

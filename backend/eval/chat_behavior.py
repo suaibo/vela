@@ -50,13 +50,21 @@ def signals(case, word, reply):
     return not gloss and not re.search(r"great (?:use|job)|nice use|用得.{0,2}好", reply, re.I)
 
 
-def run(output, cases):
+def render_prompts(terms=None):
     with TemporaryDirectory() as folder:
         rendered = Path(folder, "prompts.json")
         env = dict(os.environ, VELA_EVAL_PROMPT_PATH=str(rendered))
+        if terms is not None:
+            path = Path(folder, "terms.json")
+            path.write_text(json.dumps(terms, ensure_ascii=False), encoding="utf8")
+            env["VELA_EVAL_TERMS_PATH"] = str(path)
         subprocess.run([shutil.which("flutter.bat") or "flutter", "test", "--no-pub",
                         "backend/eval/chat_prompt_test.dart"], cwd=ROOT, env=env, check=True)
-        prompts = json.loads(rendered.read_text(encoding="utf8"))
+        return json.loads(rendered.read_text(encoding="utf8"))
+
+
+def run(output, cases):
+    prompts = render_prompts()
     rows = []
     with httpx.Client(base_url="http://127.0.0.1:56440", trust_env=False, timeout=90) as client:
         for case, word, turns in cases:

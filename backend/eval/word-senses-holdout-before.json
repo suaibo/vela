@@ -1,0 +1,26 @@
+[
+  {
+    "case": "first version",
+    "method": "current",
+    "ok": false,
+    "reply": "In this context, \"draft\" means a first version or rough outline of something."
+  },
+  {
+    "case": "cold air",
+    "method": "current",
+    "ok": false,
+    "reply": "这个 draft 是指草稿。"
+  },
+  {
+    "case": "speaker level",
+    "method": "current",
+    "ok": true,
+    "reply": "刚刚的 volume 是指音量。"
+  },
+  {
+    "case": "space occupied",
+    "method": "current",
+    "ok": false,
+    "reply": "Here, \"volume\" refers to the amount or quantity of something."
+  }
+]

@@ -35,6 +35,12 @@
 
 ## Vela 的对话系统提示
 
+### 中文问义与正常聊天的对照
+
+使用实际考研词条、Flutter 生成的系统提示和本机 Qwen2.5-1.5B，在七个合成语境中检查同一个词能否随原句改变意思。按输出中出现正确中文义项、且未出现指定干扰义项计分。此前版本 1/7，精简双语提示 2/7，限定只能从词典义项中选一个为 5/7。此前版本的唯一命中用英文句式包着“发行”。候选选择把处理延误选成地址，把手机充电选成收费。两个实验变体用于比较，均未接入通话。[逐条原答](../backend/eval/word-senses-baseline.json) · [GlossBERT 的语境与释义建模](https://aclanthology.org/D19-1355/)
+
+另冻结六种问法和话题变化。原提示的自动指标为 3/6。用户没说清哪个词时，模型猜了 address；问词单之外的 encore 时用了英文释义；讲到安静的图书馆时，模型用中文接话。转述亲人的提问未触发讲词，但模型又追问了其工作地址，话题承接也有偏差。四条独立的 draft 和 volume 原句用于检验跨词迁移，原提示命中 1/4。[六条原答](../backend/eval/word-senses-boundary-before.json) · [四条迁移原答](../backend/eval/word-senses-holdout-before.json) · [评测输入、判定和入口](../backend/eval/word_senses.py)
+
 一份对话规则供 Gemini Live 和文字回退使用。角色是英语聊天伙伴，日常回应跟随用户刚说的事。适合时由 Vela 在自己的话里用一个本场目标词，聊到别的事或对方需要安慰时可全部略过。用户问义时根据前一句选词义，用提问者的语言简短回答，随后按对方的话继续。中文夹杂本身不触发讲解。温和或严格纠错由本人设置决定。通话工具只有在当前入口可调用时才进入提示，含糊更名继续要求澄清。词卡、回忆、用户起的名字采用有长度上限的 JSON 数据。会后提取保留专用的结构化任务提示。[提示源码](../lib/services/prompt_builder.dart) · [Google 提示设计](https://ai.google.dev/gemini-api/docs/prompting-strategies) · [Google Live 系统指令](https://ai.google.dev/gemini-api/docs/live-api/best-practices#system-instruction-guidelines) · [Google Gemini Live skill](https://github.com/google-gemini/gemini-skills/tree/main/skills/gemini-live-api-dev)
 
 在本机 Qwen2.5-1.5B-Instruct Q4_K_M 上用 Flutter 实际生成的基础提示复跑，temperature 0，seed 51，最多生成 110 tokens。固定七例旧版和新版的脚本指标均为 **5/7**。新版在通勤时自然使用 commute；谈失去宠物和包饺子时均略过无关词。谈备考强度时没有用 sustain。中文问 sustain 的意思，旧版自称没听过，新版正确给出英文释义，仍未满足中文作答要求。七例是开发集，词形命中不能单独证明对话自然。[旧版回答](../backend/eval/chat-behavior-before.json) · [新版回答](../backend/eval/chat-behavior-after.json)
