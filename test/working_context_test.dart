@@ -9,6 +9,118 @@ import 'package:vela/services/working_context.dart';
 import 'package:vela/services/memory_backend.dart';
 
 void main() {
+  test('retrieve a passage from a long turn after a bilingual chat', () {
+    const booking =
+        'Registration was closing. My sister offered to split the fee.';
+    const checkup = '体检改到周五了，因为周四要陪妹妹搬家。';
+    const radio =
+        'The sound at the start of the radio show was a bicycle bell.';
+    final padding = 'I took a slow walk around the park. 晚上一路聊天。' * 42;
+    final noisy = '风很大🙂，\n窗上写着"雾"。' * 90;
+    final cases = [
+      (
+        4,
+        '$booking $padding',
+        'Back to registration, why did I wait?',
+        booking,
+      ),
+      (5, '$padding $checkup $padding', '体检为什么改期了？', checkup),
+      (4, '$padding $radio', 'What sound opened the radio show?', radio),
+      (6, '$noisy$checkup$noisy', '再说说体检吧。', checkup),
+      (237, '$booking $padding', 'What happened with registration?', booking),
+      (238, '$padding $checkup $noisy', '怎么安排体检的？', checkup),
+    ];
+    final missed = <String>[];
+    for (final (index, longTurn, question, detail) in cases) {
+      final history = List.generate(
+        240,
+        (i) => TranscriptTurn(
+          id: '$i',
+          isUser: i.isEven,
+          timestamp: DateTime.utc(2026).add(Duration(seconds: 15 * i)),
+          text: i == index
+              ? longTurn
+              : i == 239
+              ? 'We can continue after tea.'
+              : '闲聊过后又走了一段路。',
+        ),
+      );
+      final packet = WorkingContext.select(history, question);
+      final rows = [...packet['earlier'] as List, ...packet['recent'] as List];
+      final role = history[index].isUser ? 'user' : 'model';
+      if (!rows.any(
+        (row) =>
+            row['role'] == role && (row['text'] as String).contains(detail),
+      )) {
+        missed.add(question);
+      }
+      expect(packet['recent'].last['text'], history.last.text);
+      expect(
+        utf8.encode(jsonEncode(packet)).length,
+        lessThanOrEqualTo(WorkingContext.maxBytes),
+      );
+      for (final row in rows) {
+        final text = (row['text'] as String)
+            .replaceFirst(RegExp('^…'), '')
+            .replaceFirst(RegExp(r'…$'), '');
+        expect(history.any((turn) => turn.text.contains(text)), isTrue);
+        expect(text, isNot(contains('�')));
+      }
+    }
+    expect(
+      missed,
+      isEmpty,
+      reason: 'complete detail with its speaker in the bounded packet',
+    );
+  });
+
+  test(
+    'a repeated keyword in the recent tail still finds the earlier reason',
+    () {
+      const reason =
+          'Registration cost eighty euros. My sister offered to pay half.';
+      const tail = 'I will finish registration later.';
+      final history = [
+        TranscriptTurn(
+          id: 'user',
+          timestamp: DateTime.utc(2026),
+          isUser: true,
+          text: '$reason ${'后来一路聊到天黑。' * 110} $tail',
+        ),
+      ];
+      final packet = WorkingContext.select(history, 'registration');
+      expect(packet['recent'].single['text'], endsWith(tail));
+      expect(packet['earlier'].single['text'], contains(reason));
+      expect(packet['earlier'].single['role'], 'user');
+      expect(WorkingContext.select(history, 'lighthouse')['earlier'], isEmpty);
+    },
+  );
+
+  test('a long answer keeps its opening beside the question it answers', () {
+    const detail =
+        'Waxed linen, because the rain goes straight through cotton.';
+    final history = List.generate(
+      120,
+      (i) => TranscriptTurn(
+        id: '$i',
+        timestamp: DateTime.utc(2026),
+        isUser: i.isOdd,
+        text: switch (i) {
+          2 => 'Which material should we use for the cover?',
+          3 => '$detail ${'一路上又聊了很久。' * 120}',
+          _ => 'An ordinary afternoon.',
+        },
+      ),
+    );
+    final earlier = WorkingContext.select(
+      history,
+      'Which material?',
+    )['earlier'];
+    expect(earlier.first, {'role': 'model', 'text': history[2].text});
+    expect(earlier.last['text'], contains(detail));
+    expect(earlier.last['role'], 'user');
+  });
+
   test(
     'residence preview abstains on incomplete or oversized evidence',
     () async {
@@ -111,7 +223,7 @@ void main() {
           isUser: i.isEven,
           timestamp: start.add(Duration(seconds: 15 * i)),
           text: switch (i) {
-            4 => 'Our lighthouse project is called 青禾。',
+            4 => 'Our lighthouse project is called 青禾。${'沿着海边我们聊了很久。' * 110}',
             239 => 'What material did we pick yesterday?',
             _ => 'ordinary unrelated conversation turn $i',
           },
@@ -133,7 +245,10 @@ void main() {
             history.last.text,
           );
           expect(turns.last['parts'].last['text'], question);
-          expect(turns.last['parts'].first['text'], contains('青禾'));
+          expect(
+            turns.last['parts'].first['text'],
+            contains('Our lighthouse project is called 青禾。'),
+          );
           expect(
             turns.last['parts'].first['text'],
             contains('historical data'),

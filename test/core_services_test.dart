@@ -1118,8 +1118,13 @@ void main() {
       await controller.startSession(voiceEnabled: false, playGreeting: false);
       channels.first.emitServerFrame('{"setupComplete":{}}');
       await Future<void>.delayed(Duration.zero);
+      const registration = 'I put off registration until my sister could split the fee.';
       for (var i = 0; i < 120; i++) {
-        await controller.sendUserMessage(i == 119 ? '回来后我们接着聊灯塔。' : 'What happened on day $i?');
+        await controller.sendUserMessage(switch (i) {
+          3 => '$registration ${'后来我们沿着河一直走。' * 110}',
+          119 => '回来后我们接着聊灯塔。',
+          _ => 'What happened on day $i?',
+        });
         at = at.add(const Duration(seconds: 15));
         channels.first.emitServerFrame(jsonEncode({'serverContent': {
           'outputTranscription': {'text': i == 119 ? 'We left the lantern by the blue door.' : 'That was day $i.'},
@@ -1148,6 +1153,15 @@ void main() {
       expect(recent[recent.length - 2]['text'], '回来后我们接着聊灯塔。');
       expect(recent.last['text'], 'We left the lantern by the blue door.');
       expect(utf8.encode(jsonEncode(reply['response'])).length, lessThanOrEqualTo(6400));
+      channels.last.emitServerFrame(jsonEncode({'toolCall': {'functionCalls': [
+        {'id': 'registration', 'name': 'recall_session_context', 'args': {'question': 'Why did I wait to finish registration?'}}
+      ]}}));
+      await Future<void>.delayed(Duration.zero);
+      final followUp = jsonDecode(channels.last.sentFrames.last)['toolResponse']['functionResponses'].single;
+      expect(followUp['id'], 'registration');
+      expect(followUp['response']['earlier'], contains(predicate((dynamic row) =>
+          row['role'] == 'user' && (row['text'] as String).contains(registration))));
+      expect(utf8.encode(jsonEncode(followUp['response'])).length, lessThanOrEqualTo(6400));
       await controller.endSession();
       expect(await storage.loadSessionResumptionHandle(), isNull);
       await controller.startSession(voiceEnabled: false, playGreeting: false);

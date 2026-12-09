@@ -11,6 +11,7 @@ abstract final class WorkingContext {
     final recent = <Map<String, String>>[];
     final earlier = <Map<String, String>>[];
     final packet = {'recent': recent, 'earlier': earlier};
+    final hiddenPrefixes = <int, int>{};
     var used = _size(packet);
     var index = history.length - 1;
     for (; index >= 0 && recent.length < 16; index--) {
@@ -19,80 +20,123 @@ abstract final class WorkingContext {
       final cost = _size(item) + 1;
       if (used + cost > 4600) break;
       recent.insert(0, item);
+      final source = history[index].text.trim();
+      if (source != item['text']) {
+        // The recent tail starts with one ellipsis, which is not in the source.
+        hiddenPrefixes[index] = source.length - item['text']!.length + 1;
+      }
       used += cost;
     }
 
     final keys = _terms(cue);
-    if (keys.isEmpty || index < 0) return packet;
+    if (keys.isEmpty || (index < 0 && hiddenPrefixes.isEmpty)) return packet;
     final deferredCue = _resumeDeferred.hasMatch(cue);
-    final matches = <({int index, Set<String> terms, bool deferred})>[];
+    final matches =
+        <({int index, String text, Set<String> terms, bool deferred})>[];
     final frequency = <String, int>{};
-    for (var i = index; i >= 0; i--) {
-      final item = _excerpt(history[i]);
-      if (item == null) continue;
-      final hits = _terms(item['text']!).intersection(keys);
-      final deferred =
-          deferredCue && history[i].isUser && _defer.hasMatch(item['text']!);
-      if (hits.isEmpty && !deferred) continue;
-      for (final term in hits) {
+    for (var i = history.length - 1; i >= 0; i--) {
+      final prefixEnd = hiddenPrefixes[i];
+      if (i > index && prefixEnd == null) continue;
+      final text = history[i].text.trim();
+      if (text.isEmpty) continue;
+      final seen = <String>{};
+      for (final passage in _passages(text)) {
+        if (prefixEnd != null && passage.start >= prefixEnd) break;
+        final searchable = prefixEnd != null && passage.end > prefixEnd
+            ? text.substring(passage.start, prefixEnd)
+            : passage.text;
+        final hits = _terms(searchable).intersection(keys);
+        final deferred =
+            deferredCue && history[i].isUser && _defer.hasMatch(searchable);
+        if (hits.isEmpty && !deferred) continue;
+        matches.add((
+          index: i,
+          text: passage.text,
+          terms: hits,
+          deferred: deferred,
+        ));
+        seen.addAll(hits);
+      }
+      // A long speaker turn still counts once toward the frequency of a term.
+      for (final term in seen) {
         frequency.update(term, (n) => n + 1, ifAbsent: () => 1);
       }
-      matches.add((index: i, terms: hits, deferred: deferred));
     }
     final ranked = [
       for (final m in matches)
         (
           index: m.index,
+          text: m.text,
           deferred: m.deferred,
+          margin: _margin(m.text, m.terms),
           score: m.terms.fold<double>(
             0,
-            (s, term) => s + math.log(1 + (index + 1) / frequency[term]!),
+            (s, term) =>
+                s +
+                math.log(
+                  1 + (index + 1 + hiddenPrefixes.length) / frequency[term]!,
+                ),
           ),
         ),
     ];
     ranked.sort((a, b) {
       if (a.deferred != b.deferred) return a.deferred ? -1 : 1;
       final order = b.score.compareTo(a.score);
-      return order == 0 ? b.index.compareTo(a.index) : order;
+      if (order != 0) return order;
+      if (a.index != b.index) return b.index.compareTo(a.index);
+      return b.margin.compareTo(a.margin);
     });
-    final chosen = <int>{};
+    final bestAt = <int, String>{};
+    for (final match in ranked) {
+      bestAt.putIfAbsent(match.index, () => match.text);
+    }
+    final chosen = <int, Map<String, String>>{};
     var windows = 0;
     for (final match in ranked) {
-      if (chosen.contains(match.index)) continue;
+      if (chosen.containsKey(match.index)) continue;
       // Keep weak, unrelated anchors from displacing the selected exchange.
       if (ranked.first.deferred && !match.deferred) break;
       if (!match.deferred && match.score < ranked.first.score * .65) break;
       final i = match.index;
-      final span = <int>[i];
-      if (_question(history[i]) &&
+      final span = <int, Map<String, String>>{
+        i: {'role': history[i].isUser ? 'user' : 'model', 'text': match.text},
+      };
+      if (_question.hasMatch(match.text) &&
           i < index &&
           history[i + 1].isUser != history[i].isUser) {
-        span.add(i + 1);
-      } else if (i > 0 &&
+        final answer = history[i + 1].text.trim();
+        if (answer.isNotEmpty) {
+          span[i + 1] = {
+            'role': history[i + 1].isUser ? 'user' : 'model',
+            'text': bestAt[i + 1] ?? _passages(answer).first.text,
+          };
+        }
+      } else if (i <= index &&
+          i > 0 &&
           history[i - 1].isUser != history[i].isUser &&
-          _question(history[i - 1])) {
-        span.add(i - 1);
+          _question.hasMatch(history[i - 1].text)) {
+        final question = history[i - 1];
+        span[i - 1] = bestAt.containsKey(i - 1)
+            ? {
+                'role': question.isUser ? 'user' : 'model',
+                'text': bestAt[i - 1]!,
+              }
+            : _excerpt(question)!;
       }
-      final additions = span.where(
-        (j) => !chosen.contains(j) && _excerpt(history[j]) != null,
-      );
-      final cost = additions.fold<int>(
-        0,
-        (s, j) => s + _size(_excerpt(history[j])!) + 1,
-      );
+      span.removeWhere((j, _) => chosen.containsKey(j));
+      final cost = span.values.fold<int>(0, (s, item) => s + _size(item) + 1);
       if (used + cost > maxBytes) continue;
-      chosen.addAll(additions);
+      chosen.addAll(span);
       used += cost;
       if (++windows == 2) break;
     }
-    for (final i in chosen.toList()..sort()) {
-      earlier.add(_excerpt(history[i])!);
+    for (final i in chosen.keys.toList()..sort()) {
+      earlier.add(chosen[i]!);
     }
     return packet;
   }
 
-  static bool _question(TranscriptTurn turn) =>
-      RegExp(r'[?？]').hasMatch(turn.text);
+  static final _question = RegExp(r'[?？]');
 
   static final _defer = RegExp(
     r"\b(?:park (?:that|this|it)|set .{0,20}aside|come back to .{0,40}later)\b|先.{0,5}(?:搁|放一放|放在一边)|稍后再聊",
@@ -104,6 +148,65 @@ abstract final class WorkingContext {
   );
 
   static int _size(Object data) => utf8.encode(jsonEncode(data)).length;
+
+  // Overlapping passages allow a query to find a detail anywhere in a long
+  // turn. Bound them by serialized width while retaining contiguous original text.
+  static Iterable<({int start, int end, String text})> _passages(
+    String text,
+  ) sync* {
+    if (_size(text) <= 950) {
+      yield (start: 0, end: text.length, text: text);
+      return;
+    }
+    final widths = <int, int>{};
+    var previous = 0;
+    var start = 0;
+    var offset = 0;
+    var bytes = 0;
+    for (final rune in text.runes) {
+      offset += rune > 0xffff ? 2 : 1;
+      bytes += widths.putIfAbsent(
+        rune,
+        () => _size(String.fromCharCode(rune)) - 2,
+      );
+      if (offset == text.length) break;
+      if (bytes < 350 && !(bytes >= 260 && _boundary.contains(rune))) continue;
+      if (start > 0) {
+        yield (
+          start: previous,
+          end: offset,
+          text:
+              '${previous == 0 ? '' : '…'}${text.substring(previous, offset)}…',
+        );
+      }
+      previous = start;
+      start = offset;
+      bytes = 0;
+    }
+    yield (
+      start: previous,
+      end: text.length,
+      text: '${previous == 0 ? '' : '…'}${text.substring(previous)}',
+    );
+  }
+
+  static final _boundary = ' \t\r\n.,!?;，。！？；'.runes.toSet();
+
+  // When overlapping passages have the same evidence, prefer the one that
+  // leaves room around the match for the speaker's explanation.
+  static int _margin(String text, Set<String> hits) {
+    if (hits.isEmpty) return 0;
+    final lower = text.toLowerCase();
+    var margin = lower.length;
+    for (final term in hits) {
+      final offset = lower.indexOf(term);
+      if (text.startsWith('…')) margin = math.min(margin, offset);
+      if (text.endsWith('…')) {
+        margin = math.min(margin, lower.length - offset - term.length);
+      }
+    }
+    return margin;
+  }
 
   static Map<String, String>? _excerpt(TranscriptTurn turn) {
     var text = turn.text.trim();
