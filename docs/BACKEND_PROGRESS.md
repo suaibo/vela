@@ -47,6 +47,8 @@ $env:PYTHONPATH = 'backend'
 
 另开 PowerShell，在仓库运行 `flutter run -d chrome --dart-define-from-file="$env:TEMP/vela-personal.json"`。Android USB 调试可先用 `adb reverse tcp:56441 tcp:56441`，然后把 Chrome 设备名换为 Android 设备 ID。该配置和编译产物含单人访问令牌，仅供本人使用。打开 Vela 后使用真实会话模式，Gemini 在客户端沿用原有配置。完成一次会话并等保存结束，再停 API（Ctrl+C），执行 `docker stop vela-personal-model vela-personal-db`。具名卷保留已提交的事实。
 
+用固定镜像执行 `SHOW data_directory` 验证了实际路径为 `/var/lib/postgresql/data`。在独立具名卷保存了两条合成事实，先停止并重启数据库容器，再用同一个卷换成全新容器。两次的 PostgreSQL 集群标识都相同，服务重新就绪，搭档住址、两条向量和唯一回执都保留，重发旧会话没有重复写入。复跑命令为 `.bench-env/Scripts/python.exe -B backend/eval/disk_restart.py`，使用独立随机容器、卷和回环端口，结束时清理演练资源。这项演练验证本机磁盘使用方式，GCP VM 的持久盘挂载和实际账单需在云部署时验证。[Docker 卷](https://docs.docker.com/engine/storage/volumes/) · [docker-database skill](https://www.skills.sh/mwguerra/claude-code-plugins/docker-database)
+
 ## 重跑跨会话验证
 
 使用[实验复跑说明](../backend/eval/mixed/README.md)中的临时 PostgreSQL 和 llama.cpp 容器，占用端口 56438、56440。测试使用本机免密码临时数据库，和上面的个人库分开运行。安装服务依赖及测试依赖 `httpx` 后在项目根目录执行：
