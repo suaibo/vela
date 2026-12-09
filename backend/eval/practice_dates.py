@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 import os
 from secrets import token_urlsafe
 from unittest.mock import patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import psycopg
 from fastapi.testclient import TestClient
@@ -68,6 +68,77 @@ def check_idle_turn_queries(client, at):
     assert counts[0] > 0 and counts[1] <= counts[0], "Idle turns added database round trips"
 
 
+def check_schedule_owner(db):
+    """Use the same question before/after distractions and check the actual sources."""
+    token = token_urlsafe()
+    os.environ.update(VELA_MEMORY_TOKEN=token, VELA_MODELS=str(ROOT / ".bench-env"))
+    start = datetime.fromisoformat("2026-01-31T12:00:00+09:00")
+    with TestClient(app, headers={"Authorization": "Bearer " + token}) as client:
+        def submit(text, minutes):
+            session = str(uuid4())
+            body = {"turns": [{"role": "user", "text": text, "at": (start + timedelta(minutes=minutes)).isoformat()}]}
+            result = client.put("/v1/sessions/" + session, json=body)
+            result.raise_for_status()
+            return session, result.json()["saved"]
+
+        source, saved = submit("Our speaking practice is tomorrow.", 0)
+        assert saved == 1
+        questions = [
+            ("我的口语练习是哪天？", True), ("When is our next speaking practice?", True),
+            ("What date is my speaking practice?", True), ("我们哪天练口语？", True),
+            ("我妹妹的口语练习是哪天？", False), ("小林的口语练习是哪天？", False),
+            ("她哪天练口语？", False), ("我朋友自己哪天练口语？", False),
+            ("When is Nina's next speaking practice?", False), ("When is her speaking practice?", False),
+            ("When does my roommate have speaking practice?", False), ("When is their speaking practice?", False),
+            ("When did I say Nina's speaking practice was?", False),
+        ]
+        read = []
+        for question, own in questions:
+            response = client.post("/v1/recall", json={"question": question})
+            response.raise_for_status()
+            result = response.json()
+            correct = ((result["status"] == "found" and result["answer"] == "2026-02-01" and
+                        [(e["key"], e["source_session"]) for e in result["evidence"]] == [("user/practice_date", source)])
+                       if own else result["status"] == "unknown" and not result["evidence"])
+            read.append(correct)
+            if not correct:
+                print("scope read mismatch", question, result["status"])
+
+        changes = [
+            ("我妹妹的口语练习改到后天。", False),
+            ("I moved Nina’s speaking practice to the day after tomorrow.", False),
+            ("我朋友的口语练习是后天。", False),
+            ("我说小林的口语练习改到后天。", False),
+            ("我取消了妹妹明天的口语练习。", False),
+            ("我的妹妹和我后天一起练口语。", True),
+            ("My sister and I have speaking practice the day after tomorrow.", True),
+            ("我和妹妹后天一起练口语。", True),
+        ]
+        writes = []
+        for index, (text, own) in enumerate(changes, start=1):
+            # Reset the personal plan with a fresh dated fact so each case is independent.
+            original, _ = submit("Our speaking practice is tomorrow.", index * 2)
+            changed, n = submit(text, index * 2 + 1)
+            row = db.execute("SELECT fact_value,source_session_id FROM vela.latest_revision('user/practice_date',now())").fetchone()
+            correct = n == int(own) and row == (("2026-02-02", UUID(changed)) if own else ("2026-02-01", UUID(original)))
+            writes.append(correct)
+            if not correct:
+                print("scope write mismatch", text, "saved", n)
+        print(f"schedule ownership: reads {sum(read)}/{len(read)}, writes {sum(writes)}/{len(writes)}", flush=True)
+        assert all(read) and all(writes)
+        for index, question in enumerate(["Do you remember when our next speaking practice is?",
+                "What date did we set for speaking practice?", "请提醒我，我的口语练习是哪天？",
+                "What date did she choose for speaking practice?"]):
+            reply = client.post("/v1/recall", json={"question": question}).json()
+            if index == 3:
+                assert reply["status"] == "unknown" and not reply["evidence"]
+            else:
+                assert reply["answer"] == "2026-02-02" and reply["evidence"][0]["source_session"] == changed
+        _, saved = submit("I know Nina has speaking practice tomorrow.", 30)
+        assert saved == 0
+        print("PASS: indirect questions, explicit personal dates and a report about Nina")
+
+
 def exercise(db):
     token = token_urlsafe()
     os.environ.update(VELA_MEMORY_TOKEN=token, VELA_MODELS=str(ROOT / ".bench-env"))
@@ -108,3 +179,4 @@ if __name__ == "__main__":
     print("matched", matched, "/", len(CASES))
     assert matched == len(CASES)
     run(exercise)
+    run(check_schedule_owner)

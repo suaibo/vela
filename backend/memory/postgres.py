@@ -4,6 +4,7 @@ import json
 import re
 
 from .profile import profile_question
+from .practice_dates import personal_date_question
 from .residence_intent import PARTNER, named_resident, partner_residence_intent
 
 
@@ -93,7 +94,9 @@ def structured_answer(db, question, at):
         question, re.I)
     if own_partner_name and not city and not foreign_partner:
         key = "user/practice_partner"
-    elif date_query and practice and not city and not re.search(r"\b(?:his|her|their)\b|他[们的]|她[们的]", question, re.I):
+    elif date_query and practice and not city and not key:
+        if not personal_date_question(question):
+            return "unknown", []
         key = "user/practice_date"
     elif city and not partner:
         if re.search(r"\bdo I (?:currently )?live\b|\bmy home city\b|我(?:自己|现在)?住", question, re.I):

@@ -8,7 +8,7 @@ from pydantic import BaseModel, ValidationError
 
 from .limits import IncompleteModelOutput, PROPOSAL_INPUT_BYTES
 from .locations import spoken_self_city
-from .practice_dates import CANCELLED_PRACTICE, UNDATED_CANCEL, resolve_dates
+from .practice_dates import CANCELLED_PRACTICE, UNDATED_CANCEL, personal_plan_statement, resolve_dates
 from .profile import learner_update
 from .residence_intent import PERSON
 
@@ -37,10 +37,6 @@ UNCERTAIN = re.compile(r"\b(?:if|might|maybe|hypothetically|example|textbook|pre
                        r"|如果|假如|可能|也许|举例|课本|不住|不在|不再|没住|没取消|没有取消|不取消|别取消|不要取消|别当|并非|不是", re.I)
 PRACTICE = re.compile(r"speaking|practice|practise|练口语|口语练习|练习口语|口语搭档", re.I)
 CANCEL = re.compile(r"\b(?:cancel(?:led|ed)|called off|is off)\b|取消(?:了)?|作废", re.I)
-OWN_PLAN = re.compile(r"\b(?:I|we)\b|\b(?:our|my) (?:next |weekly )?(?:speaking|practice|session)\b|我|咱", re.I)
-IMPERSONAL_PLAN = re.compile(r"^(?:(?:the )?speaking practice|口语练习|练口语)", re.I)
-OTHER_PLAN = re.compile(r"\b(?:his|her|their|someone else's)\b|[她他](?:的|们?说)|我(?:的)?(?:朋友|室友|姐姐|妹妹|哥哥|弟弟)"
-                        r"(?:自己|单独)?取消|\b(?:heard|said|told me)\b", re.I)
 RESCHEDULE = re.compile(r"(?:\b(?:moved|rescheduled|rebooked|switched)\b.*?\b(?:to|for)\b|改到|改为|改成)(.*)$", re.I)
 CITY = r"(?:[A-Z][a-zA-Z'’-]*(?:\s+[A-Z][a-zA-Z'’-]*)*|[\u4e00-\u9fff]{2,10})"
 ADDRESS = re.compile(rf"(?:^|(?<=[,，:：]))\s*(?P<who>I|我(?:自己)?|{PERSON}|[\u4e00-\u9fff]{{1,4}}?)"
@@ -200,8 +196,7 @@ def extract(turns, day, propose, *, current_practice_date=None, practice_terms=(
         if not question:
             for update in location_updates(sentence):
                 put(*update)
-        own_plan = (OWN_PLAN.search(sentence) or IMPERSONAL_PLAN.search(sentence)) and not OTHER_PLAN.search(sentence)
-        if PRACTICE.search(sentence) and own_plan and not question and not re.search(
+        if PRACTICE.search(sentence) and not question and personal_plan_statement(sentence) and not re.search(
             r"原本|原来|originally|used to", sentence, re.I
         ):
             replacement = RESCHEDULE.search(sentence)
