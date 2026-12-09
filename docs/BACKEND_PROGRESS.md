@@ -40,6 +40,10 @@
 
 ### 聊天中借半句
 
+**从工具回包到会后原句。** 先前的词汇 WebSocket 短测只带通话提示词。本轮按 Google Live 的函数协议，在正常控制器上核对服务端调用 ID、个人服务返回的片段、后续回复的字幕与非静音音频，以及 PostgreSQL 里的会后归属。两场都把 `put off` 设为目标词，打字输入三轮相同结构的话，本机模型实际生成短答。体检场借到 “putting it off”，挪椅子场借到 “moving it backwards”。每场工具调用数依次为 0、1、0，第三轮接回原话题。每场各留一条与实际回复一致的待收表达，本人使用原句为零。回放对端控制工具调用时机，并提供字幕与合成音频。它验证了数据能走完整条路，真实 Gemini 的选择、口语自然度和麦克风识别仍待真机检验。[Google Live 工具调用](https://ai.google.dev/gemini-api/docs/live-tools) · [通话用例](../backend/eval/wording_live_test.dart)
+
+复跑两场本机用例用 `.bench-env/Scripts/python.exe -B backend/eval/client_smoke.py --wording-probe replay`。真实项目入口为 `--wording-probe google-free-project --topic checkup` 或 `--topic chair`，每次只测一场，每场三轮合成文字。此入口记录模型是否调用、回包后是否有声、是否给出贴合的短答，以及会后待收表达。缺少密钥的入口已实测，会在建立连接前退出；项目是否零自费仍需另行确认。
+
 **实际通话如何选背景。** Flutter 共用文字模式的求助识别规则。只有当前本人发言已结束且形态符合借词请求，才附上紧邻上一轮已结束的本人发言；上一轮也在求助，或超过 240 字符时，省略背景。搭子的回复、模型传来的参数都不能充当本人背景。打断、重连和新通话清空上一轮索引。正常叙事中即便测试对端误调工具也不会附上前文。正常控制器经真实本机 HTTP 分别发出了体检和椅子的背景，收到了对应短答。另核对缺少字幕、未说完、超过上限、打断、新场、取消及迟到回包，原有 12 项真实 HTTP 集成全部通过。Google 对端在这组用例里由测试驱动。[Live 话轮协议](https://ai.google.dev/api/live) · [控制器测试](../test/core_services_test.dart)
 
 **用前文区分同一个中文词的意思。** 参考 DeepL 把背景与待译短文分开传入的方式，沿用本机 Qwen。个人服务的 `POST /v1/vocab/wording` 可额外接收最多 240 字符的 `context`。本人当轮明确求助、提供了英文句首且有背景时，先让模型补成整句，校验它保留了原句首，再只取末尾短表达。本轮先说完的背景句优先于传入的上一轮，避免从椅子换到体检后仍取挪椅子的意思。普通聊天、问义和只有停顿时，上一轮即使含求助也不会触发推理。背景和候选都不在此接口写库。[DeepL 背景参数](https://developers.deepl.com/docs/learning-how-tos/examples-and-guides/how-to-use-context-parameter) · [同题脚本](../backend/eval/wording_context.py)

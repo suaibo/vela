@@ -37,8 +37,8 @@ def verify_voice_probe(db, sessions, language, stop_after):
     print(f"PASS: PostgreSQL facts and original sources in {sessions} call(s) ending after {stop_after}")
 
 
-def run(voice_probe=None, language="zh", stop_after="cue"):
-    if voice_probe == "google-free-project" and not os.environ.get("GEMINI_API_KEY", "").strip():
+def run(voice_probe=None, language="zh", stop_after="cue", wording_probe=None, topic="checkup"):
+    if "google-free-project" in (voice_probe, wording_probe) and not os.environ.get("GEMINI_API_KEY", "").strip():
         raise SystemExit("Google probe requires GEMINI_API_KEY from a verified free project; no call started.")
     base = "postgresql://postgres@127.0.0.1:56438/"
     name = "vela_flutter_test_" + uuid4().hex
@@ -74,15 +74,32 @@ def run(voice_probe=None, language="zh", stop_after="cue"):
                     settings = {"VELA_TEST_MEMORY_URL": f"http://127.0.0.1:{port}", "VELA_TEST_MEMORY_TOKEN": token}
                     if voice_probe:
                         settings.update(VELA_VOICE_PROBE=voice_probe, VELA_PROBE_LANGUAGE=language, VELA_STOP_AFTER=stop_after)
+                    if wording_probe:
+                        settings.update(VELA_WORDING_PROBE=wording_probe, VELA_WORDING_TOPIC=topic)
                     config.write_text(json.dumps(settings), encoding="utf8")
-                    targets = (["backend/eval/long/live_provider_test.dart"] if voice_probe else
-                               ["test/core_services_test.dart", "test/memory_recovery_test.dart", "--name",
-                                "Live wording uses only|a shared vocabulary plan stays fixed|personal memory saves once|personal backend asks|spoken clarification saves|"
-                                r"reads a matching receipt|REST fallback binds .* \(new call\)$"])
+                    targets = ["test/core_services_test.dart", "test/memory_recovery_test.dart", "--name",
+                               "Live wording uses only|a shared vocabulary plan stays fixed|personal memory saves once|personal backend asks|spoken clarification saves|"
+                               r"reads a matching receipt|REST fallback binds .* \(new call\)$"]
+                    if voice_probe:
+                        targets = ["backend/eval/long/live_provider_test.dart"]
+                    elif wording_probe:
+                        targets = ["backend/eval/wording_live_test.dart"]
                     result = subprocess.run([shutil.which("flutter.bat") or "flutter", "test", "--no-pub",
                                              "--reporter", "expanded", f"--dart-define-from-file={config}",
                                              *targets], cwd=ROOT)
                 with psycopg.connect(base + name) as db:
+                    if wording_probe:
+                        result.check_returncode()
+                        receipts = db.execute("SELECT session_id,user_turns FROM vela.session_receipt").fetchall()
+                        assert len(receipts) == (2 if wording_probe == "replay" else 1)
+                        assert all(users == 3 for _, users in receipts)
+                        if wording_probe == "replay":
+                            offers = db.execute("SELECT session_id,fragment FROM vela.vocab_borrow").fetchall()
+                            assert len(offers) == 2 and {sid for sid, _ in offers} == {sid for sid, _ in receipts}
+                            assert len({f.lower() for _, f in offers}) == 2
+                        assert not db.execute("SELECT 1 FROM vela.vocab_example WHERE role='user' LIMIT 1").fetchone()
+                        print("PASS: synthetic calls saved without crediting the learner for the assistant's expression")
+                        return
                     if voice_probe:
                         verify_voice_probe(db, 4 if voice_probe == "replay" and stop_after == "cue" else 1,
                                            language, stop_after)
@@ -122,11 +139,17 @@ def run(voice_probe=None, language="zh", stop_after="cue"):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--voice-probe", choices=("replay", "google-free-project"),
+    probes = parser.add_mutually_exclusive_group()
+    probes.add_argument("--voice-probe", choices=("replay", "google-free-project"),
                         help="Test a synthetic cue. Select google-free-project only after verifying free API use.")
+    probes.add_argument("--wording-probe", choices=("replay", "google-free-project"),
+                        help="Test wording in a synthetic Live conversation. Real mode runs one selected topic.")
+    parser.add_argument("--topic", choices=("checkup", "chair"), help="Select the topic for the real wording probe")
     parser.add_argument("--language", choices=("zh", "en"), default="zh")
     parser.add_argument("--stop-after", choices=("cue", "selection", "correction"), default="cue")
     args = parser.parse_args()
     if args.stop_after != "cue" and not args.voice_probe:
         parser.error("--stop-after requires --voice-probe")
-    run(args.voice_probe, args.language, args.stop_after)
+    if args.topic and args.wording_probe != "google-free-project":
+        parser.error("--topic selects one Google wording probe; replay exercises both topics")
+    run(args.voice_probe, args.language, args.stop_after, args.wording_probe, args.topic or "checkup")

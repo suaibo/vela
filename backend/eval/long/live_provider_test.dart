@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -18,39 +17,6 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'probe_socket.dart';
 
-class _ProbePlayer implements VelaPcmPlayer {
-  bool heard = false;
-  @override
-  Future<void> enqueuePcm24k(Uint8List pcmBytes) async {
-    heard |= pcmBytes.any((byte) => byte != 0);
-  }
-
-  @override
-  Stream<double> get outputAmplitudeStream => const Stream.empty();
-  @override
-  Future<void> flush() async {}
-  @override
-  Future<void> interrupt() async {}
-  @override
-  Future<void> unlock() async {}
-  @override
-  Future<void> dispose() async {}
-}
-
-Future<void> waitFor(
-  bool Function() condition,
-  String stage,
-  GeminiLiveService live,
-) async {
-  final elapsed = Stopwatch()..start();
-  while (!condition()) {
-    if (live.state == GeminiLiveConnectionState.failed ||
-        elapsed.elapsed > const Duration(seconds: 25)) {
-      throw StateError('Live probe stopped at $stage');
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 25));
-  }
-}
 
 void main() {
   const provider = String.fromEnvironment('VELA_VOICE_PROBE');
@@ -168,7 +134,7 @@ void main() {
           baseUrl: memoryUrl,
           token: const String.fromEnvironment('VELA_TEST_MEMORY_TOKEN'),
         );
-        final player = _ProbePlayer();
+        final player = ProbePlayer();
         final controller = VelaController(
           storage: InMemoryVelaStorage(),
           liveService: live,

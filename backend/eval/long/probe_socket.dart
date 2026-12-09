@@ -4,11 +4,46 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:vela/services/audio_engine.dart';
 import 'package:vela/services/gemini_live_service.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 const toolName = 'clarify_memory_name';
 typedef ProbeUtterance = ({String text, Uint8List audio});
+
+class ProbePlayer implements VelaPcmPlayer {
+  bool heard = false;
+  @override
+  Future<void> enqueuePcm24k(Uint8List pcmBytes) async {
+    heard |= pcmBytes.any((byte) => byte != 0);
+  }
+
+  @override
+  Stream<double> get outputAmplitudeStream => const Stream.empty();
+  @override
+  Future<void> flush() async {}
+  @override
+  Future<void> interrupt() async {}
+  @override
+  Future<void> unlock() async {}
+  @override
+  Future<void> dispose() async {}
+}
+
+Future<void> waitFor(
+  bool Function() condition,
+  String stage,
+  GeminiLiveService live,
+) async {
+  final elapsed = Stopwatch()..start();
+  while (!condition()) {
+    if (live.state == GeminiLiveConnectionState.failed ||
+        elapsed.elapsed > const Duration(seconds: 25)) {
+      throw StateError('Live probe stopped at $stage');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+  }
+}
 
 String words(String text) =>
     text.toLowerCase().replaceAll(RegExp(r'[\s.!?,，。！？、]+'), '');
@@ -16,25 +51,35 @@ String words(String text) =>
 // Observe the same frames on the loopback and Google connections. Only the
 // synthetic cue phase is scored. The URI, PCM and captions are never logged.
 class CueTrace {
+  CueTrace({this.functionName = toolName, this.valueField = 'message'});
+  final String functionName;
+  final String valueField;
   bool active = false;
   int turns = 0;
   int calls = 0;
   final _pending = <String>{};
-  final _answered = <String>{};
+  String? _replyId;
+  String? returnedValue;
   bool nonSilent = false;
   bool audioAfterReply = false;
   String textAfterReply = '';
-  bool get paired => _answered.isNotEmpty;
+  bool get paired => _replyId != null;
   List<String> anchors = const ['Marta', 'Nina'];
 
   void begin(List<String> expected) {
     active = true;
     anchors = expected;
     calls = 0;
-    nonSilent = audioAfterReply = false;
-    textAfterReply = '';
+    nonSilent = false;
     _pending.clear();
-    _answered.clear();
+    _trackReply(null, null);
+  }
+
+  void _trackReply(String? id, String? value) {
+    _replyId = id;
+    returnedValue = value;
+    audioAfterReply = false;
+    textAfterReply = '';
   }
 
   void received(dynamic frame) {
@@ -44,11 +89,11 @@ class CueTrace {
       if (event is GeminiLiveToolEvent) {
         for (final id in event.cancelled) {
           _pending.remove(id);
-          _answered.remove(id);
+          if (id == _replyId) _trackReply(null, null);
         }
         for (final call in event.calls) {
           final id = call['id'];
-          if (call['name'] == toolName && id is String && id.isNotEmpty) {
+          if (call['name'] == functionName && id is String && id.isNotEmpty) {
             _pending.add(id);
             calls++;
           }
@@ -70,12 +115,13 @@ class CueTrace {
     final value = jsonDecode(frame as String);
     for (final reply
         in value['toolResponse']?['functionResponses'] ?? const []) {
-      final message = reply['response']?['message'];
-      if (reply['name'] == toolName &&
+      final message = reply['response']?[valueField];
+      if (reply['name'] == functionName &&
           _pending.remove(reply['id']) &&
           message is String &&
+          message.trim().isNotEmpty &&
           anchors.every(message.contains)) {
-        _answered.add(reply['id'] as String);
+        _trackReply(reply['id'] as String, message);
       }
     }
   }
