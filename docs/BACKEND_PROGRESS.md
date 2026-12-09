@@ -337,6 +337,10 @@ python backend/ops/personal.py stop
 
 新库首次启动会生成密码和单人令牌。把当前用户目录 `%LOCALAPPDATA%\Vela\vela-personal\service.json` 与数据库备份分别保管。该文件含明文凭据，Flutter 专用的 `client.json` 只含回环地址和访问令牌。启动器从主机用该令牌检查数据库、提取模型和向量模型都已就绪再报告成功。两个并发的启停操作会互斥。[Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/) · [docker-compose skill](https://www.skills.sh/danieldxd/myapp-skills/docker-compose)
 
+**撤销旧设备的访问。** 在个人服务主机执行 `python backend/ops/personal.py rotate-token`。运行中的 API 先完成已经接收的请求，随后移除持有旧令牌的 API 容器，生成新的随机令牌并以原数据库启动。服务原本已停时只轮换配置，下次普通启动生效。若轮换完成后启动失败，修复依赖并执行普通 `start`。使用当次新生成的 `client.json` 更新仍由本人持有的两台设备，同时更新单独保管的主机配置备份。现有客户端从编译配置获得个人令牌，联调包需重新提供该配置。此操作只轮换 Vela 访问令牌，Google 项目密钥由其签发方管理。[OWASP 凭据生命周期](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html) · [Compose 服务重建](https://docs.docker.com/reference/cli/docker/compose/up/)
+
+2026-12-10 的隔离 Compose 演练在服务运行时和停机后各轮换一次。旧版没有轮换入口。新版两次均拒绝旧令牌读原句及写词条（401），新令牌能读原三条原句、两跳人物关系和相同指纹的回执，被拒的词条未出现。离线轮换没有启动容器，普通启动后撤销仍有效。数据库密码与活动库名保持一致。[测试入口](../backend/eval/personal_stack.py)
+
 默认数据库容器和卷分别为 `vela-personal-db`、`vela-personal-data`。配置遗失而卷仍存在时，应恢复备份的配置，或在启动进程中提供原 `POSTGRES_PASSWORD` 和 `VELA_MEMORY_TOKEN`。启动失败会停下本次拉起的服务，保留数据卷。已有手动启动的同名容器可以继续走下方手动流程，启动器不会自动接管。
 
 从实际 Linux API 镜像给独立 Compose 项目做了两场 37 轮干扰后的澄清。第一场只选 Nina 就挂断，停下全部三个服务，重新启动后仍是三条原事实。第二场明确将 Nina 更正为 Nia，移除容器和网络、保留同一卷，再创建三个新容器，仍查到搭档 Nia 住 Bern，Marta 住 Lund。两场都重发原提交并核对回执、住址及来源；另核对未授权访问被拒、数据库和模型均没有发布主机端口。复跑 `.bench-env/Scripts/python.exe -B backend/eval/personal_stack.py`。[实测入口](../backend/eval/personal_stack.py)

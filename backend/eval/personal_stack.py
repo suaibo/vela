@@ -230,6 +230,26 @@ def exercise(state_root):
             personal("start", "--database", "postgres")
             verify_target(True, False)
             print("PASS: restored database took over, persisted on restart, rejected bad targets and switched back", flush=True)
+
+            for online in (True, False):
+                if not online:
+                    personal("stop")
+                old = client["VELA_MEMORY_TOKEN"]
+                personal("rotate-token")
+                client = json.loads(client_file.read_text(encoding="utf8"))
+                refreshed = json.loads((state_root / project / "service.json").read_text(encoding="utf8"))
+                assert client["VELA_MEMORY_TOKEN"] == refreshed["token"] != old
+                assert refreshed["database"] == "postgres" and refreshed["password"] == secret["password"]
+                if not online:
+                    assert not compose("ps", "-q", "--status", "running", capture=True)
+                    assert not compose("ps", "-q", "--all", "api", capture=True)
+                    personal("start")
+                assert api.get(target + "/examples").status_code == 401
+                assert api.put(marker("revoked"), json={}).status_code == 401
+                api.headers["Authorization"] = "Bearer " + client["VELA_MEMORY_TOKEN"]
+                verify_target(True, False)
+                assert "revoked" not in {r["term"] for r in api.get("/v1/vocab/targets").json()["items"]}
+            print("PASS: online and offline rotation revoked old reads and writes, preserved data and receipt", flush=True)
         finally:
             # The unique test project owns all resources named in this teardown.
             compose("down", "--volumes", "--rmi", "local")

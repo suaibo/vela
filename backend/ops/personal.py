@@ -81,6 +81,28 @@ def configuration(directory, project, port):
     return config
 
 
+def write_client(directory, config):
+    client = {"VELA_MEMORY_URL": f"http://127.0.0.1:{config['port']}", "VELA_MEMORY_TOKEN": config["token"]}
+    write_private(directory / "client.json", client)
+
+
+def rotate_token(directory, cmd, project, port):
+    profile = directory / "service.json"
+    if not profile.is_file():
+        raise SystemExit("Restore the existing owner profile before rotating its API token.")
+    config = configuration(directory, project, port)
+    running = subprocess.check_output([*cmd, "ps", "--services", "--status", "running"], text=True).splitlines()
+    # A stopped API container still has the old Compose secret. Remove it
+    # before publishing the replacement, including when rotating offline.
+    subprocess.run([*cmd, "stop", "api"], check=True)
+    subprocess.run([*cmd, "rm", "--force", "api"], check=True)
+    config["token"] = token_urlsafe(32)
+    write_private(profile, config)
+    write_client(directory, config)
+    print(f"API token replaced. Use the new client settings in {directory / 'client.json'}.", flush=True)
+    return "api" in running
+
+
 def validate_database(name):
     if not isinstance(name, str):
         raise ValueError("Invalid database name in profile")
@@ -108,7 +130,7 @@ def preflight_database(cmd, env, container, database, missing_selection):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("start", "stop", "status"))
+    parser.add_argument("action", choices=("start", "stop", "status", "rotate-token"))
     parser.add_argument("--project", default="vela-personal")
     parser.add_argument("--state-root", type=Path, default=default_state())
     parser.add_argument("--models", type=Path, default=os.environ.get("VELA_MODELS") or None,
@@ -136,6 +158,8 @@ def main():
     with exclusive_operation(directory):
         if args.action == "stop":
             subprocess.run([*cmd, "stop"], check=True)
+            return
+        if args.action == "rotate-token" and not rotate_token(directory, cmd, args.project, args.port):
             return
         models = args.models or args.state_root / "models"
         legacy = BACKEND.parent / ".bench-env"
@@ -191,8 +215,7 @@ def main():
             raise
         if recovering:
             write_private(profile, config)
-        client = {"VELA_MEMORY_URL": f"http://127.0.0.1:{config['port']}", "VELA_MEMORY_TOKEN": config["token"]}
-        write_private(directory / "client.json", client)
+        write_client(directory, config)
         print(f"Memory API ready on 127.0.0.1:{config['port']} using database {database}. Flutter settings: {directory / 'client.json'}")
 
 
