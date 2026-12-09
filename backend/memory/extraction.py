@@ -146,7 +146,8 @@ def extract(turns, day, propose, *, current_practice_date=None, practice_terms=(
     changes = {}
 
     def put(subject, field, value):
-        changes[subject.casefold(), field, value if field == "used_expression" else None] = (subject, field, value)
+        expression_key = value.casefold() if field == "used_expression" else None
+        changes[subject.casefold(), field, expression_key] = (subject, field, value)
 
     # Keep terminal questions distinct from declarative statements. A user may
     # still demonstrate an English expression by asking a question.
@@ -216,7 +217,7 @@ def extract(turns, day, propose, *, current_practice_date=None, practice_terms=(
             ) and not re.search(r"\b(?:old|former|previous|was)\b|前任|以前|曾经", sentence, re.I):
                 if value.casefold() in quote.casefold() and value.casefold() not in {"i", "me", "user", "she", "he"}:
                     put("user", field, value)
-            elif (field == "used_expression" and value.casefold() in targets
+            elif (field == "used_expression" and value.casefold() in unresolved
                   and not TERM_QUESTION.search(sentence)
                   and value.casefold() in quote.casefold() and 1 < len(value.split()) <= 6):
                 put("user", field, value)

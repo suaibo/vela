@@ -164,6 +164,12 @@ $copyDir = Join-Path 'E:\VelaCopies' (Get-Date -Format 'yyyyMMdd-HHmmss')
 
 复跑命令为 `.bench-env/Scripts/python.exe -B backend/eval/transcript_boundary.py`。该测试只对合成数据启用 SQL 参数日志。测试范围是 Vela 写入服务和 PostgreSQL，第三方模型供应商的数据处理仍按各自服务约定。
 
+## 同一短语的多种大小写
+
+一场会话里，设备词库含 `Rain Check`、`RAIN CHECK`，助手教过 `rain check`，用户随后造句并提到 Rita 住 York。旧提取器按原拼写产生两个以上观测，写库时却得到同一个事件 ID，实测 HTTP 500，住址也随整场回滚。现在提取阶段与数据库沿用相同的大小写折叠规则，模型提出的大小写变体不会覆盖已有造句证据。只统一同一话轮的事实身份，第二场亲自使用仍产生带新来源的独立观测。[Python casefold](https://docs.python.org/3/library/stdtypes.html#str.casefold) · [实体归一化 skill](https://www.skills.sh/vaquarkhan/data-engineering-agent-skills/master-data-and-entity-resolution)
+
+同批复测返回 200，保存两条事实、两个向量、一条教学线索和一份回执。原样重发返回相同回执，下一场使用大写短语后，历史可取回两次使用，Rita 的住址仍可查。已有历史无需迁移。[回归脚本](../backend/eval/write_recovery.py)
+
 ## 待本人决定或参与
 
 - 真机跨设备常用的连接方式：Windows 主机开机时使用本地服务，或在需要时启动 GCP VM。先按零新增费用验证本机链路，公网部署等待决定。
