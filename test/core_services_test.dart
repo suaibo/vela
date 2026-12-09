@@ -734,6 +734,14 @@ void main() {
       }
       await caption(clinic);
       await advance();
+      await caption(gap, finished: false);
+      await call('withdrew-before-finishing');
+      await caption(' Never mind, I finally booked it.');
+      expect(await response('withdrew-before-finishing'), {'status': 'no_request'});
+      expect(contexts.last, isNull);
+      await advance();
+      await caption(clinic);
+      await advance();
       await caption(story);
       await call('normal-story');
       expect(await response('normal-story'), {'status': 'no_request'});

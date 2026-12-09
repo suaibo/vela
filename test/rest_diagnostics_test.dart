@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -30,6 +31,15 @@ Future<String> chat(
 );
 
 void main() {
+  test('use the final wording request after speaker revisions', () async {
+    final cases = jsonDecode(await File('backend/eval/wording-revisions.json').readAsString()) as List;
+    final failures = <String>[];
+    for (final row in cases) {
+      final policy = GeminiRestService.policyForTextTurn('Vela', row[1] as String);
+      if (policy.contains('missing fragment ONLY') != (row[2] != null)) failures.add(row[0] as String);
+    }
+    expect(failures, isEmpty, reason: '${cases.length - failures.length}/${cases.length} correct');
+  });
   test('only an explicit personal word search gets a one-turn completion prompt', () async {
     final policies = <String>[];
     final service = GeminiRestService(client: MockClient((request) async {

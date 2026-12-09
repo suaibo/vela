@@ -17,7 +17,19 @@ abstract final class PromptBuilder {
       r'问(?:过|我|了)|不用|不需要|别人问|他问|她问|\b(?:asked|asks|said|says|no need)\b',
       caseSensitive: false,
     );
-    final ownWords = text.replaceAll(RegExp(r'''“[^”]*”|"[^"]*"|「[^」]*」'''), ' ');
+    final visible = text.replaceAll(RegExp(r'''“[^”]*”|"[^"]*"|「[^」]*」|‘.*?’(?![a-zA-Z])|(?<![a-zA-Z])'.+?'(?![a-zA-Z])'''), ' ');
+    final withdrawal = RegExp(
+      r'(?:^|[，,。.!?！？;；—–\n])\s*(?:(?:哦|啊|actually|oh|wait)[，, ]+)?'
+      r'(?:算了|不用了|我想起来了|我知道怎么说了|never\s?mind|forget it|i remember the word now)'
+      r'(?=\s*(?:$|[，,。.!?！？;；—–]))(?!\s*[,，]?\s*(?:(?:用)?(?:英语|英文))?怎么(?:说|接))',
+      caseSensitive: false,
+    );
+    final reportEnd = RegExp(r'(?:\b(?:said|says|wrote|replied|texted)|[他她]说|写道|原话是)\s*$', caseSensitive: false);
+    var cut = 0;
+    for (final change in withdrawal.allMatches(visible)) {
+      if (!reportEnd.hasMatch(visible.substring(0, change.start))) cut = change.end;
+    }
+    final ownWords = visible.substring(cut);
     for (final clause in ownWords.split(RegExp(r'[。！？!?;；]|\bbut\b|但是|不过', caseSensitive: false))) {
       final cue = request.firstMatch(clause);
       if (cue == null || !gap.hasMatch(clause) ||
@@ -46,7 +58,8 @@ abstract final class PromptBuilder {
           'Give them room to talk. After a short pause, continue the same thought. '
           'Use everyday English by default, including when they tell a story in Chinese.')
       ..writeln('If the learner explicitly asks you to finish their sentence, say just the missing English words '
-          'in the form that fits and let them continue. When they tell you something that happened, '
+          'in the form that fits and let them continue. If they change the requested expression, help with the last one. '
+          'If they withdraw the request or say they found the words, follow their story. When they tell you something that happened, '
           'ask about their experience. Let them tell you their reasons.')
       ..writeln('Work a selected word into your own ordinary reply when it fits the current topic. '
           'For example, in a discussion about changing shifts, “How do you adapt when your shifts change?” '

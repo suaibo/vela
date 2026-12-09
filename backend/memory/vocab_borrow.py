@@ -20,24 +20,37 @@ UNSUITABLE = re.compile(r"^(?:how|what|why|when|where|who|could you|did you|do y
 
 
 CLAUSE_BREAK = re.compile(r"[。.!?！？;\n；]|\bbut\b|不过|但是", re.I)
+WITHDRAWAL = re.compile(
+    r"(?:^|[，,。.!?！？;；—–\n])\s*(?:(?:哦|啊|actually|oh|wait)[，, ]+)?"
+    r"(?:算了|不用了|我想起来了|我知道怎么说了|never\s?mind|forget it|i remember the word now)"
+    r"(?=\s*(?:$|[，,。.!?！？;；—–]))(?!\s*[,，]?\s*(?:(?:用)?(?:英语|英文))?怎么(?:说|接))", re.I)
+REPORT_END = re.compile(r"(?:\b(?:said|says|wrote|replied|texted)|[他她]说|写道|原话是)\s*$", re.I)
 
 
 def direct_request(text):
     text = text.replace("...", "…")
     visible = QUOTED.sub(lambda q: " " * len(q[0]), text).replace("’", "'")
+    # A quoted or reported cancellation belongs to the other speaker.
+    cut = 0
+    for change in WITHDRAWAL.finditer(visible):
+        if not REPORT_END.search(visible[:change.start()]):
+            cut = change.end()
+    text, visible = text[cut:], visible[cut:]
+    active = None
+    background_start = 0
     start = 0
     for boundary in [*CLAUSE_BREAK.finditer(visible), None]:
         end = boundary.start() if boundary else len(text)
         clause = visible[start:end]
-        cue = REQUEST.search(clause)
-        if cue:
+        for cue in REQUEST.finditer(clause):
             before, after = clause[:cue.start()], clause[cue.end():]
             mixed = not cue["bare"] or re.search(r"[a-z]", before, re.I)
             reported = REPORTED.search(before.lower()) or RELAY.search(clause) or re.search(r"是.{1,6}问的", after)
             if mixed and not reported and not DENIED.search(clause):
-                return text[start:start + cue.start()], text[start + cue.end():end], text[:start]
+                active = text[start:start + cue.start()], text[start + cue.end():end], text[background_start:start]
+                background_start = end
         start = boundary.end() if boundary else end
-    return None
+    return active
 
 
 def requests_wording(text):

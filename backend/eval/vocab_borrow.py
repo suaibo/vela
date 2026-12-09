@@ -1,7 +1,11 @@
 """Verify phrase offers, abstentions, and opt-in saving through the session API."""
 from datetime import datetime, timedelta, timezone
+import json
 import os
+from pathlib import Path
 from secrets import token_urlsafe
+import sys
+from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -66,5 +70,49 @@ def exercise(db):
         print(f"PASS: {len(CASES)}/{len(CASES)} explicit requests and controls, {len(offers)} candidates; save, replay, existing preference, dismiss, deletion")
 
 
-if __name__ == "__main__":
+def revised_requests(db, baseline=False):
+    cases = json.loads(Path(__file__).with_name("wording-revisions.json").read_text(encoding="utf8"))
+    replies = {"拖着没去": "Putting it off", "拖延": "Putting it off", "喘口气": "Catch my breath",
+               "排队": "Wait in line", "算了": "Never mind", "我想起来了": "I remember now"}
+    os.environ.update(VELA_MEMORY_TOKEN=token_urlsafe(), VELA_MODELS=str(ROOT / ".bench-env"))
+    at = datetime.now(timezone.utc)
+    routing = saved = 0
+    with TestClient(app, headers={"Authorization": "Bearer " + os.environ["VELA_MEMORY_TOKEN"]}) as client:
+        for label, text, meaning in cases:
+            reply = replies.get(meaning, "Putting it off")
+            with patch("memory.vocab_borrow.complete_text", return_value=reply) as model:
+                hint = client.post("/v1/vocab/wording", json={"utterance": text})
+                hint.raise_for_status()
+                if meaning is None:
+                    valid = not model.called and hint.json()["status"] == "no_request"
+                else:
+                    prompt = model.call_args.args[0][-1]["content"] if model.called else ""
+                    valid = model.call_count == 1 and ("(" + meaning + ")") in prompt
+                routing += valid
+            sid = str(uuid4())
+            payload = {"turns": [{"role":"user", "text":text, "at":at.isoformat()},
+                                {"role":"assistant", "text":reply + "?", "at":(at+timedelta(seconds=2)).isoformat()}]}
+            client.put("/v1/sessions/" + sid, json=payload).raise_for_status()
+            response = client.get("/v1/vocab/borrowed", params={"session_id":sid})
+            response.raise_for_status()
+            correct_offer = [r["fragment"] for r in response.json()["items"]] == ([reply] if meaning else [])
+            saved += correct_offer
+            if not valid or not correct_offer:
+                print(ascii(label), "routing", valid, "offer", correct_offer)
+    print(f"revised request: current meaning or no inference {routing}/{len(cases)}, offer eligibility {saved}/{len(cases)}")
+    if not baseline:
+        assert routing == saved == len(cases)
+        with TestClient(app, headers={"Authorization": "Bearer " + os.environ["VELA_MEMORY_TOKEN"]}) as client:
+            changed = next(text for _, text, meaning in cases if meaning == "喘口气")
+            response = client.post("/v1/vocab/wording", json={"utterance": changed})
+            response.raise_for_status()
+            fragment = response.json().get("fragment", "").lower()
+            print("local model after changing the request:", ascii(fragment))
+            assert fragment in {"catch my breath", "take a breath", "take a deep breath"}
+
+
+if __name__ == "__main__" and "--revisions-baseline" in sys.argv:
+    run(lambda db: revised_requests(db, baseline=True))
+elif __name__ == "__main__":
     run(exercise)
+    run(revised_requests)

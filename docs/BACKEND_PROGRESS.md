@@ -48,6 +48,10 @@
 
 ### 聊天中借半句
 
+**一句话里撤回或改问。** “I kept… 拖着没去，怎么说？算了，我想起来了。”现在返回 `no_request`，跳过本机模型，会后也不产生待收短语。若接着明确改问“喘口气，用英语怎么接？”，服务只把“喘口气”交给模型，本机 Qwen 实际给出 “take a deep breath”。引用别人说的 “never mind” 或明确问“算了”用英语怎么说，都能保留本人的真实求助。文字提示、适合携带上轮话题的 Live 请求和会后收词按同一批 16 句验证。模型输入或跳过推理从 8/16 到 16/16，文字提示与会后原话留存各从 10/16 到 16/16。正常控制器另测工具先到、本人随后才补完撤回字幕，最终回包为 `no_request`。这些是明确措辞上的结果，真实模型是否接回故事仍待验证。[Google 的一步纠正](https://developers.google.com/assistant/conversation-design/confirmations) · [共享样例](../backend/eval/wording-revisions.json)
+
+原有 15 个收词场景通过。实际 Flutter HTTP 集成 13/13 通过。第一次并行测试时，另一道缺少话题背景的“拖着没去”曾产生错误的 “dragging myself”；原版和新版提取出的输入一致，随后串行复跑返回 “putting off going”。用前一小句 “I knew I should go” 当额外背景也曾得到错答，因此仍将小模型的译词质量单独记录。[接口测试](../backend/eval/vocab_borrow.py) · [Live 回归](../test/core_services_test.dart)
+
 **从工具回包到会后原句。** 先前的词汇 WebSocket 短测只带通话提示词。本轮按 Google Live 的函数协议，在正常控制器上核对服务端调用 ID、个人服务返回的片段、后续回复的字幕与非静音音频，以及 PostgreSQL 里的会后归属。两场都把 `put off` 设为目标词，打字输入三轮相同结构的话，本机模型实际生成短答。体检场借到 “putting it off”，挪椅子场借到 “moving it backwards”。每场工具调用数依次为 0、1、0，第三轮接回原话题。每场各留一条与实际回复一致的待收表达，本人使用原句为零。回放对端控制工具调用时机，并提供字幕与合成音频。它验证了数据能走完整条路，真实 Gemini 的选择、口语自然度和麦克风识别仍待真机检验。[Google Live 工具调用](https://ai.google.dev/gemini-api/docs/live-tools) · [通话用例](../backend/eval/wording_live_test.dart)
 
 复跑两场本机用例用 `.bench-env/Scripts/python.exe -B backend/eval/client_smoke.py --wording-probe replay`。真实项目入口为 `--wording-probe google-free-project --topic checkup` 或 `--topic chair`，每次只测一场，每场三轮合成文字。此入口记录模型是否调用、回包后是否有声、是否给出贴合的短答，以及会后待收表达。缺少密钥的入口已实测，会在建立连接前退出；项目是否零自费仍需另行确认。
