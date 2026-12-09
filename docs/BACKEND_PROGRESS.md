@@ -8,6 +8,8 @@
 
 同一工作树的既有 Flutter → FastAPI → PostgreSQL 集成测试另跑 **14/14**，包括跨通话取回搭档住址、只有完整确认才保存更名、回包丢失后重开核对，以及原句与借词归属。完整发布回归安排在部署和恢复工作完成后的固定候选上。
 
+2026-12-10 固定了 Linux 发布镜像的直接及间接 Python 依赖。旧构建在新主机上仍会重新选择间接包版本。按已测容器的 `pip freeze` 固定 33 个版本，构建阶段执行 `pip check`。在干净发布目录重新从包索引安装依赖并启动镜像，全部 33 个实际版本与清单一致，带令牌的就绪检查通过。清单适用于当前测试的 Linux x86-64、Python 3.11 容器；宿主 Windows 上的开发依赖单独安装。清单固定版本，尚未锁定每个 wheel 的文件哈希。[pip 的可重复安装方案](https://pip.pypa.io/en/stable/topics/repeatable-installs/) · [发布依赖](../backend/requirements-linux.lock) · [安装与就绪验收](../backend/eval/model_assets.py)
+
 目标是让 Windows 和 Android 的真实会话能共享用户确认或明确表达的事实，保留来源与变更历史；遇到记不清的事，允许回答不知道。长期记忆不存录音、逐字稿。语音延迟与识别质量按用户要求暂缓排查。
 
 ## 2026-12-09 恢复开发

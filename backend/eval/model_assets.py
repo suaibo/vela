@@ -75,6 +75,12 @@ def deployment(root, online):
         with build_opener(ProxyHandler({})).open(request, timeout=12) as result:
             assert json.load(result) == {"database": True, "extraction": True, "embedding": True}
         assert not (release.parent / ".bench-env").exists()
+        installed = subprocess.check_output([*compose, "exec", "-T", "api", "python", "-m", "pip",
+                                             "--no-cache-dir", "freeze"], env=env, text=True)
+        lock = (release / "requirements-linux.lock").read_text(encoding="utf8").splitlines()
+        expected = {line for line in lock if line and not line.startswith("#")}
+        assert set(installed.splitlines()) == expected, "Installed packages differ from the release lock"
+        print(f"PASS: {len(expected)} installed packages match the production image lock", flush=True)
         print("PASS: production files started with prepared assets, no .bench-env, authenticated readiness passed", flush=True)
     finally:
         subprocess.run([*compose, "down", "--volumes", "--rmi", "local"], env=env, check=True)

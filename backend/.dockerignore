@@ -1,5 +1,6 @@
 *
 !requirements.txt
+!requirements-linux.lock
 !memory/
 !memory/**
 !migrations/
