@@ -559,6 +559,8 @@ void main() {
 
   group('GeminiLiveService auto-resume & GeminiRestService HTTP diagnostics', () {
     test('a shared vocabulary plan stays fixed until the call is saved', () async {
+      const url = String.fromEnvironment('VELA_TEST_MEMORY_URL');
+      const token = String.fromEnvironment('VELA_TEST_MEMORY_TOKEN', defaultValue: 'owner');
       final rows = <String, Map<String, dynamic>>{};
       List<dynamic>? submitted;
       final socket = _FakeWebSocketChannel();
@@ -567,7 +569,8 @@ void main() {
         audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()),
         liveService: GeminiLiveService(channelFactory: (_) => socket),
         restService: GeminiRestService(client: MockClient((_) async => http.Response('', 503))),
-        memoryBackend: MemoryBackend(baseUrl: 'http://localhost', token: 'owner', client: MockClient((request) async {
+        memoryBackend: MemoryBackend(baseUrl: url.isEmpty ? 'http://localhost' : url, token: token,
+            client: url.isNotEmpty ? null : MockClient((request) async {
           final path = request.url.pathSegments;
           if (path.contains('sessions')) {
             submitted = jsonDecode(request.body)['practice_terms'] as List;
@@ -596,7 +599,15 @@ void main() {
       expect(controller.activeTodayVocab, isEmpty);
       await controller.sendUserMessage('We can sustain this pace.');
       await controller.endSession();
-      expect(submitted, ['sustain']);
+      if (url.isEmpty) {
+        expect(submitted, ['sustain']);
+      } else {
+        final reader = MemoryBackend(baseUrl: url, token: token);
+        addTearDown(reader.close);
+        final item = (await reader.vocabularyTargets()).singleWhere((word) => word.word == 'sustain');
+        expect(item.activeToday, isFalse);
+        expect(item.spokenCount, 1);
+      }
     });
     for (final ending in ['new call', 'new call error', 'newer turn', 'same turn']) {
       test('REST fallback binds its result to the originating turn ($ending)', () async {

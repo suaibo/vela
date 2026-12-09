@@ -77,7 +77,7 @@ def run(voice_probe=None, language="zh", stop_after="cue"):
                     config.write_text(json.dumps(settings), encoding="utf8")
                     targets = (["backend/eval/long/live_provider_test.dart"] if voice_probe else
                                ["test/core_services_test.dart", "test/memory_recovery_test.dart", "--name",
-                                "personal memory saves once|personal backend asks|spoken clarification saves|"
+                                "a shared vocabulary plan stays fixed|personal memory saves once|personal backend asks|spoken clarification saves|"
                                 r"reads a matching receipt|REST fallback binds .* \(new call\)$"])
                     result = subprocess.run([shutil.which("flutter.bat") or "flutter", "test", "--no-pub",
                                              "--reporter", "expanded", f"--dart-define-from-file={config}",
@@ -92,7 +92,9 @@ def run(voice_probe=None, language="zh", stop_after="cue"):
                     print("Stale reply teaching records:", leaked, flush=True)
                     result.check_returncode()
                     assert leaked == 0
-                    assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 11
+                    assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 12
+                    assert db.execute("""SELECT term, used_sessions, planned_sessions FROM vela.vocab_progress
+                                      WHERE term='sustain'""").fetchone() == ("sustain", 1, 1)
                     assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 34
                     recovered = db.execute("""SELECT e.fact_value, r.saved FROM vela.fact_event e
                         JOIN vela.session_receipt r ON r.session_id=e.source_session_id
