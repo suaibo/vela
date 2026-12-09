@@ -17,7 +17,7 @@ def database_ready():
         db.execute("""SELECT e.fact_key, v.embedding <=> v.embedding, s.request_hash, s.submission_digest, t.term
                       FROM vela.fact_event e JOIN vela.fact_embedding v USING(event_id)
                       CROSS JOIN vela.session_receipt s CROSS JOIN vela.taught_term t LIMIT 0""")
-        db.execute("""SELECT p.used_sessions, h.planned, e.sentence, e.revision, b.fragment, b.saved, r.due_at
+        db.execute("""SELECT p.used_sessions, h.planned, e.sentence, e.revision, e.assistant_first, b.fragment, b.saved, r.due_at
                       FROM vela.vocab_progress p CROSS JOIN vela.vocab_practice h
                       CROSS JOIN vela.vocab_example e CROSS JOIN vela.vocab_borrow b
                       CROSS JOIN vela.vocab_review r LIMIT 0""")

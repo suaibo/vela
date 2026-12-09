@@ -50,8 +50,8 @@ def learner_question(text, term_match):
 
 
 def assistant_observation(sentence, term_match):
-    contextual = teaching = False
-    for hit in term_match.finditer(sentence):
+    contextual = teaching = first_contextual = False
+    for index, hit in enumerate(term_match.finditer(sentence)):
         before, after = sentence[:hit.start()], sentence[hit.end():]
         at_head = not WORDS.findall(before) or before.strip(" ,") in {"here", "in this context"}
         label = WORD_LABEL.search(before)
@@ -62,9 +62,10 @@ def assistant_observation(sentence, term_match):
                 GLOSS.match(after) and (at_head or label or before.rstrip().endswith(('"', "'", "“", "‘")))):
             teaching = True
         elif not label and not GLOSS_REPLY.match(sentence) and len(WORDS.findall(sentence)) >= len(WORDS.findall(hit[0])) + 2:
-            if not any(q.start() <= hit.start() < q.end() for q in QUOTED.finditer(sentence)):
+            if not QUOTING.search(before) and not any(q.start() <= hit.start() < q.end() for q in QUOTED.finditer(sentence)):
                 contextual = True
-    return contextual, teaching
+                first_contextual |= index == 0
+    return contextual, teaching, first_contextual
 
 
 SENTENCES = re.compile(r"[^.!?。！？；;\r\n]+(?:[.!?。！？；;]+[”’」\"]?)?")
@@ -85,9 +86,10 @@ class Example:
     kind: str
     sentence: str
     topic: str | None
+    assistant_first: bool | None
 
 
-def observe(turns, term):
+def observe(turns, term, *, complete_call=True):
     match = term_pattern(term)
     heard = asked = repeated = used = contextual = teaching = False
     previous_named_question = False
@@ -95,15 +97,18 @@ def observe(turns, term):
     preceding_cue = False
     examples = {}
     last_topic = None
-    for turn in turns:
+    mentioned = False
+    for index, turn in enumerate(turns):
+        first_hit = None if mentioned else match.search(turn.text)
+        mentioned |= first_hit is not None
         text = turn.text.lower().replace("’", "'")
         spans = list(SENTENCES.finditer(turn.text))
         sentences = [s[0].strip() for s in spans]
         visible = QUOTED.sub(lambda q: " " * len(q[0]), turn.text)
         topic = topic_for(turn.text)
-        def remember(kind, sentence):
+        def remember(kind, sentence, assistant_first=None):
             if len(sentence) <= 240 and kind not in examples:
-                examples[kind] = Example(turn.at, turn.role, kind, sentence, topic or last_topic)
+                examples[kind] = Example(turn.at, turn.role, kind, sentence, topic or last_topic, assistant_first)
 
         if turn.role == "assistant":
             if previous_named_question and GLOSS_REPLY.match(text):
@@ -111,12 +116,20 @@ def observe(turns, term):
             previous_named_question = False
             for span, original in zip(spans, sentences):
                 sentence = original.lower()
-                in_context, explained = assistant_observation(sentence, match)
+                in_context, explained, first_contextual = assistant_observation(sentence, match)
                 in_context = in_context and bool(match.search(visible, span.start(), span.end()))
                 contextual |= in_context
                 teaching |= explained
                 if in_context:
-                    remember("assistant_use", original)
+                    first = None
+                    if complete_call:
+                        tied = ((index > 0 and turns[index - 1].at == turn.at)
+                                or (index + 1 < len(turns) and turns[index + 1].at == turn.at))
+                        if not tied:
+                            first = bool(first_hit and span.start() <= first_hit.start() < span.end()
+                                         and match.match(visible, first_hit.start())
+                                         and first_contextual)
+                    remember("assistant_use", original, first)
             last_model_sentences = {" ".join(WORDS.findall(s.lower())) for s in sentences if match.search(s)}
             for quote in QUOTED.findall(turn.text.lower()):
                 if match.search(quote):
@@ -169,7 +182,7 @@ def record_practice(db, session_id, turns, terms):
         planned = term in keys
         if not planned and head_forms(term).isdisjoint(user_tokens):
             continue
-        flags, examples = observe([t for t in ordered if t.at >= created], term)
+        flags, examples = observe([t for t in ordered if t.at >= created], term, complete_call=ordered[0].at >= created)
         if not planned and not any(e.role == "user" for e in examples):
             continue
         db.execute("""INSERT INTO vela.vocab_practice
@@ -191,5 +204,6 @@ def record_practice(db, session_id, turns, terms):
 
         excerpts.sort(key=priority)
     for term, e in excerpts[:MAX_EXAMPLES]:
-        db.execute("""INSERT INTO vela.vocab_example(term,session_id,spoken_at,role,kind,sentence,topic)
-                      VALUES (%s,%s,%s,%s,%s,%s,%s)""", (term, session_id, e.at, e.role, e.kind, e.sentence, e.topic))
+        db.execute("""INSERT INTO vela.vocab_example(term,session_id,spoken_at,role,kind,sentence,topic,assistant_first)
+                      VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+                   (term, session_id, e.at, e.role, e.kind, e.sentence, e.topic, e.assistant_first))

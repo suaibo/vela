@@ -52,6 +52,9 @@ def check_memory_schema(container, database):
             IF '014_vocab_borrow.sql' = ANY(applied) THEN
                 PERFORM term, fragment, offered_at, saved FROM vela.vocab_borrow LIMIT 0;
             END IF;
+            IF '015_vocab_assistant_first.sql' = ANY(applied) THEN
+                PERFORM assistant_first FROM vela.vocab_example LIMIT 0;
+            END IF;
         END $$;
     """
     subprocess.run(command(container, "psql", database, "-XAt", "-v", "ON_ERROR_STOP=1",

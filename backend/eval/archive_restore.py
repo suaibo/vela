@@ -182,6 +182,8 @@ def exercise(db):
                     assert client.post("/v1/recall", json={"question": "Mae"}).json()["evidence"]
                     assert client.put(path, json=body).json() == response.json()
                     assert client.get("/v1/vocab/targets/commute/practice").json()["items"] == progress
+                    example = client.get("/v1/vocab/targets/commute/examples").json()["items"][0]
+                    assert example["assistant_first"] is True and example["session_id"] == vocab_call.rsplit("/", 1)[1]
                     assert client.get("/v1/vocab/plan").json()["items"][0]["chat_gloss_zh"] == "通勤"
                     assert client.put(review_path + review, json=rating).json() == original_review.json()
                     client.put(vocab_call, json=practice).raise_for_status()
