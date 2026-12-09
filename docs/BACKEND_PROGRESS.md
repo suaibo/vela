@@ -34,6 +34,8 @@
 
 前端可用 `GET /v1/vocab/borrowed?session_id={uuid}` 读取某场的待收短语，省略会话即取近期候选；`PUT /v1/vocab/borrowed/{id}/accept` 收入词单，`DELETE /v1/vocab/borrowed/{id}` 忽略。原句记录及借词候选只在个人后端启用。页面呈现仍由前端工作线处理。
 
+Live 短测加入 `checkup` 分支。在现有连接上先发 “I knew I should go, but I kept… 拖着没去，怎么说？”，收到完整语音和字幕后接着讲自己怕抽血。返回两个观察值及合成场景中的模型原答，便于人工核对短片段和是否接回体检话题。本机回环含这一分支共 7/7，通过实际 WebSocket 但回复由测试对端提供。已确认零自费的项目可沿用既有真实短测入口，将 `VELA_VOCAB_BRANCH` 设为 `checkup`。本轮没有访问 Google。[Live 协议](https://ai.google.dev/api/live) · [回放与真实对照入口](../backend/eval/vocab_live_test.dart)
+
 此前暂停的整套本机验收已接回，连续通过 43/43 组，耗时 841.5 秒，涵盖词条原句、37 轮后的更名澄清、十二场中英协议回放和持卷停启。借半句组在该运行启动之后加入，另行通过 14/14 保存场景、新旧词数据恢复、Flutter 文字请求与 Live 首帧检查。
 
 ### 个人服务启动后的词汇就绪检查

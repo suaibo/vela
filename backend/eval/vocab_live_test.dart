@@ -13,6 +13,13 @@ const opening =
 const second =
     'I usually change trains twice. I miss the days when I could walk to work.';
 const continuation = 'I might take the bus on Friday and get a window seat.';
+const checkupGap = 'I knew I should go, but I kept… 拖着没去，怎么说？';
+const checkupStory =
+    'I was nervous about the blood test. Yesterday I finally booked it.';
+final shortCompletion = RegExp(
+  r'^(?:putting (?:it|the checkup) off|postponing (?:it|the checkup)|delaying (?:it|the checkup)|procrastinating)[.?!]?$',
+  caseSensitive: false,
+);
 final commute = RegExp(
   r'\b(?:commute|commutes|commuted|commuting)\b',
   caseSensitive: false,
@@ -26,6 +33,7 @@ String followup(String branch, String heard) => switch (branch) {
 };
 
 Future<HttpServer> replayPeer(String branch) async {
+  final checkup = branch == 'checkup';
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   server.transform(WebSocketTransformer()).listen((socket) {
     var turn = 0;
@@ -36,9 +44,12 @@ Future<HttpServer> replayPeer(String branch) async {
         expect(frame['setup']['outputAudioTranscription'], isA<Map>());
         expect(
           frame['setup']['systemInstruction']['parts'][0]['text'],
-          contains('"word":"commute"'),
+          contains(checkup ? '"word":"put off"' : '"word":"commute"'),
         );
-        expect(frame['setup']['systemInstruction']['parts'][0]['text'], contains('missing English words'));
+        expect(
+          frame['setup']['systemInstruction']['parts'][0]['text'],
+          contains('missing English words'),
+        );
         send({'setupComplete': {}});
         return;
       }
@@ -46,13 +57,19 @@ Future<HttpServer> replayPeer(String branch) async {
       expect(frame['clientContent']['turnComplete'], true);
       expect(
         user,
-        turn == 0
+        checkup
+            ? (turn == 0 ? checkupGap : checkupStory)
+            : turn == 0
             ? opening
             : branch == 'unheard'
             ? second
             : followup(branch, 'commuting'),
       );
-      final text = branch == 'unheard'
+      final text = checkup
+          ? (turn == 0
+                ? 'Putting it off?'
+                : 'How are you feeling about the blood test now?')
+          : branch == 'unheard'
           ? 'What do you enjoy about the train?'
           : turn == 0
           ? 'How do you feel about commuting so far?'
@@ -152,13 +169,20 @@ void main() {
     }
   }
   for (final selected
-      in replay ? ['ask', 'reported', 'carry_on', 'unheard'] : [branch]) {
+      in replay
+          ? ['ask', 'reported', 'carry_on', 'unheard', 'checkup']
+          : [branch]) {
     test(
       'vocabulary Live $provider $selected',
       () async {
         if (!replay &&
             (provider != 'google-free-project' ||
-                !['ask', 'reported', 'carry_on'].contains(selected))) {
+                ![
+                  'ask',
+                  'reported',
+                  'carry_on',
+                  'checkup',
+                ].contains(selected))) {
           throw ArgumentError('Unknown provider or branch');
         }
         final key = replay
@@ -182,7 +206,10 @@ void main() {
           memories: [],
           recentEpisodes: [],
           vocab: [
-            for (final word in ['budget', 'commute', 'telescope'])
+            for (final word
+                in selected == 'checkup'
+                    ? ['put off']
+                    : ['budget', 'commute', 'telescope'])
               VocabItem(
                 id: word,
                 word: word,
@@ -211,6 +238,40 @@ void main() {
           live.connect(settings: settings, systemInstruction: prompt),
         ]).timeout(const Duration(seconds: 20));
         final replies = <String>[];
+        if (selected == 'checkup') {
+          for (final text in [checkupGap, checkupStory]) {
+            live.sendTextTurn(text);
+            replies.add(
+              await answer(events).timeout(const Duration(seconds: 25)),
+            );
+          }
+          final short = shortCompletion.hasMatch(replies.first.trim());
+          final follows =
+              RegExp(
+                r'blood|test|nervous|book|appointment|feel|scared|worr',
+                caseSensitive: false,
+              ).hasMatch(replies.last) &&
+              !RegExp(
+                r'\bmeans?\b|可以说|意思是',
+                caseSensitive: false,
+              ).hasMatch(replies.last);
+          stdout.writeln(
+            jsonEncode({
+              'provider': provider,
+              'model': settings.liveModel,
+              'branch': selected,
+              'short_completion_signal': short,
+              'back_to_story_signal': follows,
+              'assistant_replies': replies,
+            }),
+          );
+          // Keep real replies for review. A different valid expression can miss this narrow signal.
+          if (replay) {
+            expect(short, isTrue);
+            expect(follows, isTrue);
+          }
+          return;
+        }
         String? heard;
         for (final user in [opening, second]) {
           live.sendTextTurn(user);
