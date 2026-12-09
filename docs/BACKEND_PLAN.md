@@ -25,11 +25,11 @@
 
 **现在即可并行接页面。** 后端提供事实、词条原句、借词和回执的接口及真实样例。Flutter 已能连接个人服务、读取共享目标词和提交会话。记忆页当前展示本机数据，词汇页还需接入原句与借词列表。前端接好后用两个设备核对同一条事实、词条、来源和回执。页面可提前开发，最终产品签收须使用同一服务与正式设备包。
 
-**目标环境还缺的交付条件。** 2026-12-10 只读检查确认这台 Windows 的 C、D 盘都是磁盘 0 的分区。双份文件放在 C、D 只能演练误删恢复。抵御整盘故障需本人指定另一物理盘或受保护的独立备份位置，并确定能接受丢失多久的数据。Windows 构建机还需 Flutter 可识别的 Visual Studio C++ 工具链；Android 现有本机候选 APK 使用调试证书，正式包需由持有人使用长期签名密钥构建。两者应在预约实机联调前落实。
+**目标环境还缺的交付条件。** 这台 Windows 的 C、D 盘都是磁盘 0 的分区。抵御整盘故障需本人指定另一物理盘或受保护的独立备份位置，并确定能接受丢失多久的数据。Windows 构建机还需 Flutter 可识别的 Visual Studio C++ 工具链。Android 已验证持有人签名与离线签名两条出包路径。当前留存的 release APK 是供离线签名的未签名包。正式设备签收前需持有人签名并核对证书指纹。[Android 出包步骤与实测](BACKEND_PROGRESS.md#android-发布签名)
 
 **正式联调的前置条件。** Windows 和 Android 的记忆页要能显示同一服务的事实、原句与回执；个人服务令牌可替换和清除。用个人配置生成的开发包仅用于本地验证。发布包由本人在运行时提供个人凭据，或从受保护的设备配置读取；退出或移除配置后重开应无法继续访问。若批准设备自带 Google 密钥，交接验收需验证普通设置导出和日志均不含密钥，清除或迁移旧明文设置后仍能按选定方式通话。Android 可使用 Keystore 保护加密密钥，Windows 可用当前用户范围的 DPAPI。若选择由主机代管 Google 密钥，前端需对接新的授权流程，主机停机期间也会影响通话授权。[Android Keystore](https://developer.android.com/privacy-and-security/keystore) · [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) · [Gemini API 密钥](https://ai.google.dev/gemini-api/docs/api-key)
 
-**两端接入的待决定项。** 如果选择现有 Windows 主机，可复用 Tailscale Serve 把主机的 `http://127.0.0.1:56441` 转成个人网络内的 HTTPS 地址，数据库和模型仍只在 Compose 网络内。2026-12-10 只读核对显示本机 Tailscale 1.98.10 正在运行，状态中未列出证书域名，ADB 没有连接设备。选此方案后由本人确认网络成员、设备访问规则及启用 HTTPS 证书；设备名会进入公开的证书透明度日志。在主机先执行 `tailscale serve status` 确认既有用途，再选择空闲的 HTTPS 端口做联调。手机仅接收服务 HTTPS 地址和个人访问令牌。验收用正常受信的证书，手机关闭 Wi-Fi 后读出 Windows 刚写入的词条，换过令牌后旧值应得到 401。确认云端费用前可完全在个人主机推进。[Serve 的接入要求](https://tailscale.com/docs/features/tailscale-serve) · [证书域名的公开范围](https://tailscale.com/kb/1153/enabling-https)
+**两端接入的待决定项。** 如果选择现有 Windows 主机，可复用 Tailscale Serve 把主机的 `http://127.0.0.1:56441` 转成个人网络内的 HTTPS 地址，数据库和模型仍只在 Compose 网络内。2026-12-10 最近一次主机核对显示 Tailscale 报告 `NoState`，证书域名数为 0，ADB 在线设备数为 0。选此方案后由本人确认网络成员、设备访问规则及启用 HTTPS 证书；设备名会进入公开的证书透明度日志。在主机先执行 `tailscale serve status` 确认既有用途，再选择空闲的 HTTPS 端口做联调。手机仅接收服务 HTTPS 地址和个人访问令牌。验收用正常受信的证书，手机关闭 Wi-Fi 后读出 Windows 刚写入的词条，换过令牌后旧值应得到 401。确认云端费用前可完全在个人主机推进。[Serve 的接入要求](https://tailscale.com/docs/features/tailscale-serve) · [证书域名的公开范围](https://tailscale.com/kb/1153/enabling-https)
 
 [合成 HTTP 请求与响应](V1_API_EXAMPLES.json)可直接用于实现页面、错误态和本机模拟服务。每项包含操作标签、HTTP 方法、路径、返回状态及响应体，带输入的请求另有 `request`。日期与 UUID 是这次临时库生成的示例值。实际连接由用户设备带 `Authorization: Bearer <个人服务令牌>`；示例不含令牌。目标词作为 URL 路径段编码。
 

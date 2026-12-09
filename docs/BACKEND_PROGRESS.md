@@ -2,6 +2,17 @@
 
 ## 单人生产 V1 收尾
 
+### Android 发布签名
+
+上一个候选的 release 包固定使用 Android Debug 证书。这次保留相同的后端与 Dart 业务代码，在 Gradle 接入 Flutter 官方的发布签名配置。[Flutter Android 发布指南](https://docs.flutter.dev/deployment/android)
+
+- **持有人在构建机签名。** 在 Git 已忽略的 `android/key.properties` 设置 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`，然后运行 `flutter build apk --release`。Windows 下可为 `storeFile` 填使用正斜杠的绝对路径。密钥库和配置保存在持有人控制的目录，限制本机文件访问。
+- **持有人离线签名。** 构建机没有 `android/key.properties` 时，同一命令生成 `build/app/outputs/flutter-apk/app-release.apk` 未签名包。在签名机执行 `apksigner sign --ks <密钥库> --ks-key-alias <别名> --out vela-v1.apk app-release.apk`，按提示输入密码。两种方式都对最终文件执行 `apksigner verify --print-certs <已签名的APK>`，将输出的证书 SHA-256 与持有人保存的指纹核对。若手机之前安装了调试签名且包名相同，更换证书前请先保全需要的本机数据，Android 要求覆盖更新使用相同的签名身份。[apksigner](https://developer.android.com/tools/apksigner) · [Android 更新的签名要求](https://developer.android.com/studio/publish/app-signing)
+
+2026-12-10 使用一次性证书实际验证两条路径，Gradle 和离线输出的签名指纹均与独立导出的测试证书一致。缺少 `keyPassword` 时构建失败并指出缺项。移除测试配置后原命令重新产出未签名 APK，签名验证明确报告缺少签名。最终未签名包的 SHA-256 为 `ce28db2bf59d4933c02ec2dac72c231fd5a9a95a01c2b7560e4ab3acf15dca63`。普通 debug 构建亦实跑通过，证书为 Android Debug。测试私钥和本地签名配置已清除。持有人正式签名与手机安装仍待实际设备验证。
+
+### 后端候选与设备验证
+
 **2026-12-10 当前联调候选 `63c869b`。** 在 `11109e1` 的同一套验收上复跑，56/56 组通过，耗时 1,094.1 秒。Flutter 静态分析通过，常规测试 100 项通过、9 项需专用环境；真实 Flutter → HTTP → PostgreSQL 单独 14/14，六组中英语音协议回放通过。另在隔离的 PostgreSQL 18.6 上通过 8/8 项时态 SQL 验收。近期三个功能提交为 `0fbad8a`（设备连接个人服务）、`b2a2ba5`（迁移 Gemini 密钥）和 `63c869b`（保护传输）。评测栈及其临时数据已清理，未调用 Google 或使用个人数据库。[验收入口](../backend/eval/suite.py)
 
 240 条中英发言写对 26/26 个事实。在 4,802 个目标词的另一场 240 条发言里，挂断保存耗时 5.35 秒，8 条保留原句中正确标注本人先说的 “I kept putting it off.”。更名只给模糊提示、指明对象、最终确认三种结束位置均核对了数据库，未确认时保留旧事实。协议与存储验收通过后，生成质量仍有已知边界：借半句的八个缓存对照与迁移样例命中 6/8，“拼车”回答了打车，“系鞋带”的回答未命中预设表达。真实 Gemini 通话、跨设备读写和实际备份介质仍按发布清单验收。[借半句对照条件](../backend/eval/wording_cache.py) · [发布停止线](BACKEND_PLAN.md#单人生产-v1-的收尾范围)
