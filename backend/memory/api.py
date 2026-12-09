@@ -20,6 +20,7 @@ from .inference import encoder, ModelProtocolError
 from .ingestion import SessionConflict, save_session
 from .postgres import provenance, structured_answer
 from .facts import router as facts_router
+from .vocab import router as vocab_router
 from .retrieval import hybrid
 from .preview import residence_preview
 from .readiness import dependencies
@@ -33,6 +34,7 @@ def owner(authorization: Annotated[str, Header()] = ""):
 
 app = FastAPI(dependencies=[Depends(owner)], docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(facts_router)
+app.include_router(vocab_router)
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(?:localhost|127\.0\.0\.1)(?::\d+)?",
                    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                    allow_headers=["Authorization", "Content-Type", "If-Match"],

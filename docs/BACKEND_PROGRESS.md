@@ -33,6 +33,12 @@
 
 ## 在 Windows 本机启停
 
+### 考研词库与 Vocab 接口
+
+Vocab 页适合串起会前选词、会中练习、会后回顾。公共候选词采用 ECDICT 提交 `39cfb9672c0906b63569e0453c2e6abfb9ab182a` 的 `ky` 标签。固定输入 CSV 的 SHA-256，保留英文、音标和中文释义，随包附上游 MIT 版权声明。按 NeepWords 的本地词表检索方式提供离线搜索。社区标签不能证明某个考试年份的大纲收录情况。[NeepWords](https://github.com/elanzuo/NeepWords) · [ECDICT 数据与标签](https://github.com/skywind3000/ECDICT/tree/39cfb9672c0906b63569e0453c2e6abfb9ab182a) · [重建脚本](../backend/ops/build_exam_vocab.py)
+
+所有词汇接口使用个人服务的 Bearer 令牌。`GET /v1/vocab/catalog?q=sustain&limit=25&offset=0` 返回 `source`、`total`、`items` 和 `next_offset`。可搜中文释义，英文全词优先，每页最多 100 个。复跑 `.bench-env/Scripts/python.exe -B backend/eval/vocab_catalog.py`，分页核对全部 4,801 个唯一词条、鉴权与中英文查找。[接口](../backend/memory/vocab.py) · [验收入口](../backend/eval/vocab_catalog.py)
+
 ### 个人服务的 Compose 入口
 
 [Compose 配置](../backend/compose.yaml)一起运行个人 API、pgvector 和 llama.cpp。API 在数据库就绪后执行已有迁移，启动检查会实际探测数据库、Qwen 和 E5。只向主机的 `127.0.0.1:56441` 发布 API，模型文件只读挂载，数据库使用具名卷。采用 Docker Compose 的依赖就绪顺序和停止服务保留容器数据的做法。[启动顺序](https://docs.docker.com/compose/how-tos/startup-order/) · [停止服务](https://docs.docker.com/reference/cli/docker/compose/stop/) · [docker-database skill](https://www.skills.sh/mwguerra/claude-code-plugins/docker-database)
