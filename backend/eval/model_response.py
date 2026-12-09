@@ -38,7 +38,7 @@ def exercise(db):
     token = token_urlsafe()
     os.environ.update(VELA_MEMORY_TOKEN=token, VELA_MODELS=str(ROOT / ".bench-env"))
     start = datetime.now(timezone.utc) - timedelta(days=1)
-    invented = {"field": "feedback_timing", "value": "during_chat", "quote": "feedback"}
+    invented = {"field": "practice_partner", "value": "Tara", "quote": "Tara is my speaking partner"}
     cases = [
         ("valid", 200, completion('{"events":[]}'), 200, False),
         ("length", 200, completion("", "length"), 200, True),
@@ -98,7 +98,7 @@ def exercise(db):
 
     # A malformed batch cannot discard a usable, separate batch in the same long turn.
     proposals = iter([{"events": [invented]}, {"events": "invalid"}])
-    clause = "feedback " + ("a" * 1200) + "."
+    clause = "speaking partner " + ("a" * 1200) + "."
     events, partial = proposed_events([clause + clause], "2026-01-02", set(), lambda *_: next(proposals))
     assert partial and events == [invented] and next(proposals, None) is None
 

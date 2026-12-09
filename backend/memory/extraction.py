@@ -12,7 +12,7 @@ from .profile import learner_update
 
 
 class ProposedEvent(BaseModel, extra="forbid"):
-    field: Literal["practice_date", "practice_partner", "home_city", "feedback_timing", "database_exam", "used_expression"]
+    field: Literal["practice_date", "practice_partner", "home_city", "database_exam", "used_expression"]
     value: str
     quote: str
 
@@ -25,8 +25,8 @@ PROPOSAL = Proposal.model_json_schema()
 PROMPT = """Extract only affirmed personal memory updates from these user turns.
 For each event quote one exact supporting clause, and give its value. Use an empty
 array for no new information. Exclude guesses, examples and negated propositions.
-Use names for practice_partner, ISO dates for practice_date, after_chat/during_chat
-for feedback_timing, finished/upcoming for database_exam. For used_expression
+Use names for practice_partner, ISO dates for practice_date, and finished/upcoming
+for database_exam. For used_expression
 give the idiomatic English expression the speaker personally used, not their whole
 sentence. Direct residence statements and cancellations are handled separately."""
 
@@ -99,7 +99,7 @@ def proposed_events(utterances, day, unresolved_terms, propose):
 
     def relevant(text):
         return (PARTNER.search(text) or
-                re.search(r"数据库|database|纠错|correct|feedback", text, re.I) or
+                re.search(r"数据库|database", text, re.I) or
                 any(term in text.casefold() for term in unresolved_terms))
 
     if not any(map(relevant, utterances)):
@@ -216,10 +216,6 @@ def extract(turns, day, propose, *, current_practice_date=None, practice_terms=(
             names = SHARED_ACTIVITY.findall(previous) if PRACTICE.search(previous) and not UNCERTAIN.search(previous) else []
             if len(names) == 1 and not re.search(r"\band\b|以及|、", previous, re.I):
                 put("user", "practice_partner", names[0])
-        if not question and re.search(r"纠错|feedback|correction", sentence, re.I):
-            if re.search(r"聊完|结束后|after (?:our |the )?(?:chat|call|conversation)", sentence, re.I):
-                put("user", "feedback_timing", "after_chat")
-                continue
         if not question and re.search(r"数据库|database", sentence, re.I) and re.search(
             r"考完|\bexam (?:is|was) (?:over|finished)\b|\bI passed (?:my |the )?database exam\b", sentence, re.I
         ):
@@ -241,9 +237,6 @@ def extract(turns, day, propose, *, current_practice_date=None, practice_terms=(
                   and not TERM_QUESTION.search(sentence)
                   and value.casefold() in quote.casefold() and 1 < len(value.split()) <= 6):
                 put("user", field, value)
-            elif field == "feedback_timing" and re.search(r"纠错|correct|feedback", sentence, re.I):
-                if value in {"after_chat", "during_chat"}:
-                    put("user", field, value)
             elif field == "database_exam" and re.search(r"数据库|database", sentence, re.I):
                 if value in {"finished", "upcoming"}:
                     put("user", field, value)
