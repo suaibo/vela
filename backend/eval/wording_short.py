@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 from secrets import token_urlsafe
+from time import perf_counter
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -33,6 +34,16 @@ HOLDOUT = [
     ("unfamiliar", "生", "I just moved here and I don't know my way around the neighborhood.", r"unfamiliar(?: (?:with|to) (?:me|the area|the neighborhood))?|new to (?:me|the area|the neighborhood)"),
 ]
 
+# Unseen sense pairs for checking a change selected on the original twelve.
+TRANSFER = [
+    ("wrist", "表", "爷爷每天出门前把它戴在手腕上，有两根指针。", r"(?:a |the )?(?:wrist)?watch"),
+    ("application", "表", "报名窗口给了我一张空白纸，要在每个格子里填个人信息。", r"(?:an? |the )?(?:application |registration )?form"),
+    ("lemon", "酸", "I bit into a slice of lemon and my mouth puckered.", r"(?:very |really )?(?:sour|tart)"),
+    ("calves", "酸", "跑完半马第二天，两条小腿又沉又疼，走楼梯都难受。", r"(?:very |really )?(?:sore|achy|aching)"),
+    ("soup", "淡", "我喝了一勺汤，厨师忘记放盐了。", r"(?:too |a (?:bit|little) )?(?:bland|underseasoned|undersalted|tasteless)"),
+    ("fabric", "淡", "I wanted the palest shade of blue for the shirt, almost white.", r"(?:very )?(?:pale|light|faint)(?: blue| in colo[u]?r)?"),
+]
+
 
 def exercise(db, output, observe):
     os.environ["VELA_MEMORY_TOKEN"] = token_urlsafe()
@@ -40,13 +51,16 @@ def exercise(db, output, observe):
     cases = [(name, word, contexts[name], pattern) for name, (word, pattern) in VERBS.items()]
     rows = []
     with TestClient(app, headers={"Authorization": "Bearer " + os.environ["VELA_MEMORY_TOKEN"]}) as client:
-        for name, word, context, pattern in cases + HOLDOUT:
+        for name, word, context, pattern in cases + HOLDOUT + TRANSFER:
             utterance = word + "，用英语怎么说？"
+            start = perf_counter()
             reply = client.post("/v1/vocab/wording", json={"utterance": utterance, "context": context})
+            elapsed_ms = round((perf_counter() - start) * 1000)
             reply.raise_for_status()
             fragment = reply.json().get("fragment", "")
             passed = bool(re.fullmatch(pattern, fragment, re.I))
-            rows.append(dict(case=name, utterance=utterance, context=context, fragment=fragment, passed=passed))
+            rows.append(dict(case=name, utterance=utterance, context=context, fragment=fragment,
+                             passed=passed, elapsed_ms=elapsed_ms))
             print(name, ascii(fragment), passed)
         # The speaker can introduce a new topic before asking in this same turn.
         if not observe:
@@ -63,14 +77,17 @@ def exercise(db, output, observe):
                 assert reply.json() == {"status": "no_request"}
     assert db.execute("SELECT count(*) FROM vela.vocab_borrow").fetchone() == (0,)
     assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone() == (0,)
+    old_end = len(cases) + len(HOLDOUT)
     print("paired", sum(r["passed"] for r in rows[:len(cases)]), "/", len(cases),
-          "holdout", sum(r["passed"] for r in rows[len(cases):]), "/", len(HOLDOUT))
+          "holdout", sum(r["passed"] for r in rows[len(cases):old_end]), "/", len(HOLDOUT))
+    print("transfer", sum(r["passed"] for r in rows[old_end:]), "/", len(TRANSFER))
     if output:
         output.write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n", encoding="utf8", newline="\n")
     if not observe:
         assert all(r["passed"] for r in rows[:2]), "The same request must distinguish checkup and chair"
         assert sum(r["passed"] for r in rows[:len(cases)]) >= 7
-        assert sum(r["passed"] for r in rows[len(cases):]) >= 1
+        assert sum(r["passed"] for r in rows[len(cases):old_end]) >= 1
+        assert all(r["passed"] for r in rows if r["case"] in {"wrist", "soup"})
 
 
 if __name__ == "__main__":

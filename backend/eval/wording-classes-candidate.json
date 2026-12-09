@@ -1,0 +1,146 @@
+[
+  {
+    "case": "checkup",
+    "utterance": "往后拖，用英语怎么说？",
+    "context": "The clinic kept reminding me to book my annual checkup. It was weeks before I made an appointment.",
+    "fragment": "put off my appointment",
+    "passed": true,
+    "elapsed_ms": 1332
+  },
+  {
+    "case": "chair",
+    "utterance": "往后拖，用英语怎么说？",
+    "context": "The chair was too close to my desk. Its legs scraped the floor as I made more room.",
+    "fragment": "drag it backwards",
+    "passed": true,
+    "elapsed_ms": 1279
+  },
+  {
+    "case": "car",
+    "utterance": "开，用英语怎么说？",
+    "context": "没有司机，去机场这一路上握方向盘的是我。",
+    "fragment": "drive",
+    "passed": true,
+    "elapsed_ms": 1192
+  },
+  {
+    "case": "jar",
+    "utterance": "开，用英语怎么说？",
+    "context": "The jam was inside a glass jar with a tight lid.",
+    "fragment": "open",
+    "passed": true,
+    "elapsed_ms": 1159
+  },
+  {
+    "case": "phone",
+    "utterance": "接，用英语怎么说？",
+    "context": "The phone was ringing. It was my manager.",
+    "fragment": "answer",
+    "passed": true,
+    "elapsed_ms": 1232
+  },
+  {
+    "case": "child",
+    "utterance": "接，用英语怎么说？",
+    "context": "我女儿放学在校门口等我带她回家。",
+    "fragment": "pick her up",
+    "passed": true,
+    "elapsed_ms": 1220
+  },
+  {
+    "case": "battery",
+    "utterance": "充，用英语怎么说？",
+    "context": "My phone was down to one percent. There was a socket by my seat.",
+    "fragment": "charge",
+    "passed": true,
+    "elapsed_ms": 1161
+  },
+  {
+    "case": "transit card",
+    "utterance": "充，用英语怎么说？",
+    "context": "地铁卡余额不足，闸机过不去，旁边有自助充值机。",
+    "fragment": "top up",
+    "passed": true,
+    "elapsed_ms": 1349
+  },
+  {
+    "case": "ticket",
+    "utterance": "票，用英语怎么说？",
+    "context": "I was at the train station booking a seat to York.",
+    "fragment": "book a ticket",
+    "passed": false,
+    "elapsed_ms": 1323
+  },
+  {
+    "case": "vote",
+    "utterance": "票，用英语怎么说？",
+    "context": "At the election every citizen could cast just one ballot.",
+    "fragment": "ballot",
+    "passed": true,
+    "elapsed_ms": 1208
+  },
+  {
+    "case": "uncooked",
+    "utterance": "生，用英语怎么说？",
+    "context": "The chicken was still pink in the middle when I cut into it.",
+    "fragment": "raw",
+    "passed": true,
+    "elapsed_ms": 1180
+  },
+  {
+    "case": "unfamiliar",
+    "utterance": "生，用英语怎么说？",
+    "context": "I just moved here and I don't know my way around the neighborhood.",
+    "fragment": "get around",
+    "passed": false,
+    "elapsed_ms": 1306
+  },
+  {
+    "case": "wrist",
+    "utterance": "表，用英语怎么说？",
+    "context": "爷爷每天出门前把它戴在手腕上，有两根指针。",
+    "fragment": "watch",
+    "passed": true,
+    "elapsed_ms": 1199
+  },
+  {
+    "case": "application",
+    "utterance": "表，用英语怎么说？",
+    "context": "报名窗口给了我一张空白纸，要在每个格子里填个人信息。",
+    "fragment": "form",
+    "passed": true,
+    "elapsed_ms": 1214
+  },
+  {
+    "case": "lemon",
+    "utterance": "酸，用英语怎么说？",
+    "context": "I bit into a slice of lemon and my mouth puckered.",
+    "fragment": "sour",
+    "passed": true,
+    "elapsed_ms": 1195
+  },
+  {
+    "case": "calves",
+    "utterance": "酸，用英语怎么说？",
+    "context": "跑完半马第二天，两条小腿又沉又疼，走楼梯都难受。",
+    "fragment": "tired",
+    "passed": false,
+    "elapsed_ms": 1338
+  },
+  {
+    "case": "soup",
+    "utterance": "淡，用英语怎么说？",
+    "context": "我喝了一勺汤，厨师忘记放盐了。",
+    "fragment": "salty",
+    "passed": false,
+    "elapsed_ms": 1267
+  },
+  {
+    "case": "fabric",
+    "utterance": "淡，用英语怎么说？",
+    "context": "I wanted the palest shade of blue for the shirt, almost white.",
+    "fragment": "light",
+    "passed": true,
+    "elapsed_ms": 1233
+  }
+]

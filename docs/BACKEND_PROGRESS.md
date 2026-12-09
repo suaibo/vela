@@ -106,6 +106,10 @@
 
 ### 聊天中借半句
 
+**全中文单词的跨词性对照。** 在 `7452da7` 的个人服务上，用先前的八道动作题和四道名词、形容词题试选候选。基线为 8/8 和 1/4。把动作、物品和性质写进指令并给三个例子，得到 7/8 和 3/4；额外保留原来的喂狗示例后为 6/8 和 3/4。另试中文义项与英文同答，结果为 6/8 和 3/4，挪动椅子给出表示拖延的 “drag one's feet”。物品和状态先答、动作再走原提示的两段式尝试为 8/8 和 2/4，生鸡肉的“生”给出 “alive”。用同一个“尖”示范铅笔尖与针尖则为 7/8 和 2/4。这些候选仅用于实验。[Google 的示例设计](https://ai.google.dev/gemini-api/docs/prompting-strategies#few-shot) · [DeepL 用上下文分辨短词](https://developers.deepl.com/docs/learning-how-tos/examples-and-guides/how-to-use-context-parameter)
+
+选定用于新场景检验的候选保留原提示，在三个原动作示例前依次示范水井边的“桶”答 “a bucket”、落枕的“僵”答 “stiff”。动作 8/8、旧名词和形容词 2/4。另六道事先确定、未用于挑选候选的题，基线 2/6、候选 4/6。候选能说出报名表的 “form” 和衣服颜色的 “light”，却把未加盐的汤从 “tasteless” 改成 “salty”，跑步后腿酸从 “feel sore” 改成 “tired”。严格评分把多加动词和意思错误都记为未通过，决定是否采用时逐句核对了语义。保留原提示。候选十八次本机接口调用耗时 1.16～1.35 秒，和真人通话响应时间的测量条件不同。[基线原答](../backend/eval/wording-classes-before.json) · [候选原答与耗时](../backend/eval/wording-classes-candidate.json) · [冻结题目](../backend/eval/wording_short.py)
+
 **文字回退的提示对照。** 语音连接未就绪时，文字请求会携带通话原文和本轮求助提示。参考 Google 按输出形式设计少量示例的做法，比较正式提示和只在全中文求助时示范动作、名词、形容词的候选提示。两者使用同一份 Flutter 导出的基础提示、`put off` 词单、前文、Qwen 权重、温度和种子，每次文字推理都验证前缀缓存为零。另外列出个人服务对同一表达的短答，便于判断是哪一层出错。[Google 提示示例指南](https://ai.google.dev/gemini-api/docs/prompting-strategies#few-shot) · [复跑脚本](../backend/eval/wording_short_text.py)
 
 八道动词题按“只给可用的英文表达”计分，正式提示 4/8，候选提示 6/8，工具 8/8。四道名词和形容词题依次为 2/4、2/4、1/4。选四道新题、把搭子上一句换为 “Tell me more.” 再测，两份文字提示都为 0/4，工具为 2/4。网球题原提示答 “To play.”，意思接近，严格判据要求原形。电话题候选答 “Hang up.”，与想给妈妈打电话的意思相反。因新增示例在新词上出现反义误导，保留正式提示，候选只进入评测。成绩来自本机模拟文字对话，真实 Gemini 的回答仍待验收。[十六题三种原答](../backend/eval/wording-short-text-results.json)
