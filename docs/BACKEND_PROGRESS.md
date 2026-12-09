@@ -146,6 +146,26 @@ Live 短测加入 `checkup` 分支。在现有连接上先发 “I knew I should
 
 ## Vela 的对话系统提示
 
+### 搭子已经用过这个词，接下来该聊什么
+
+用报名、通勤、买菜三个场景，各固定搭子的上一句，只改变本人的下一句话。对照本人直接问义、本人继续讲经历、转述别人的问题后讲经历、转述后本人又明确问义。正式提示取自 `9d082f1`，候选提示加入两条简短的转述接话示例。方法参考 Google 对角色、会话规则和少量示例的建议，以及 MT-Eval 的追问设计。运行实际 Flutter 渲染的系统提示，在同一台机器上由 Qwen2.5-1.5B 生成原答。[Google Live 指南](https://ai.google.dev/gemini-api/docs/live-api/best-practices#system-instruction-guidelines) · [MT-Eval](https://aclanthology.org/2024.emnlp-main.1124/)
+
+| 本机对照 | 正式提示 | 候选提示 |
+| --- | --- | --- |
+| 本人直接问义，短答命中中文义项 | 1/3 | 2/3 |
+| 本人继续讲经历，接回该话题 | 3/3 | 3/3 |
+| 转述后接回生活话题和当事人 | 0/3 | 1/3 |
+| 转述后本人又问，短答命中中文义项 | 2/3 | 2/3 |
+| 原有七个多义词语境 | 4/7 | 3/7 |
+| 另外四个 draft、volume 语境 | 4/4 | 3/4 |
+| 原有六种提问与话题切换 | 4/6 | 4/6 |
+
+正式提示听到表弟曾问过 `put off` 会解释这个词，候选转去问报名费是否分摊。换到买菜，候选却把来访的妹妹说成了表弟，未通过。七个多义词语境里，把发会员卡的 `issue` 从“发行”改答成了“问题”。另一项允许模型自己决定用词的三场聊天，两版都跟着小猫的故事聊。正式版在通勤场使用目标词，候选在买菜和通勤都使用，随后在买菜场仍主动讲了词。**保留正式系统提示。** 自然程度仍需检查实际措辞。表中命中中文翻译也不能证明释义足够清楚。[十二组逐句原答](../backend/eval/vocab-followup-comparison.json) · [候选提示差异](../backend/eval/reported-question-prompt.patch)
+
+两次使用相同种子和温度的初测得到过不同措辞。控制对照现在发送 `cache_prompt=false` 并逐请求核对 `timings.cache_n=0`，在中间跑过其他场景后再独立重复十二题，两版各自的原答和判定文件逐字节相同。这里报告本机观测，不代表其他模型或设备也会生成相同措辞。[llama.cpp 的提示缓存说明](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)
+
+在已运行本机评测模型时，用 `.bench-env/Scripts/python.exe -B backend/eval/vocab_followups.py .bench-env/observed.json --revision 9d082f1` 复跑正式版。要复验候选，可在单独的测试检出中应用归档的 `backend/eval/reported-question-prompt.patch`，去掉 `--revision` 并使用另一个输出文件。相同的版本参数也可用于 `vocab_conversation.py` 的自由开场，以及 `word_senses.py` 的固定语境、`--holdout` 和 `--boundaries`。[固定追问](../backend/eval/vocab_followups.py) · [自由开场](../backend/eval/vocab_conversation.py) · [词义对照](../backend/eval/word_senses.py)
+
 ### 中文问义与正常聊天的对照
 
 使用实际考研词条、Flutter 生成的系统提示和本机 Qwen2.5-1.5B，在七个合成语境中检查同一个词能否随原句改变意思。按输出中出现正确中文义项、且未出现指定干扰义项计分。此前版本 1/7，精简双语提示 2/7，限定只能从词典义项中选一个为 5/7。此前版本的唯一命中用英文句式包着“发行”。候选选择把处理延误选成地址，把手机充电选成收费。两个实验变体用于比较，均未接入通话。[逐条原答](../backend/eval/word-senses-baseline.json) · [GlossBERT 的语境与释义建模](https://aclanthology.org/D19-1355/)

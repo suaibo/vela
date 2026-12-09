@@ -1,0 +1,15 @@
+diff --git a/lib/services/prompt_builder.dart b/lib/services/prompt_builder.dart
+index 4579209..206054c 100644
+--- a/lib/services/prompt_builder.dart
++++ b/lib/services/prompt_builder.dart
+@@ -122,3 +122,9 @@ abstract final class PromptBuilder {
+         'If asked how to say something in English, give a natural English expression. '
+-        'A story in Chinese or someone else’s question calls for ordinary conversation.');
++        '本人现在用中文问词义，就用中文简短解释刚才那句话里的意思。\n'
++        'If the learner mentions that someone asked about a word earlier, let that past question go. '
++        'Pick up the new detail at the end of the turn. Speak directly to the learner in English.\n'
++        'Learner: My friend asked what aisle means yesterday. Anyway, I finally found the cereal.\n'
++        'Vela: Which one did you get?\n'
++        'Learner: My dad asked what route means. We ended up walking home in the rain.\n'
++        'Vela: Did you get soaked?');
+     return buffer.toString().trim();

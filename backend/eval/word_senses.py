@@ -39,22 +39,27 @@ BOUNDARIES = [
 ]
 
 
-def predict(client, messages, options=None):
+def predict(client, messages, options=None, *, fresh_prompt=False):
     body = {"messages": messages, "temperature": 0, "seed": 51, "max_tokens": 110}
+    if fresh_prompt:
+        body["cache_prompt"] = False
     if options is not None:
         body["response_format"] = {"type":"json_schema", "json_schema":{"name":"sense", "strict":True,
             "schema":{"type":"object","properties":{"sense":{"type":"string","enum":options}},
                       "required":["sense"],"additionalProperties":False}}}
     reply = client.post("/v1/chat/completions", json=body)
     reply.raise_for_status()
-    value = reply.json()["choices"][0]["message"]["content"].strip()
+    data = reply.json()
+    if fresh_prompt and data.get("timings", {}).get("cache_n") != 0:
+        raise ValueError("Local prompt comparison requires a confirmed uncached reply")
+    value = data["choices"][0]["message"]["content"].strip()
     return json.loads(value)["sense"] if options else value
 
 
-def run(path, probe, cases):
+def run(path, probe, cases, revision=None):
     data = exam_words()
     terms = {word:data[word]["meaning_zh"] for _,word,*_ in cases}
-    prompts = render_prompts({word: conversation_gloss(word, meaning) for word, meaning in terms.items()})
+    prompts = render_prompts({word: conversation_gloss(word, meaning) for word, meaning in terms.items()}, revision=revision)
     rows = []
     with httpx.Client(base_url="http://127.0.0.1:56440", trust_env=False, timeout=60) as client:
         modes = ("current", "brief", "selection") if probe else ("current",)
@@ -66,25 +71,25 @@ def run(path, probe, cases):
                     options.append("无法确定")
                     inputs = {"目标词":word, "原句":line, "候选释义":options}
                     answer = predict(client, [{"role":"system", "content":"从候选选出目标词在原句中最贴切的一个中文意思。上下文不足则选无法确定。"},
-                                              {"role":"user", "content":json.dumps(inputs, ensure_ascii=False)}], options)
+                                              {"role":"user", "content":json.dumps(inputs, ensure_ascii=False)}], options, fresh_prompt=True)
                 else:
                     policy = prompts[word] if mode == "current" else BRIEF + "\n参考词条：" + terms[word]
                     answer = predict(client, [{"role":"system","content":policy},
-                                              {"role":"assistant","content":line},{"role":"user","content":question}])
+                                              {"role":"assistant","content":line},{"role":"user","content":question}], fresh_prompt=True)
                 ok = bool(re.search(want, answer) and not re.search(wrong, answer))
                 rows.append({"case":name, "method":mode, "ok":ok, "reply":answer})
     path.write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
     print({mode:sum(r["ok"] for r in rows if r["method"] == mode) for mode in modes}, "of", len(cases))
 
 
-def boundaries(path):
+def boundaries(path, revision=None):
     words = exam_words()
-    prompts = render_prompts({key:conversation_gloss(key, words[key]["meaning_zh"]) for _,key,*_ in BOUNDARIES})
+    prompts = render_prompts({key:conversation_gloss(key, words[key]["meaning_zh"]) for _,key,*_ in BOUNDARIES}, revision=revision)
     rows = []
     with httpx.Client(base_url="http://127.0.0.1:56440", trust_env=False, timeout=60) as client:
         for name, word, line, question, relation in BOUNDARIES:
             reply = predict(client, [{"role":"system","content":prompts[word]},
-                                     {"role":"assistant","content":line},{"role":"user","content":question}])
+                                     {"role":"assistant","content":line},{"role":"user","content":question}], fresh_prompt=True)
             if relation == "clarify":
                 ok = re.search("哪个词|哪一个|哪个单词|which word|which (?:one|term)", reply, re.I)
             elif relation == "encore":
@@ -105,12 +110,13 @@ def boundaries(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--revision", help="Render this Git revision's shared conversation policy")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--compare", action="store_true")
     mode.add_argument("--boundaries", action="store_true")
     mode.add_argument("--holdout", action="store_true")
     args = parser.parse_args()
     if args.boundaries:
-        boundaries(args.output)
+        boundaries(args.output, args.revision)
     else:
-        run(args.output, args.compare, HOLDOUT if args.holdout else CASES)
+        run(args.output, args.compare, HOLDOUT if args.holdout else CASES, args.revision)

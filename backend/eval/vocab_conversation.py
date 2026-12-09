@@ -26,7 +26,7 @@ SCENARIOS = [
 
 def turn(client, history, user):
     messages = [*history, {"role": "user", "content": user}]
-    reply = predict(client, messages)
+    reply = predict(client, messages, fresh_prompt=True)
     return [*messages, {"role": "assistant", "content": reply}]
 
 
@@ -41,10 +41,10 @@ def mentions(reply):
     return sorted(hits)
 
 
-def run(path, baseline):
+def run(path, baseline, revision=None):
     words = exam_words()
     terms = {term: words[term]["meaning_zh"] if baseline else "" for term in TARGETS}
-    prompt = render_prompts(terms, together=True, revision="20de451" if baseline else None)["plan"]
+    prompt = render_prompts(terms, together=True, revision="20de451" if baseline else revision)["plan"]
     rows = []
     with httpx.Client(base_url="http://127.0.0.1:56440", trust_env=False, timeout=60) as client:
         for scenario, first, second, continuation in SCENARIOS:
@@ -72,6 +72,8 @@ def run(path, baseline):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--baseline", action="store_true", help="Use the policy and full exam glosses from 20de451")
+    versions = parser.add_mutually_exclusive_group()
+    versions.add_argument("--baseline", action="store_true", help="Use the policy and full exam glosses from 20de451")
+    versions.add_argument("--revision", help="Render this Git revision with the current exam-word fields")
     args = parser.parse_args()
-    run(args.output, args.baseline)
+    run(args.output, args.baseline, args.revision)

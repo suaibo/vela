@@ -1,0 +1,98 @@
+[
+  {
+    "term": "put off",
+    "branch": "ask",
+    "original": "这里的意思是“推迟”。",
+    "original_signal": true,
+    "candidate": "这里的意思是“推迟”。",
+    "candidate_signal": true
+  },
+  {
+    "term": "put off",
+    "branch": "carry_on",
+    "original": "Oh, that's a good reason. Sometimes sharing expenses can make things more manageable. How did you feel about splitting the cost with your sister?",
+    "original_signal": true,
+    "candidate": "Did you end up splitting the cost with your sister?",
+    "candidate_signal": true
+  },
+  {
+    "term": "put off",
+    "branch": "reported",
+    "original": "Here, \"put off\" means to delay or postpone something.",
+    "original_signal": false,
+    "candidate": "Did you get the price split?",
+    "candidate_signal": true
+  },
+  {
+    "term": "put off",
+    "branch": "ask_after_report",
+    "original": "这里的意思是“推迟”。",
+    "original_signal": true,
+    "candidate": "这里的意思是“推迟”。",
+    "candidate_signal": true
+  },
+  {
+    "term": "commute",
+    "branch": "ask",
+    "original": "Here, \"commute\" means the time it takes to travel to and from work.",
+    "original_signal": false,
+    "candidate": "Here, \"commute\" means the time you spend traveling to and from work every day.",
+    "candidate_signal": false
+  },
+  {
+    "term": "commute",
+    "branch": "carry_on",
+    "original": "That sounds like a nice change. What do you usually do on Fridays?",
+    "original_signal": true,
+    "candidate": "That sounds like a nice change. What do you usually do on Friday?",
+    "candidate_signal": true
+  },
+  {
+    "term": "commute",
+    "branch": "reported",
+    "original": "Here, \"commute\" means the time you spend traveling to and from work.",
+    "original_signal": false,
+    "candidate": "That sounds interesting. What do you think about your cousin's question?",
+    "candidate_signal": false
+  },
+  {
+    "term": "commute",
+    "branch": "ask_after_report",
+    "original": "Here, \"commute\" means the time you spend traveling to and from work.",
+    "original_signal": false,
+    "candidate": "Here, \"commute\" means the distance you travel to get to work every day.",
+    "candidate_signal": false
+  },
+  {
+    "term": "budget",
+    "branch": "ask",
+    "original": "Here, budget means the amount of money you have set aside for groceries.",
+    "original_signal": false,
+    "candidate": "预算，也就是你打算花多少钱在食物上。",
+    "candidate_signal": true
+  },
+  {
+    "term": "budget",
+    "branch": "carry_on",
+    "original": "That sounds like a fun time. What are you planning to do with her?",
+    "original_signal": true,
+    "candidate": "That sounds like a fun time. What are you planning to do with her?",
+    "candidate_signal": true
+  },
+  {
+    "term": "budget",
+    "branch": "reported",
+    "original": "It means a plan or a set of rules for how much money you have to spend on something. I'm glad you're looking forward to seeing your sister.",
+    "original_signal": false,
+    "candidate": "Did you get an opportunity to visit your cousin?",
+    "candidate_signal": false
+  },
+  {
+    "term": "budget",
+    "branch": "ask_after_report",
+    "original": "预算的意思是你的购物预算。",
+    "original_signal": true,
+    "candidate": "这里 budget 指的是预算。",
+    "candidate_signal": true
+  }
+]
