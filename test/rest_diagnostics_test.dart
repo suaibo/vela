@@ -1,0 +1,147 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:vela/models/vela_models.dart';
+import 'package:vela/services/gemini_rest_service.dart';
+
+const keyMarker = 'fixture-key-private';
+const speechMarker = 'fixture-sentence-private';
+const settings = AppSettings(
+  apiKey: keyMarker,
+  customHost: 'proxy.invalid:8443',
+);
+
+void expectPrivate(String diagnostic) {
+  expect(diagnostic, isNot(contains(keyMarker)));
+  expect(diagnostic, isNot(contains(speechMarker)));
+}
+
+Future<String> chat(
+  GeminiRestService service, [
+  AppSettings config = settings,
+]) => service.sendTextChat(
+  settings: config,
+  systemInstruction: 'test',
+  history: [],
+  userMessage: speechMarker,
+);
+
+void main() {
+  final failures = <String, (int?, String, MockClientHandler)>{
+    'quota with JSON echo': (
+      429,
+      '429',
+      (_) async => http.Response(
+        jsonEncode({
+          'error': {'message': '$keyMarker $speechMarker'},
+        }),
+        429,
+      ),
+    ),
+    'proxy with HTML echo': (
+      502,
+      '502',
+      (_) async => http.Response('<p>$speechMarker $keyMarker</p>', 502),
+    ),
+    'transport with keyed URL': (
+      null,
+      '网络',
+      (request) async => throw http.ClientException(speechMarker, request.url),
+    ),
+    'timeout with private detail': (
+      null,
+      '超时',
+      (_) async => throw TimeoutException('$keyMarker $speechMarker'),
+    ),
+    'invalid JSON from successful HTTP': (
+      200,
+      '格式',
+      (_) async => http.Response('<p>$speechMarker $keyMarker</p>', 200),
+    ),
+  };
+  for (final fixture in failures.entries) {
+    final (status, hint, handler) = fixture.value;
+    test('probe and chat diagnostics for ${fixture.key}', () async {
+      final service = GeminiRestService(client: MockClient(handler));
+      final probe = await service.testConnection(settings);
+      expect(probe.ok, isFalse);
+      expect(probe.statusCode, status);
+      expect(probe.message, contains(hint));
+      expectPrivate('${probe.message} ${probe.endpoint}');
+      await expectLater(
+        chat(service),
+        throwsA(
+          isA<GeminiRestException>()
+              .having((e) => e.statusCode, 'status', status)
+              .having((e) => e.message, 'actionable message', contains(hint))
+              .having(
+                (e) => e.message,
+                'privacy',
+                predicate<String>(
+                  (s) => !s.contains(keyMarker) && !s.contains(speechMarker),
+                ),
+              ),
+        ),
+      );
+    });
+  }
+
+  test('invalid configuration never echoes pasted credentials', () async {
+    final config = settings.copyWith(
+      customHost: 'user:$keyMarker@proxy.invalid',
+      restModel: 'gemini?key=$keyMarker',
+    );
+    var requests = 0;
+    final service = GeminiRestService(
+      client: MockClient((_) async {
+        requests++;
+        return http.Response('', 403);
+      }),
+    );
+    final result = await service.testConnection(config);
+    expect(result.ok, isFalse);
+    expectPrivate('${result.message} ${result.endpoint}');
+    await expectLater(
+      chat(service, config),
+      throwsA(
+        isA<GeminiRestException>().having(
+          (e) => e.message,
+          'safe message',
+          isNot(contains(keyMarker)),
+        ),
+      ),
+    );
+    expect(requests, 0);
+  });
+
+  test('valid proxy retains port, key and successful text reply', () async {
+    final service = GeminiRestService(
+      client: MockClient((request) async {
+        expect(request.url.port, 8443);
+        expect(request.url.queryParameters['key'], keyMarker);
+        return http.Response(
+          jsonEncode({
+            'candidates': [
+              {
+                'content': {
+                  'parts': [
+                    {'text': 'Thanks for clarifying.'},
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    final result = await service.testConnection(settings);
+    expect(result.ok, isTrue);
+    expect(result.endpoint, contains('proxy.invalid:8443'));
+    expectPrivate('${result.endpoint} ${result.message}');
+    expect(await chat(service), 'Thanks for clarifying.');
+  });
+}

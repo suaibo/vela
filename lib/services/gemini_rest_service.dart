@@ -26,22 +26,42 @@ class GeminiRestService {
     final selectedModel = (model ?? settings.restModel).trim();
     final cleanModel = selectedModel.startsWith('models/')
         ? selectedModel.substring('models/'.length)
-        : (selectedModel.isEmpty ? AppSettings.defaultRestModel : selectedModel);
+        : (selectedModel.isEmpty
+              ? AppSettings.defaultRestModel
+              : selectedModel);
 
-    return Uri(
-      scheme: scheme,
-      host: settings.hostName,
-      port: settings.hostPort,
-      path: '/v1beta/models/$cleanModel:generateContent',
-      queryParameters: <String, String>{'key': settings.apiKey.trim()},
-    );
+    const invalidEndpoint = GeminiRestException('请检查反代域名、端口和模型名称。');
+    if (settings.normalizedHost.contains(RegExp(r'[@?#%\s\\]')) ||
+        !RegExp(r'^[A-Za-z0-9._/-]+$').hasMatch(cleanModel)) {
+      throw invalidEndpoint;
+    }
+    try {
+      return Uri(
+        scheme: scheme,
+        host: settings.hostName,
+        port: settings.hostPort,
+        path: '/v1beta/models/$cleanModel:generateContent',
+        queryParameters: <String, String>{'key': settings.apiKey.trim()},
+      );
+    } on FormatException {
+      throw invalidEndpoint;
+    }
   }
 
   /// Probes live connectivity & API key validity and returns measured latency.
   Future<ConnectionTestResult> testConnection(AppSettings settings) async {
-    final sanitizedEndpoint =
-        '${settings.useTls ? 'https' : 'http'}://${settings.normalizedHost}/v1beta/models/${settings.restModel}:generateContent';
-
+    final Uri uri;
+    try {
+      uri = buildGenerateContentUri(settings);
+    } on GeminiRestException catch (error) {
+      return ConnectionTestResult(
+        ok: false,
+        latencyMs: 0,
+        message: error.message,
+        endpoint: '',
+      );
+    }
+    final sanitizedEndpoint = uri.toString().split('?').first;
     if (settings.apiKey.trim().isEmpty) {
       return ConnectionTestResult(
         ok: false,
@@ -51,76 +71,41 @@ class GeminiRestService {
       );
     }
 
-    final uri = buildGenerateContentUri(settings);
     final stopwatch = Stopwatch()..start();
 
     try {
-      final response = await _client
-          .post(
-            uri,
-            headers: const <String, String>{
-              'Content-Type': 'application/json',
-            },
-            body: jsonEncode(<String, dynamic>{
-              'contents': <Map<String, dynamic>>[
-                <String, dynamic>{
-                  'role': 'user',
-                  'parts': <Map<String, dynamic>>[
-                    <String, dynamic>{'text': 'Reply with OK.'},
-                  ],
-                },
-              ],
-              'generationConfig': <String, dynamic>{
-                'maxOutputTokens': 8,
-                'temperature': 0.0,
-              },
-            }),
-          )
-          .timeout(const Duration(seconds: 12));
+      final (status, _) = await _request(uri, <String, dynamic>{
+        'contents': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'role': 'user',
+            'parts': <Map<String, dynamic>>[
+              <String, dynamic>{'text': 'Reply with OK.'},
+            ],
+          },
+        ],
+        'generationConfig': <String, dynamic>{
+          'maxOutputTokens': 8,
+          'temperature': 0.0,
+        },
+      }, const Duration(seconds: 12));
 
       stopwatch.stop();
       final latency = stopwatch.elapsedMilliseconds;
 
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        return ConnectionTestResult(
-          ok: true,
-          latencyMs: latency,
-          statusCode: response.statusCode,
-          message: '连接成功 · 模型 ${settings.restModel} 响应正常 (${latency}ms)',
-          endpoint: sanitizedEndpoint,
-        );
-      }
-
-      final apiError = _extractErrorMessage(response.body);
-      final diagnostic = switch (response.statusCode) {
-        400 => '请求参数被拒绝 (400): $apiError',
-        401 || 403 => 'API Key 无效或无权限 (${response.statusCode}): $apiError',
-        404 => '模型名称或反代路径未找到 (404): $apiError',
-        429 => '触发速率限制 (429)，请稍后再试: $apiError',
-        _ => '服务端返回 HTTP ${response.statusCode}: $apiError',
-      };
-
       return ConnectionTestResult(
-        ok: false,
+        ok: true,
         latencyMs: latency,
-        statusCode: response.statusCode,
-        message: diagnostic,
+        statusCode: status,
+        message: '连接成功 · 模型 ${settings.restModel} 响应正常 (${latency}ms)',
         endpoint: sanitizedEndpoint,
       );
-    } on TimeoutException {
+    } on GeminiRestException catch (error) {
       stopwatch.stop();
       return ConnectionTestResult(
         ok: false,
         latencyMs: stopwatch.elapsedMilliseconds,
-        message: '连接超时（>12s）。若在国内网络环境，请在上方配置自定义反代域名或开启代理。',
-        endpoint: sanitizedEndpoint,
-      );
-    } catch (e) {
-      stopwatch.stop();
-      return ConnectionTestResult(
-        ok: false,
-        latencyMs: stopwatch.elapsedMilliseconds,
-        message: '网络请求失败：$e（请检查域名、TLS 开关或网络代理）',
+        message: error.message,
+        statusCode: error.statusCode,
         endpoint: sanitizedEndpoint,
       );
     }
@@ -350,26 +335,11 @@ class GeminiRestService {
     required Map<String, dynamic> payload,
   }) async {
     final uri = buildGenerateContentUri(settings);
-    final response = await _client
-        .post(
-          uri,
-          headers: const <String, String>{'Content-Type': 'application/json'},
-          body: jsonEncode(payload),
-        )
-        .timeout(const Duration(seconds: 25));
-
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final detail = _extractErrorMessage(response.body);
-      throw GeminiRestException(
-        'Gemini REST error (${response.statusCode}): $detail',
-        statusCode: response.statusCode,
-      );
-    }
-
-    final decoded = jsonDecode(response.body);
-    if (decoded is! Map<String, dynamic>) {
-      throw const GeminiRestException('Unexpected empty response from Gemini.');
-    }
+    final (_, decoded) = await _request(
+      uri,
+      payload,
+      const Duration(seconds: 25),
+    );
 
     final candidates = decoded['candidates'];
     if (candidates is List && candidates.isNotEmpty) {
@@ -425,19 +395,49 @@ class GeminiRestService {
     }
   }
 
-  static String _extractErrorMessage(String body) {
+  Future<(int, Map<String, dynamic>)> _request(
+    Uri uri,
+    Map<String, dynamic> payload,
+    Duration timeout,
+  ) async {
+    final body = jsonEncode(payload);
+    final http.Response response;
     try {
-      final decoded = jsonDecode(body);
-      if (decoded is Map<String, dynamic>) {
-        final err = decoded['error'];
-        if (err is Map<String, dynamic> && err['message'] != null) {
-          return err['message'].toString();
-        }
-      }
-    } catch (_) {
-      // Fall back to truncated raw body.
+      response = await _client
+          .post(
+            uri,
+            headers: const {'Content-Type': 'application/json'},
+            body: body,
+          )
+          .timeout(timeout);
+    } on TimeoutException {
+      throw const GeminiRestException('请求超时，请稍后重试。');
+    } on Exception {
+      throw const GeminiRestException('网络请求失败，请检查域名、TLS 开关或网络代理。');
     }
-    return body.length > 160 ? '${body.substring(0, 160)}...' : body;
+    final status = response.statusCode;
+    if (status < 200 || status >= 300) {
+      final hint = switch (status) {
+        400 => '请检查模型及请求参数',
+        401 || 403 => '请检查 API Key 与项目权限',
+        404 => '请检查模型名称与反代路径',
+        429 => '请检查配额或稍后重试',
+        >= 500 => '服务暂时不可用，请稍后重试',
+        _ => '请检查服务配置',
+      };
+      throw GeminiRestException('HTTP $status，$hint。', statusCode: status);
+    }
+    // A proxy error page can contain the original request even with HTTP 200.
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic> &&
+          (decoded['candidates'] is List || decoded['promptFeedback'] is Map)) {
+        return (status, decoded);
+      }
+    } on FormatException {
+      // FormatException can quote the original response.
+    }
+    throw GeminiRestException('服务响应格式异常，请检查反代路径或稍后重试。', statusCode: status);
   }
 
   void dispose() {
