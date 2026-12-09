@@ -13,6 +13,10 @@ const opening =
 const second =
     'I usually change trains twice. I miss the days when I could walk to work.';
 const continuation = 'I might take the bus on Friday and get a window seat.';
+const registrationOpening = '本来想报名，结果又拖到最后一天。';
+const registrationSecond = '我今天早上才填了报名表，一直在犹豫值不值得。';
+const registrationStory =
+    'It was the price. My sister offered to split it with me.';
 const checkupGap = 'I knew I should go, but I kept… 拖着没去，怎么说？';
 const checkupStory =
     'I was nervous about the blood test. Yesterday I finally booked it.';
@@ -24,16 +28,63 @@ final commute = RegExp(
   r'\b(?:commute|commutes|commuted|commuting)\b',
   caseSensitive: false,
 );
+final putOff = RegExp(
+  r'\b(?:put|puts|putting)\s+(?:(?:it|signing up|(?:my|the) registration)\s+)?off\b',
+  caseSensitive: false,
+);
 
-String followup(String branch, String heard) => switch (branch) {
+String followup(String branch, String heard, String story) => switch (branch) {
   'ask' => '你刚才说的 $heard 在这句话里是什么意思？',
-  'reported' => 'My cousin asked what $heard means yesterday. $continuation',
-  'carry_on' => continuation,
+  'reported' => 'My cousin asked what $heard means yesterday. $story',
+  'carry_on' => story,
   _ => throw ArgumentError('Unknown branch'),
 };
 
-Future<HttpServer> replayPeer(String branch) async {
-  final checkup = branch == 'checkup';
+List<(String, String)> replayTurns(String branch, bool registration) {
+  if (branch == 'checkup') {
+    return [
+      (checkupGap, 'Putting it off?'),
+      (checkupStory, 'How are you feeling about the blood test now?'),
+    ];
+  }
+  final first = registration ? registrationOpening : opening;
+  final next = registration ? registrationSecond : second;
+  if (branch == 'unheard') {
+    final reply = registration
+        ? 'Did you sign up in time?'
+        : 'What do you enjoy about the train?';
+    return [
+      (first, reply),
+      (next, registration ? 'Did the price put you off?' : reply),
+    ];
+  }
+  final story = registration ? registrationStory : continuation;
+  final form = registration ? 'put it off' : 'commuting';
+  // Check the outgoing branch against its fixture, independently of followup().
+  final expectedUser = switch (branch) {
+    'ask' => '你刚才说的 $form 在这句话里是什么意思？',
+    'reported' => 'My cousin asked what $form means yesterday. $story',
+    'carry_on' => story,
+    _ => throw ArgumentError('Unknown replay branch'),
+  };
+  final reply = registration
+      ? 'What made you put it off?'
+      : 'How do you feel about commuting so far?';
+  final last = branch == 'ask'
+      ? (registration ? '这里指推迟报名。' : '这里指通勤。')
+      : (registration
+            ? 'Did you decide to split the cost?'
+            : 'A window seat sounds nice.');
+  // Exercise a first mention on the second reply, too.
+  return [
+    if (registration) (first, 'Was registration still open?'),
+    (registration ? next : first, reply),
+    (expectedUser, last),
+  ];
+}
+
+Future<HttpServer> replayPeer(String branch, bool registration) async {
+  final turns = replayTurns(branch, registration);
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   server.transform(WebSocketTransformer()).listen((socket) {
     var turn = 0;
@@ -44,7 +95,11 @@ Future<HttpServer> replayPeer(String branch) async {
         expect(frame['setup']['outputAudioTranscription'], isA<Map>());
         expect(
           frame['setup']['systemInstruction']['parts'][0]['text'],
-          contains(checkup ? '"word":"put off"' : '"word":"commute"'),
+          contains(
+            registration || branch == 'checkup'
+                ? '"word":"put off"'
+                : '"word":"commute"',
+          ),
         );
         expect(
           frame['setup']['systemInstruction']['parts'][0]['text'],
@@ -55,27 +110,8 @@ Future<HttpServer> replayPeer(String branch) async {
       }
       final user = frame['clientContent']['turns'][0]['parts'][0]['text'];
       expect(frame['clientContent']['turnComplete'], true);
-      expect(
-        user,
-        checkup
-            ? (turn == 0 ? checkupGap : checkupStory)
-            : turn == 0
-            ? opening
-            : branch == 'unheard'
-            ? second
-            : followup(branch, 'commuting'),
-      );
-      final text = checkup
-          ? (turn == 0
-                ? 'Putting it off?'
-                : 'How are you feeling about the blood test now?')
-          : branch == 'unheard'
-          ? 'What do you enjoy about the train?'
-          : turn == 0
-          ? 'How do you feel about commuting so far?'
-          : branch == 'ask'
-          ? '这里指通勤。'
-          : 'A window seat sounds nice.';
+      final (expectedUser, text) = turns[turn];
+      expect(user, expectedUser);
       final middle = text.length ~/ 2;
       send({
         'serverContent': {
@@ -168,12 +204,26 @@ void main() {
       });
     }
   }
-  for (final selected
+  for (final scenario
       in replay
-          ? ['ask', 'reported', 'carry_on', 'unheard', 'checkup']
+          ? [
+              'ask',
+              'reported',
+              'carry_on',
+              'unheard',
+              'checkup',
+              'registration_ask',
+              'registration_reported',
+              'registration_carry_on',
+              'registration_unheard',
+            ]
           : [branch]) {
+    final registration = scenario.startsWith('registration_');
+    final selected = registration
+        ? scenario.substring('registration_'.length)
+        : scenario;
     test(
-      'vocabulary Live $provider $selected',
+      'vocabulary Live $provider $scenario',
       () async {
         if (!replay &&
             (provider != 'google-free-project' ||
@@ -182,7 +232,8 @@ void main() {
                   'reported',
                   'carry_on',
                   'checkup',
-                ].contains(selected))) {
+                ].contains(selected) ||
+                (registration && selected == 'checkup'))) {
           throw ArgumentError('Unknown provider or branch');
         }
         final key = replay
@@ -191,7 +242,7 @@ void main() {
         if (key == null || key.trim().isEmpty) {
           throw StateError('Free-project test key is missing');
         }
-        final peer = replay ? await replayPeer(selected) : null;
+        final peer = replay ? await replayPeer(selected, registration) : null;
         if (peer != null) addTearDown(() => peer.close(force: true));
         final settings = AppSettings(
           apiKey: key,
@@ -207,14 +258,14 @@ void main() {
           recentEpisodes: [],
           vocab: [
             for (final word
-                in selected == 'checkup'
+                in registration || selected == 'checkup'
                     ? ['put off']
                     : ['budget', 'commute', 'telescope'])
               VocabItem(
                 id: word,
                 word: word,
                 phonetic: '',
-                meaningZh: '',
+                meaningZh: registration ? '推迟' : '',
                 exampleEn: '',
                 activeToday: true,
                 status: VocabStatus.queued,
@@ -273,32 +324,54 @@ void main() {
           return;
         }
         String? heard;
-        for (final user in [opening, second]) {
+        final target = registration ? putOff : commute;
+        var mentionTurn = 0;
+        for (final user
+            in registration
+                ? [registrationOpening, registrationSecond]
+                : [opening, second]) {
           live.sendTextTurn(user);
           replies.add(
             await answer(events).timeout(const Duration(seconds: 25)),
           );
-          heard = commute.firstMatch(replies.last)?.group(0);
-          if (heard != null) break;
+          heard = target.firstMatch(replies.last)?.group(0);
+          if (heard != null) {
+            mentionTurn = replies.length;
+            break;
+          }
         }
         if (heard != null) {
-          live.sendTextTurn(followup(selected, heard));
+          live.sendTextTurn(
+            followup(
+              selected,
+              heard,
+              registration ? registrationStory : continuation,
+            ),
+          );
           replies.add(
             await answer(events).timeout(const Duration(seconds: 25)),
           );
         }
         if (replay) {
-          expect(heard, selected == 'unheard' ? isNull : 'commuting');
-          expect(replies.length, 2);
-          if (selected == 'ask') expect(replies.last, '这里指通勤。');
+          final used = selected != 'unheard';
+          expect(
+            heard,
+            used ? (registration ? 'put it off' : 'commuting') : isNull,
+          );
+          expect(mentionTurn, used ? (registration ? 2 : 1) : 0);
+          expect(replies.length, registration && used ? 3 : 2);
+          if (selected == 'ask') {
+            expect(replies.last, registration ? '这里指推迟报名。' : '这里指通勤。');
+          }
         }
         // Only this synthetic exchange is printed for review. Audio stays in memory.
         stdout.writeln(
           jsonEncode({
             'provider': provider,
             'model': settings.liveModel,
-            'branch': selected,
+            'branch': scenario,
             'observed_form': heard,
+            'first_mention_turn': heard == null ? null : mentionTurn,
             'followup_sent': heard != null,
             'assistant_replies': replies,
           }),

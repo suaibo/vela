@@ -176,6 +176,10 @@ Live 短测加入 `checkup` 分支。在现有连接上先发 “I knew I should
 
 ### 首次接入统一提示
 
+**报名时搭子是否自己用到 put off。** 旧的体检短测以本人明确借半句开场。报名短测改用“本来想报名，结果又拖到最后一天”，本人没有说出目标词，也没有要求翻译。前两次回复中一旦收到 `put it off` 等词形，就按实际收到的措辞发一句后续话。可分别测本人问义、转述表弟曾问过、继续聊与妹妹分摊费用。如果两轮都没提到目标词，这场直接结束。输出包含首现回合、词形和合成场景的实际回复，供核对搭子是否在恰当的时候使用、是否主动讲词。[MT-Eval 的多轮追问设计](https://aclanthology.org/2024.emnlp-main.1124/) · [Google Live 能力](https://ai.google.dev/gemini-api/docs/live-guide)
+
+运行 `flutter test --no-pub backend/eval/vocab_live_test.dart`，原有七项及新增四项均通过。回环对端在第二次回复才问 “What made you put it off?”，三种分支收到各自预期的下一句。另一场只问 “Did the price put you off?”，没有作为“推迟”触发追问。收到词形是观察信号，自然程度需读具体回复或试听。已确认零自费的项目可用同一命令追加 `--dart-define=VELA_VOCAB_PROVIDER=google-free-project --dart-define=VELA_VOCAB_BRANCH=registration_reported`，另两条为 `registration_ask` 和 `registration_carry_on`，每次一场。清空测试密钥后实跑，入口在连接前退出。[可复跑短测](../backend/eval/vocab_live_test.dart)
+
 下次核验真实模型时，可直接使用应用的 Gemini Live WebSocket 客户端和同一份提示，选择问义、转述或继续聊天中的一条路径。用固定文字聊通勤，最多两个开场回合，只在收到带 commute 词形的实际语音转写后发送一条后续问题。每个回答都检查非静音音频、转写与回合结束。只有未出现目标词也能正常结束。输出提供合成场景的实际回答供判断，录音不落盘。此项评测提供无须开麦的验收入口。[Google Live 能力说明](https://ai.google.dev/gemini-api/docs/live-guide) · [短测入口](../backend/eval/vocab_live_test.dart)
 
 默认运行 `flutter test --no-pub backend/eval/vocab_live_test.dart` 使用回环模拟对端。四种发送路径通过，缺音频、缺字幕两项均被正确拒绝，共 **6/6**，已纳入本机整套回归。已确认项目零自费并向当前进程提供该项目的 `GEMINI_API_KEY` 后，运行同一条命令并加 `--dart-define=VELA_VOCAB_PROVIDER=google-free-project --dart-define=VELA_VOCAB_BRANCH=ask`。后一个参数可取 `reported` 或 `carry_on`，每次单独开一场。此轮实际 Google 调用数为零。
