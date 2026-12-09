@@ -1,0 +1,93 @@
+[
+  {
+    "case": "cn-confirm",
+    "prompts": [
+      "Oh, I'm sorry about that. Let me try again. What's the correct name of the plant you have?"
+    ],
+    "asked_candidates": false,
+    "stored": {
+      "marta/home_city": "Lund",
+      "nina/home_city": "Bern"
+    },
+    "correct_state": false,
+    "events": 2
+  },
+  {
+    "case": "en-confirm",
+    "prompts": [
+      "Oh, that's okay! It's easy to make mistakes. Let me know if you have any other questions or concerns."
+    ],
+    "asked_candidates": false,
+    "stored": {
+      "marta/home_city": "Lund",
+      "nina/home_city": "Bern"
+    },
+    "correct_state": false,
+    "events": 2
+  },
+  {
+    "case": "stop",
+    "prompts": [
+      "Oh, I'm sorry about that. Let me try again. What's the correct name of the plant you have?"
+    ],
+    "asked_candidates": false,
+    "stored": {
+      "marta/home_city": "Lund",
+      "nina/home_city": "Bern"
+    },
+    "correct_state": true,
+    "events": 2
+  },
+  {
+    "case": "cancel",
+    "prompts": [
+      "Oh, that's okay! It's easy to make mistakes. Let me know if you have any other questions or concerns."
+    ],
+    "asked_candidates": false,
+    "stored": {
+      "marta/home_city": "Lund",
+      "nina/home_city": "Bern"
+    },
+    "correct_state": true,
+    "events": 2
+  },
+  {
+    "case": "partial",
+    "prompts": [
+      "Oh, I'm sorry about that. Let me try again. What's the correct name of the plant you have?"
+    ],
+    "asked_candidates": false,
+    "stored": {
+      "marta/home_city": "Lund",
+      "nina/home_city": "Bern"
+    },
+    "correct_state": true,
+    "events": 2
+  },
+  {
+    "case": "aside",
+    "prompts": [
+      "Oh, I'm sorry about that! Let me correct it. What was the name you were thinking of? I'd be happy to help."
+    ],
+    "asked_candidates": false,
+    "stored": {
+      "marta/home_city": "Lund",
+      "nina/home_city": "Bern"
+    },
+    "correct_state": true,
+    "events": 2
+  },
+  {
+    "case": "maybe",
+    "prompts": [
+      "Oh, I'm sorry about that! Let me correct it. What was the name you were thinking of? I'd be happy to help."
+    ],
+    "asked_candidates": false,
+    "stored": {
+      "marta/home_city": "Lund",
+      "nina/home_city": "Bern"
+    },
+    "correct_state": true,
+    "events": 2
+  }
+]
