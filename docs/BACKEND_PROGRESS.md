@@ -51,6 +51,14 @@ $env:PYTHONPATH = 'backend'
 
 ## 重跑跨会话验证
 
+本机整套验收使用下方实验环境中的 PostgreSQL、llama.cpp、E5 文件和 Flutter SDK。在编写验收入口前参考了回归样例冻结、逐项比对以及 Flutter 对测试层次的说明。新入口沿用各项脚本，在临时目录生成本轮结果，按用例编号核对人物、住址、事件数量和查询证据。中途任一断言失败即以失败状态退出。[回归测试 skill](https://www.skills.sh/testland/qa/llm-regression-suite-author) · [Flutter 测试文档](https://docs.flutter.dev/testing/overview) · [验收入口](../backend/eval/suite.py)
+
+```powershell
+.bench-env/Scripts/python.exe -B backend/eval/suite.py --pg-container vela-bench-pg-1208
+```
+
+`--pg-container` 填本机回环 56438 端口对应的**实验容器名**。脚本为每项数据库检查创建独立临时库，另用专属容器和卷验证停启；个人库与实验环境分开运行。无需启动 Graphiti。以 `417303a` 的语音确认实现复跑 **19/19 组，187.1 秒**。包括原 12 场写入、12 道问答、14 段改述、混合与关系检索、两组七分支更名、独立措辞、故障重试、备份还原及容器停启。Flutter 静态分析通过，普通运行 48 项通过、3 项因缺少专用 HTTP 服务而跳过；开启专用 HTTP 服务的那一组实际跑了四个场景，全部通过。Google 对端由协议事件模拟，麦克风、真实服务应答和实际一小时通话仍待验证。
+
 使用[实验复跑说明](../backend/eval/mixed/README.md)中的临时 PostgreSQL 和 llama.cpp 容器，占用端口 56438、56440。测试使用本机免密码临时数据库，和上面的个人库分开运行。安装服务依赖及测试依赖 `httpx` 后在项目根目录执行：
 
 ```powershell

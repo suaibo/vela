@@ -1,0 +1,79 @@
+"""Run the Vela local backend acceptance suite without changing frozen fixtures."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from time import monotonic
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf8"))
+
+
+def compare_cases(result, golden, fields):
+    expected = {row["case"]: row for row in read(golden)}
+    rows = read(result)
+    if len(rows) != len(expected) or {row["case"] for row in rows} != set(expected):
+        raise ValueError(f"Case list changed: {result.name}")
+    for row in rows:
+        for field in fields:
+            if row[field] != expected[row["case"]][field]:
+                raise ValueError(f"{result.name}: {row['case']} differs on {field}")
+
+
+def run_all(container):
+    flutter = shutil.which("flutter.bat") or shutil.which("flutter")
+    if not flutter:
+        raise RuntimeError("Flutter SDK not found")
+    env = dict(os.environ, VELA_TEST_PG_CONTAINER=container, PYTHONDONTWRITEBYTECODE="1")
+    env.pop("PYTHONOPTIMIZE", None)
+    started = monotonic()
+    passed = []
+
+    def check(name, args, verify=None):
+        print(f"\n[{name}]", flush=True)
+        subprocess.run(args, cwd=ROOT, env=env, check=True)
+        if verify:
+            verify()
+        passed.append(name)
+
+    python = [sys.executable, "-B"]
+    for name in ("readiness", "api_smoke", "offline_pipeline", "hybrid", "practice_dates", "learner_profile",
+                 "long/check_corrections", "long/extraction_budget", "write_recovery", "transcript_boundary", "fact_management",
+                 "archive_restore", "disk_restart", "client_smoke"):
+        check(name, [*python, HERE / (name + ".py")])
+    with TemporaryDirectory() as folder:
+        dest = Path(folder)
+        for script, args, golden, fields in (
+            ("clarification_bench", ["--service"], "clarification-replay.json",
+             ("asked_candidates", "correct_state", "stored", "events")),
+            ("partner_repair", [], "partner-replay.json",
+             ("preview_correct", "saved_correct", "before_save", "after_save")),
+        ):
+            output = dest / golden
+            check(script, [*python, HERE / "long" / (script + ".py"), output, *args],
+                  lambda: compare_cases(output, HERE / "long" / golden, fields))
+
+        transfer = dest / "transfer.json"
+        def verify_transfer():
+            rows = [p for row in read(transfer) for p in row["probes"]]
+            if len(rows) != 6 or not all(p["preview_read_correct"] and p["stored_correct"] for p in rows):
+                raise ValueError("Independent name paraphrases failed on preview read or saved fact")
+        check("transfer", [*python, HERE / "long/transfer.py", "replay", transfer], verify_transfer)
+    check("analyze", [flutter, "analyze", "--no-pub"])
+    check("flutter tests", [flutter, "test", "--no-pub", "--reporter", "expanded"])
+    print(f"\nPASS: {len(passed)} local acceptance groups in {monotonic()-started:.1f}s")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pg-container", default="vela-bench-pg-1208",
+                        help="Disposable PostgreSQL container published on localhost:56438")
+    run_all(parser.parse_args().pg_container)
