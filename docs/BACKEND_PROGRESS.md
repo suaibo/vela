@@ -48,6 +48,10 @@
 
 ### 聊天中借半句
 
+**收进词单后看搭子当时怎么说。** 报名时借到 “Putting it off”，两天后借到 “Put it off”，两次都收入同一个 `put off` 词条。此前点收词后，待收列表会移走那条记录，词条也读不到来源。新增 `GET /v1/vocab/targets/{word}/borrowed?offset=0&limit=25`，返回已收短表达的 `fragment`、`offered_at`、`session_id`、`id`、`term` 和 `role=assistant`。词汇页可以标作「搭子借给我的说法」。保存的短表达保留原词形和大小写，去掉引导语与外围标点。读取沿用已有借词记录，无需迁移或保存额外字幕。[W3C 摘录与来源](https://www.w3.org/TR/annotation-model/) · [接口](../backend/memory/vocab.py)
+
+同批两条来源从 0/2 可读到 **2/2**，逐项比对原话、会话、时间和 ID。重复点收词、分页、同词还有待收记录、另一个词已有记录、删除单条来源、删词再建和无令牌访问均已验证。本人用词计数保持零。真实 PostgreSQL 备份还原后，“Catch my breath” 的完整来源与备份前相同。前端可通过原有 `DELETE /v1/vocab/borrowed/{id}` 移除单条来源，词条仍可使用。[来源复跑](../backend/eval/vocab_borrow.py) · [备份恢复](../backend/eval/archive_restore.py)
+
 **一句话里撤回或改问。** “I kept… 拖着没去，怎么说？算了，我想起来了。”现在返回 `no_request`，跳过本机模型，会后也不产生待收短语。若接着明确改问“喘口气，用英语怎么接？”，服务只把“喘口气”交给模型，本机 Qwen 实际给出 “take a deep breath”。引用别人说的 “never mind” 或明确问“算了”用英语怎么说，都能保留本人的真实求助。文字提示、适合携带上轮话题的 Live 请求和会后收词按同一批 16 句验证。模型输入或跳过推理从 8/16 到 16/16，文字提示与会后原话留存各从 10/16 到 16/16。正常控制器另测工具先到、本人随后才补完撤回字幕，最终回包为 `no_request`。这些是明确措辞上的结果，真实模型是否接回故事仍待验证。[Google 的一步纠正](https://developers.google.com/assistant/conversation-design/confirmations) · [共享样例](../backend/eval/wording-revisions.json)
 
 原有 15 个收词场景通过。实际 Flutter HTTP 集成 13/13 通过。第一次并行测试时，另一道缺少话题背景的“拖着没去”曾产生错误的 “dragging myself”；原版和新版提取出的输入一致，随后串行复跑返回 “putting off going”。用前一小句 “I knew I should go” 当额外背景也曾得到错答，因此仍将小模型的译词质量单独记录。[接口测试](../backend/eval/vocab_borrow.py) · [Live 回归](../test/core_services_test.dart)

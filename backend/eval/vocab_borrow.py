@@ -111,8 +111,68 @@ def revised_requests(db, baseline=False):
             assert fragment in {"catch my breath", "take a breath", "take a deep breath"}
 
 
-if __name__ == "__main__" and "--revisions-baseline" in sys.argv:
+def saved_sources(db, baseline=False):
+    os.environ.update(VELA_MEMORY_TOKEN=token_urlsafe(), VELA_MODELS=str(ROOT / ".bench-env"))
+    at = datetime.now(timezone.utc) - timedelta(days=7)
+    base = "/v1/vocab/targets/put off"
+    with TestClient(app, headers={"Authorization": "Bearer " + os.environ["VELA_MEMORY_TOKEN"]}) as client:
+        def offer(index, phrase, accept):
+            sid = str(uuid4())
+            spoken = at + timedelta(days=index)
+            question = "排队用英语怎么说？" if phrase == "Wait in line" else "拖延用英语怎么说？"
+            body = {"turns": [
+                {"role": "user", "text": question, "at": (spoken-timedelta(seconds=2)).isoformat()},
+                {"role": "assistant", "text": phrase + "?", "at": spoken.isoformat()},
+            ]}
+            client.put("/v1/sessions/" + sid, json=body).raise_for_status()
+            item, = client.get("/v1/vocab/borrowed", params={"session_id":sid}).json()["items"]
+            if accept:
+                for _ in range(2):
+                    client.put("/v1/vocab/borrowed/" + item["id"] + "/accept").raise_for_status()
+            return item
+
+        first = offer(0, "Putting it off", True)
+        second = offer(2, "Put it off", True)
+        pending = offer(3, "Putting it off", False)
+        other = offer(4, "Wait in line", True)
+        endpoint = base + "/borrowed"
+        result = client.get(endpoint)
+        rows = result.json().get("items", [])
+        fields = ("id", "session_id", "offered_at", "fragment", "term")
+        same_sources = sum(any(all(r[k] == expected[k] for k in fields) and r["role"] == "assistant"
+                               for r in rows) for expected in (first, second))
+        print("accepted phrases readable with exact source:", same_sources, "/ 2, HTTP", result.status_code)
+        if baseline:
+            assert client.get("/v1/vocab/borrowed", params={"session_id":first["session_id"]}).json()["items"] == []
+            assert client.get(base + "/examples").json()["items"] == []
+            return
+        result.raise_for_status()
+        assert same_sources == 2 and [r["id"] for r in rows] == [second["id"], first["id"]]
+        for page, expected in enumerate((second, first)):
+            section = client.get(endpoint, params={"offset":page, "limit":1}).json()
+            assert [r["id"] for r in section["items"]] == [expected["id"]]
+            assert section["next_offset"] == (1 if page == 0 else None)
+        assert client.get("/v1/vocab/borrowed", params={"session_id":pending["session_id"]}).json()["items"][0]["id"] == pending["id"]
+        shelf = client.get("/v1/vocab/targets").json()["items"]
+        assert all(r["used_sessions"] == 0 and r["self_status"] == "queued" for r in shelf)
+        assert client.get(base + "/examples").json()["items"] == []
+        with TestClient(app) as anonymous:
+            assert anonymous.get(endpoint).status_code == 401
+        client.delete("/v1/vocab/borrowed/" + second["id"]).raise_for_status()
+        assert [r["id"] for r in client.get(endpoint).json()["items"]] == [first["id"]]
+        client.delete(base).raise_for_status()
+        assert client.get(endpoint).status_code == 404
+        client.put(base, json={}).raise_for_status()
+        assert client.get(endpoint).json() == {"items": [], "next_offset": None}
+        assert [r["id"] for r in client.get("/v1/vocab/targets/wait in line/borrowed").json()["items"]] == [other["id"]]
+        print("PASS: two calls, page order, pending and other terms excluded, retry, removal, recreation and owner access")
+
+
+if __name__ == "__main__" and "--history-baseline" in sys.argv:
+    run(lambda db: saved_sources(db, baseline=True))
+elif __name__ == "__main__" and "--revisions-baseline" in sys.argv:
     run(lambda db: revised_requests(db, baseline=True))
 elif __name__ == "__main__":
     run(exercise)
     run(revised_requests)
+    run(saved_sources)

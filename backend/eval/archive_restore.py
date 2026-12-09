@@ -94,6 +94,12 @@ def exercise(db):
                                               ("user", "commute 是什么意思？"), ("assistant", "这里指通勤。"),
                                               ("user", "我想…喘口气，用英语怎么说？"), ("assistant", "Catch my breath?")])]}
         client.put(vocab_call, json=practice).raise_for_status()
+        offered, = client.get("/v1/vocab/borrowed", params={"session_id":vocab_call.rsplit("/", 1)[1]}).json()["items"]
+        client.put("/v1/vocab/targets/catch my breath", json={"selected":False}).raise_for_status()
+        client.put("/v1/vocab/borrowed/" + offered["id"] + "/accept").raise_for_status()
+        borrowed_path = "/v1/vocab/targets/catch my breath/borrowed"
+        prior_source, = client.get(borrowed_path).json()["items"]
+        assert prior_source["session_id"] == offered["session_id"] and prior_source["fragment"] == "Catch my breath"
         review = str(uuid4())
         review_path = "/v1/vocab/targets/commute/reviews/"
         rating = {"rating": "again", "previous_review": None}
@@ -104,7 +110,7 @@ def exercise(db):
                 ("assistant_contextual_use", "assistant_teaching", "asked_meaning"))
         expected = contents(db)
         assert [len(rows) for rows in expected.values()] == [5, 4, 3, 1,
-            len(migrate.migration_files()), 1, 1, 1, 1, 1, 1]
+            len(migrate.migration_files()), 1, 2, 1, 1, 1, 1]
         directory = Path(folder) / "backup"
         backup(container, source, directory)
         try:
@@ -182,6 +188,7 @@ def exercise(db):
                     assert client.post("/v1/recall", json={"question": "Mae"}).json()["evidence"]
                     assert client.put(path, json=body).json() == response.json()
                     assert client.get("/v1/vocab/targets/commute/practice").json()["items"] == progress
+                    assert client.get(borrowed_path).json()["items"] == [prior_source]
                     example = client.get("/v1/vocab/targets/commute/examples").json()["items"][0]
                     assert example["assistant_first"] is True and example["session_id"] == vocab_call.rsplit("/", 1)[1]
                     assert client.get("/v1/vocab/plan").json()["items"][0]["chat_gloss_zh"] == "通勤"

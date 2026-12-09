@@ -178,6 +178,19 @@ def borrowed(session_id: UUID | None = None, limit: Annotated[int, Query(ge=1, l
     return {"items": rows}
 
 
+@router.get("/targets/{word}/borrowed")
+def saved_borrowed(word: str, limit: Annotated[int, Query(ge=1, le=100)] = 25,
+                   offset: Annotated[int, Query(ge=0)] = 0):
+    key = term_key(word)
+    with connection() as db:
+        if not db.execute("SELECT 1 FROM vela.vocab_target WHERE term=%s", (key,)).fetchone():
+            raise HTTPException(404, "Unknown vocabulary target")
+        rows = db.execute("""SELECT id, term, fragment, offered_at, session_id, 'assistant' AS role
+                          FROM vela.vocab_borrow WHERE term=%s AND saved
+                          ORDER BY offered_at DESC,id LIMIT %s OFFSET %s""", (key, limit+1, offset)).fetchall()
+    return {"items": rows[:limit], "next_offset": offset+limit if len(rows) > limit else None}
+
+
 @router.put("/borrowed/{offer_id}/accept")
 def accept_borrowed(offer_id: UUID):
     with connection() as db:
