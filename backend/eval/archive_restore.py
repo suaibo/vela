@@ -22,7 +22,7 @@ from ops.archive import backup, command, restore
 def contents(db):
     tables = ["vela.fact_event", "vela.fact_embedding", "vela.session_receipt",
               "vela.taught_term", "public.vela_migration", "vela.forgotten_fact",
-              "vela.vocab_target", "vela.vocab_practice", "vela.vocab_review"]
+              "vela.vocab_target", "vela.vocab_practice", "vela.vocab_review", "vela.vocab_example"]
     return {table: db.execute(sql.SQL("SELECT * FROM {} ORDER BY 1").format(
         sql.Identifier(*table.split(".")))).fetchall() for table in tables}
 
@@ -103,7 +103,7 @@ def exercise(db):
                 ("assistant_contextual_use", "assistant_teaching", "asked_meaning"))
         expected = contents(db)
         assert [len(rows) for rows in expected.values()] == [5, 4, 3, 1,
-            len(migrate.migration_files()), 1, 1, 1, 1]
+            len(migrate.migration_files()), 1, 1, 1, 1, 1]
         directory = Path(folder) / "backup"
         backup(container, source, directory)
         try:

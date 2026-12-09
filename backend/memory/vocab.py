@@ -10,6 +10,7 @@ import psycopg
 from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field
 from .lexicon import conversation_gloss, exam_words
+from .vocab_practice import SENTENCES, term_pattern
 
 router = APIRouter(prefix="/v1/vocab")
 SOURCE = "ECDICT ky @ 39cfb967"
@@ -102,10 +103,49 @@ def practice_history(word: str, limit: Annotated[int, Query(ge=1, le=100)] = 25)
         if not db.execute("SELECT 1 FROM vela.vocab_target WHERE term=%s", (key,)).fetchone():
             raise HTTPException(404, "Unknown vocabulary target")
         rows = db.execute("""SELECT session_id, practiced_at, assistant_mentioned, asked_meaning,
-                          repeated, used_in_sentence, assistant_contextual_use, assistant_teaching
+                          repeated, used_in_sentence, assistant_contextual_use, assistant_teaching, planned
                           FROM vela.vocab_practice WHERE term=%s
                           ORDER BY practiced_at DESC, session_id LIMIT %s""", (key, limit)).fetchall()
     return {"items": rows}
+
+
+@router.get("/targets/{word}/examples")
+def examples(word: str, limit: Annotated[int, Query(ge=1, le=100)] = 25, offset: Annotated[int, Query(ge=0)] = 0):
+    key = term_key(word)
+    with connection() as db:
+        if not db.execute("SELECT 1 FROM vela.vocab_target WHERE term=%s", (key,)).fetchone():
+            raise HTTPException(404, "Unknown vocabulary target")
+        rows = db.execute("""SELECT * FROM vela.vocab_example WHERE term=%s
+                          ORDER BY spoken_at DESC,id LIMIT %s OFFSET %s""", (key, limit+1, offset)).fetchall()
+    return {"items": rows[:limit], "next_offset": offset+limit if len(rows) > limit else None}
+
+
+class ExampleEdit(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    sentence: str = Field(min_length=1, max_length=240)
+    revision: int = Field(ge=1)
+
+
+@router.patch("/targets/{word}/examples/{example_id}")
+def edit_example(word: str, example_id: UUID, body: ExampleEdit):
+    term = term_key(word)
+    if not SENTENCES.fullmatch(body.sentence) or not term_pattern(term).search(body.sentence):
+        raise HTTPException(422, "Expected one sentence containing the expression")
+    with connection() as db:
+        row = db.execute("""SELECT revision FROM vela.vocab_example WHERE term=%s AND id=%s FOR UPDATE""",
+                         (term, example_id)).fetchone()
+        if not row:
+            raise HTTPException(404, "Unknown vocabulary example")
+        if row["revision"] != body.revision:
+            raise HTTPException(409, "Example changed on another device")
+        return db.execute("""UPDATE vela.vocab_example SET sentence=%s,revision=revision+1
+                          WHERE id=%s RETURNING *""", (body.sentence, example_id)).fetchone()
+
+
+@router.delete("/targets/{word}/examples/{example_id}", status_code=204)
+def remove_example(word: str, example_id: UUID):
+    with connection() as db:
+        db.execute("DELETE FROM vela.vocab_example WHERE term=%s AND id=%s", (term_key(word), example_id))
 
 
 class Review(BaseModel):

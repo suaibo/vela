@@ -45,6 +45,10 @@ def check_memory_schema(container, database):
                 PERFORM assistant_contextual_use, assistant_teaching FROM vela.vocab_practice LIMIT 0;
                 PERFORM assistant_context_sessions, assistant_teaching_sessions FROM vela.vocab_progress LIMIT 0;
             END IF;
+            IF '013_vocab_examples.sql' = ANY(applied) THEN
+                PERFORM planned FROM vela.vocab_practice LIMIT 0;
+                PERFORM term, kind, sentence, revision FROM vela.vocab_example LIMIT 0;
+            END IF;
         END $$;
     """
     subprocess.run(command(container, "psql", database, "-XAt", "-v", "ON_ERROR_STOP=1",

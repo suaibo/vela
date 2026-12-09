@@ -1,4 +1,4 @@
-"""Apply one conversation atomically. Raw turns stay in application memory."""
+"""Apply one conversation atomically. Only selected vocabulary excerpts retain original wording."""
 import re
 from uuid import uuid5
 

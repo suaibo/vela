@@ -1,4 +1,6 @@
-"""Observe selected words in speaker-attributed turns without retaining any turn text."""
+"""Observe vocabulary use and retain a bounded set of single-sentence examples."""
+from dataclasses import dataclass
+from datetime import datetime
 import re
 from .lexicon import exam_words
 
@@ -63,33 +65,83 @@ def assistant_observation(sentence, term_match):
     return contextual, teaching
 
 
-def observe(turns, term):
+SENTENCES = re.compile(r"[^.!?。！？；;\r\n]+(?:[.!?。！？；;]+[”’」\"]?)?")
+MAX_EXAMPLES = 8
+TOPICS = (("报名", re.compile(r"报名|registration|sign(?:ing|ed)? up", re.I)),
+          ("体检", re.compile(r"体检|check[- ]?up|medical exam", re.I)))
+
+
+def topic_for(text):
+    topics = [label for label, pattern in TOPICS if pattern.search(text)]
+    return topics[0] if len(topics) == 1 else None
+
+
+def head_forms(term):
+    if term == "put off":
+        return {"put", "puts", "putting"}
+    head = term.split()[0]
+    return {head, *filter(None, exam_words().get(head, {}).get("forms", "").split("|"))}
+
+
+def term_pattern(term):
     forms = exam_words().get(term, {}).get("forms", "").split("|")
     choices = [re.escape(f) for f in (term, *forms) if f]
-    match = re.compile(r"(?<![a-z-])(?<![a-z]')(?:" + "|".join(choices) + r")(?![a-z-]|'[a-z])")
+    if term == "put off":
+        # Delay sense: contiguous verb/particle or a short supported object.
+        choices = [r"put(?:s|ting)?\s+(?:(?:it|them|(?:the|my|our|that|this) "
+                   r"(?:appointment|checkup|meeting|decision|registration|exam|trip))\s+)?off"
+                   r"(?!\s+(?:by (?:the |its )?(?:smell|taste)|my food)\b)"]
+    return re.compile(r"(?<![a-z-])(?<![a-z]')(?:" + "|".join(choices) + r")(?![a-z-]|'[a-z])", re.I)
+
+
+@dataclass(frozen=True)
+class Example:
+    at: datetime
+    role: str
+    kind: str
+    sentence: str
+    topic: str | None
+
+
+def observe(turns, term):
+    match = term_pattern(term)
     heard = asked = repeated = used = contextual = teaching = False
     previous_named_question = False
     last_model_sentences = set()
+    preceding_cue = False
+    examples = {}
+    last_topic = None
     for turn in turns:
         text = turn.text.lower().replace("’", "'")
-        sentences = re.split(r"[.!?。！？；;\n]+", text)
+        sentences = [s[0].strip() for s in SENTENCES.finditer(turn.text) if s[0].strip()]
+        topic = topic_for(turn.text)
+        def remember(kind, sentence):
+            if len(sentence) <= 240 and kind not in examples:
+                examples[kind] = Example(turn.at, turn.role, kind, sentence, topic or last_topic)
+
         if turn.role == "assistant":
-            if previous_named_question and GLOSS_REPLY.match(turn.text.lower()):
+            if previous_named_question and GLOSS_REPLY.match(text):
                 teaching = True
             previous_named_question = False
-            for sentence in sentences:
+            for original in sentences:
+                sentence = original.lower()
                 in_context, explained = assistant_observation(sentence, match)
                 contextual |= in_context
                 teaching |= explained
-            last_model_sentences = {" ".join(WORDS.findall(s)) for s in sentences if match.search(s)}
+                if in_context:
+                    remember("assistant_use", original)
+            last_model_sentences = {" ".join(WORDS.findall(s.lower())) for s in sentences if match.search(s)}
             for quote in QUOTED.findall(turn.text.lower()):
                 if match.search(quote):
                     last_model_sentences.add(" ".join(WORDS.findall(quote.strip("'"))))
-            heard |= bool(last_model_sentences)
+            preceding_cue = bool(last_model_sentences)
+            heard |= preceding_cue
+            last_topic = (topic or last_topic) if preceding_cue else topic
             continue
         previous_named_question = learner_question(re.sub(r"(?<=[a-z])’(?=[a-z])", "'", turn.text.lower()), match)
         asked |= previous_named_question
-        for sentence in sentences:
+        for original in sentences:
+            sentence = original.lower()
             if not match.search(sentence):
                 continue
             tokens = WORDS.findall(sentence)
@@ -98,23 +150,41 @@ def observe(turns, term):
                 continue
             elif normalized in last_model_sentences or (match.fullmatch(normalized) and last_model_sentences):
                 repeated = True
+                remember("user_followup" if preceding_cue else "user_after_cue", original)
             elif (match.search(QUOTED.sub("", sentence)) and not MENTION.search(sentence)
                   and len(tokens) >= len(term.split()) + 2 and CLAUSE.search(sentence)):
-                used = True
-    return heard, asked, repeated, used, contextual, teaching
+                repeated |= preceding_cue
+                used |= not preceding_cue
+                kind = "user_followup" if preceding_cue else "user_after_cue" if heard else "user_first"
+                remember(kind, original)
+        preceding_cue = False
+        last_model_sentences = set()
+        last_topic = topic
+    return (heard, asked, repeated, used, contextual, teaching), list(examples.values())
 
 
 def record_practice(db, session_id, turns, terms):
-    if not terms:
-        return
     ordered = sorted(turns, key=lambda turn: turn.at)
     keys = {t.strip().casefold().replace("’", "'") for t in terms}
-    # Lock registered targets so removal cannot interleave with attaching evidence.
-    tracked = db.execute("""SELECT term FROM vela.vocab_target WHERE term = ANY(%s)
-                          AND created_at <= %s ORDER BY term FOR KEY SHARE""", (list(keys), ordered[-1].at)).fetchall()
-    for (term,) in tracked:
-        flags = observe(ordered, term)
+    tracked = db.execute("""SELECT term, created_at FROM vela.vocab_target
+                          WHERE created_at <= %s ORDER BY term FOR KEY SHARE""", (ordered[-1].at,)).fetchall()
+    if not tracked:
+        return
+    user_tokens = {token for turn in ordered if turn.role == "user" for token in WORDS.findall(turn.text.lower())}
+    excerpts = []
+    for term, created in tracked:
+        planned = term in keys
+        if not planned and head_forms(term).isdisjoint(user_tokens):
+            continue
+        flags, examples = observe([t for t in ordered if t.at >= created], term)
+        if not planned and not any(e.role == "user" for e in examples):
+            continue
         db.execute("""INSERT INTO vela.vocab_practice
                    (term,session_id,practiced_at,assistant_mentioned,asked_meaning,repeated,used_in_sentence,
-                    assistant_contextual_use,assistant_teaching)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""", (term, session_id, ordered[-1].at, *flags))
+                    assistant_contextual_use,assistant_teaching,planned)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""", (term, session_id, ordered[-1].at, *flags, planned))
+        excerpts.extend((term, e) for e in examples)
+    excerpts.sort(key=lambda pair: (pair[1].role != "user", pair[1].at, pair[0]))
+    for term, e in excerpts[:MAX_EXAMPLES]:
+        db.execute("""INSERT INTO vela.vocab_example(term,session_id,spoken_at,role,kind,sentence,topic)
+                      VALUES (%s,%s,%s,%s,%s,%s,%s)""", (term, session_id, e.at, e.role, e.kind, e.sentence, e.topic))

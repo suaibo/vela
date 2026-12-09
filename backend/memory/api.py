@@ -1,4 +1,4 @@
-"""Single-owner memory API. Conversation text is processed only in RAM."""
+"""Single-owner memory API. Only bounded vocabulary examples can retain conversational wording."""
 from datetime import datetime, timezone
 import hashlib
 import hmac
