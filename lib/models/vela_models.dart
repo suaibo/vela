@@ -483,6 +483,8 @@ class ConversationEpisode {
     required this.turnCount,
     required this.memoriesExtractedCount,
     required this.polishCardsCount,
+    this.pendingMemoryDigest = '',
+    this.limitedMemoryTurns = 0,
   });
 
   final String id;
@@ -494,6 +496,8 @@ class ConversationEpisode {
   final int turnCount;
   final int memoriesExtractedCount;
   final int polishCardsCount;
+  final String pendingMemoryDigest;
+  final int limitedMemoryTurns;
 
   ConversationEpisode copyWith({
     String? id,
@@ -505,6 +509,8 @@ class ConversationEpisode {
     int? turnCount,
     int? memoriesExtractedCount,
     int? polishCardsCount,
+    String? pendingMemoryDigest,
+    int? limitedMemoryTurns,
   }) {
     return ConversationEpisode(
       id: id ?? this.id,
@@ -517,6 +523,8 @@ class ConversationEpisode {
       memoriesExtractedCount:
           memoriesExtractedCount ?? this.memoriesExtractedCount,
       polishCardsCount: polishCardsCount ?? this.polishCardsCount,
+      pendingMemoryDigest: pendingMemoryDigest ?? this.pendingMemoryDigest,
+      limitedMemoryTurns: limitedMemoryTurns ?? this.limitedMemoryTurns,
     );
   }
 
@@ -531,6 +539,8 @@ class ConversationEpisode {
       'turnCount': turnCount,
       'memoriesExtractedCount': memoriesExtractedCount,
       'polishCardsCount': polishCardsCount,
+      if (pendingMemoryDigest.isNotEmpty) 'pendingMemoryDigest': pendingMemoryDigest,
+      if (limitedMemoryTurns > 0) 'limitedMemoryTurns': limitedMemoryTurns,
     };
   }
 
@@ -545,6 +555,8 @@ class ConversationEpisode {
       turnCount: _parseInt(json['turnCount']),
       memoriesExtractedCount: _parseInt(json['memoriesExtractedCount']),
       polishCardsCount: _parseInt(json['polishCardsCount']),
+      pendingMemoryDigest: json['pendingMemoryDigest'] as String? ?? '',
+      limitedMemoryTurns: _parseInt(json['limitedMemoryTurns']),
     );
   }
 
@@ -559,7 +571,9 @@ class ConversationEpisode {
         other.durationSeconds == durationSeconds &&
         other.turnCount == turnCount &&
         other.memoriesExtractedCount == memoriesExtractedCount &&
-        other.polishCardsCount == polishCardsCount;
+        other.polishCardsCount == polishCardsCount &&
+        other.pendingMemoryDigest == pendingMemoryDigest &&
+        other.limitedMemoryTurns == limitedMemoryTurns;
   }
 
   @override
@@ -573,6 +587,8 @@ class ConversationEpisode {
     turnCount,
     memoriesExtractedCount,
     polishCardsCount,
+    pendingMemoryDigest,
+    limitedMemoryTurns,
   );
 }
 

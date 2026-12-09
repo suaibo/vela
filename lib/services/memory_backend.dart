@@ -254,6 +254,10 @@ class MemoryBackend {
       throw const _InvalidReceipt();
     }
     if (result is! Map<String, dynamic>) throw const _InvalidReceipt();
+    return _receiptCounts(result, userTurns);
+  }
+
+  ({int saved, int limitedTurns}) _receiptCounts(Map<String, dynamic> result, int userTurns) {
     final saved = result['saved'];
     final limited = result.containsKey('limited_turns') ? result['limited_turns'] : 0;
     if (saved is! int || saved < 0 || limited is! int || limited < 0 || limited > userTurns) {
@@ -284,8 +288,9 @@ class MemoryBackend {
   Future<({int saved, int limitedTurns})> finishWithReceipt(
     String session,
     List<TranscriptTurn> turns,
-    Iterable<String> terms,
-  ) async {
+    Iterable<String> terms, {
+    Future<void> Function(String digest)? beforeSend,
+  }) async {
     final body = <String, dynamic>{
       'turns': [
         for (final turn in turns)
@@ -304,7 +309,8 @@ class MemoryBackend {
     final path = '/v1/sessions/$session';
     final bytes = utf8.encode(jsonEncode(body));
     final userTurns = turns.where((t) => t.isUser && t.text.trim().isNotEmpty).length;
-    String? digest;
+    final digest = sha256.convert(bytes).toString();
+    if (beforeSend != null) await beforeSend(digest);
     for (var attempt = 0; ; attempt++) {
       try {
         return _receipt(await _send('PUT', path, const Duration(minutes: 10), bytes), userTurns);
@@ -317,10 +323,32 @@ class MemoryBackend {
                 {502, 503, 504}.contains(error.status));
         if (!transient) rethrow;
         if (attempt == 0) await Future<void>.delayed(const Duration(milliseconds: 500));
-        digest ??= sha256.convert(bytes).toString();
         final receipt = await _committedReceipt(path, digest, userTurns);
         if (receipt != null) return receipt;
         if (attempt > 0) rethrow;
+      }
+    }
+  }
+
+  Stream<({ConversationEpisode episode, int saved, int limitedTurns})> pendingReceipts(
+    Iterable<ConversationEpisode> episodes,
+  ) async* {
+    final pending = episodes.where((e) => e.id.startsWith('ep_') &&
+        RegExp(r'^[0-9a-f]{64}$').hasMatch(e.pendingMemoryDigest)).toList();
+    for (var offset = 0; offset < pending.length; offset += 64) {
+      final batch = {for (final e in pending.skip(offset).take(64)) e.id.substring(3): e};
+      final response = await _request('POST', '/v1/sessions/receipts',
+          {'sessions': batch.keys.toList()}, const Duration(seconds: 4));
+      for (final row in response['items'] as List) {
+        if (row is! Map<String, dynamic> || !row.containsKey('limited_turns')) continue;
+        final episode = batch[row['session']];
+        if (episode == null || row['digest'] != episode.pendingMemoryDigest) continue;
+        try {
+          final counts = _receiptCounts(row, episode.turnCount);
+          yield (episode: episode, saved: counts.saved, limitedTurns: counts.limitedTurns);
+        } on _InvalidReceipt {
+          continue;
+        }
       }
     }
   }

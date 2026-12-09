@@ -79,7 +79,7 @@ def run(voice_probe=None, language="zh", stop_after="cue", wording_probe=None, t
                     config.write_text(json.dumps(settings), encoding="utf8")
                     targets = ["test/core_services_test.dart", "test/memory_recovery_test.dart", "--name",
                                "Live wording uses only|a shared vocabulary plan stays fixed|personal vocab separates|personal memory saves once|personal backend asks|spoken clarification saves|"
-                               r"reads a matching receipt|REST fallback binds .* \(new call\)$"]
+                               r"reopening reconciles|reads a matching receipt|REST fallback binds .* \(new call\)$"]
                     if voice_probe:
                         targets = ["backend/eval/long/live_provider_test.dart"]
                     elif wording_probe:
@@ -108,13 +108,16 @@ def run(voice_probe=None, language="zh", stop_after="cue", wording_probe=None, t
                     print("Stale reply teaching records:", leaked, flush=True)
                     result.check_returncode()
                     assert leaked == 0
-                    assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 14
+                    assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 15
                     assert db.execute("""SELECT planned,assistant_mentioned,repeated,used_in_sentence
                                       FROM vela.vocab_practice WHERE term='put off' ORDER BY practiced_at""").fetchall() == [
                         (True, True, True, False), (False, False, False, True)]
                     assert db.execute("""SELECT term, used_sessions, planned_sessions FROM vela.vocab_progress
                                       WHERE term='sustain'""").fetchone() == ("sustain", 1, 1)
-                    assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 34
+                    assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 35
+                    assert db.execute("""SELECT e.fact_value, r.saved FROM vela.fact_event e
+                        JOIN vela.session_receipt r ON r.session_id=e.source_session_id
+                        WHERE e.fact_key='sofia/home_city'""").fetchall() == [("Nantes", 1)]
                     recovered = db.execute("""SELECT e.fact_value, r.saved FROM vela.fact_event e
                         JOIN vela.session_receipt r ON r.session_id=e.source_session_id
                         WHERE e.fact_key='kira/home_city'""").fetchall()

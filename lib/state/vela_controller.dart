@@ -251,7 +251,10 @@ class VelaController extends ChangeNotifier {
     _episodes = await _storage.loadEpisodes();
     _dailyProgress = await _storage.loadDailyProgress();
     _settings = await _storage.loadSettings();
-    if (_usesSharedVocab) await _refreshSharedVocab();
+    if (_usesSharedVocab) {
+      await _refreshSharedVocab();
+      await _reconcilePendingReceipts();
+    }
     _sessionResumptionHandle = await _storage.loadSessionResumptionHandle();
 
     await _ensureTodayProgressRecord();
@@ -267,6 +270,20 @@ class VelaController extends ChangeNotifier {
 
     _isInitialized = true;
     _safeNotify();
+  }
+
+  Future<void> _reconcilePendingReceipts() async {
+    if (!_episodes.any((episode) => episode.pendingMemoryDigest.isNotEmpty)) return;
+    var confirmed = false;
+    try {
+      await for (final result in _memoryBackend.pendingReceipts(_episodes)) {
+        await _storage.confirmEpisodeMemory(result.episode, result.saved, result.limitedTurns);
+        confirmed = true;
+      }
+    } catch (_) {
+      // A stopped server can be checked again when the next call connects.
+    }
+    if (confirmed && !_isDisposed) _episodes = await _storage.loadEpisodes();
   }
 
   Future<void> _ensureTodayProgressRecord() async {
@@ -343,6 +360,7 @@ class VelaController extends ChangeNotifier {
       final session = _sessionId;
       try {
         final plan = await _memoryBackend.vocabularyPlan();
+        await _reconcilePendingReceipts();
         if (!_isSessionActive || _sessionId != session) return;
         _sessionVocab = plan;
       } catch (_) {
@@ -1042,6 +1060,16 @@ class VelaController extends ChangeNotifier {
 
     final sessionId = _sessionId!;
     final episodeId = isDemoMode ? 'demo_ep_$sessionId' : 'ep_$sessionId';
+    var episode = _demoEngine.buildDemoEpisode(
+      live: !isDemoMode,
+      episodeId: episodeId,
+      scenario: _activeDemoScenario,
+      transcript: transcriptSnapshot,
+      startedAt: startedAt,
+      durationSeconds: durationSeconds,
+      memoriesCount: 0,
+      polishCount: 0,
+    );
     var savedOnBackend = 0;
     List<MemoryItem> newMemories = const <MemoryItem>[];
     List<NativePolishCard> newPolishCards = const <NativePolishCard>[];
@@ -1061,8 +1089,17 @@ class VelaController extends ChangeNotifier {
         try {
           final receipt = await _memoryBackend.finishWithReceipt(
             sessionId, transcriptSnapshot, _sessionVocab.map((v) => v.word),
+            beforeSend: (digest) async {
+              episode = episode.copyWith(pendingMemoryDigest: digest);
+              try {
+                await _storage.upsertEpisode(episode);
+              } catch (_) {
+                // Still allow the live save if local storage is unavailable.
+              }
+            },
           );
           savedOnBackend = receipt.saved;
+          episode = episode.copyWith(pendingMemoryDigest: '', limitedMemoryTurns: receipt.limitedTurns);
           if (_sessionVocab.isNotEmpty) await _refreshSharedVocab();
           if (receipt.limitedTurns > 0) {
             _lastError = '已保存 $savedOnBackend 条记忆，有 ${receipt.limitedTurns} 段发言未完整提取。';
@@ -1102,15 +1139,9 @@ class VelaController extends ChangeNotifier {
       await _storage.upsertPolishCard(card);
     }
 
-    final episode = _demoEngine.buildDemoEpisode(
-      live: !isDemoMode,
-      episodeId: episodeId,
-      scenario: _activeDemoScenario,
-      transcript: transcriptSnapshot,
-      startedAt: startedAt,
-      durationSeconds: durationSeconds,
-      memoriesCount: newMemories.length + savedOnBackend,
-      polishCount: newPolishCards.length,
+    episode = episode.copyWith(
+      memoriesExtractedCount: newMemories.length + savedOnBackend,
+      polishCardsCount: newPolishCards.length,
     );
     await _storage.upsertEpisode(episode);
 

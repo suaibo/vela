@@ -1,14 +1,82 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import 'package:vela/data/vela_storage.dart';
 import 'package:vela/models/vela_models.dart';
 import 'package:vela/services/memory_backend.dart';
 
 void main() {
+  ConversationEpisode pendingEpisode(String session) => ConversationEpisode(
+    id: 'ep_$session', title: 'Call', summary: '', moodTag: '',
+    startedAt: DateTime.utc(2026, 12), durationSeconds: 30, turnCount: 2,
+    memoriesExtractedCount: 0, polishCardsCount: 0, pendingMemoryDigest: 'a' * 64,
+  );
+
+  test('batch reconciliation verifies identity, digest and counts across two pages', () async {
+    final sessions = List.generate(65, (_) => const Uuid().v4());
+    final episodes = sessions.map(pendingEpisode).toList();
+    final requests = <List<dynamic>>[];
+    final backend = MemoryBackend(baseUrl: 'http://localhost', token: 'test',
+      client: MockClient((req) async {
+        final body = jsonDecode(req.body) as Map;
+        expect(body.keys, ['sessions']);
+        final ids = body['sessions'] as List;
+        requests.add(ids);
+        Map<String, dynamic> receipt(String session, int saved, int limited) => {
+          'session': session, 'digest': episodes.first.pendingMemoryDigest,
+          'saved': saved, 'limited_turns': limited,
+        };
+        return http.Response(jsonEncode({'items': ids.length == 1
+          ? [receipt(ids.single, 0, 0)]
+          : [
+              receipt(ids[0], 3, 1),
+              {...receipt(ids[1], 2, 0), 'digest': 'b' * 64},
+              receipt(ids[2], -1, 0),
+              receipt(ids[3], 1, 3),
+              receipt(ids[4], 1, 0)..remove('limited_turns'),
+              receipt(sessions.last, 42, 0),
+            ]}), 200);
+      }));
+    addTearDown(backend.close);
+    final matched = await backend.pendingReceipts(episodes).toList();
+    expect(requests.map((r) => r.length), [64, 1]);
+    expect(requests.expand((ids) => ids), sessions);
+    expect(matched, [
+      (episode: episodes.first, saved: 3, limitedTurns: 1),
+      (episode: episodes.last, saved: 0, limitedTurns: 0),
+    ]);
+  });
+
+  test('late receipts preserve newer fields, changed submissions and deleted episodes', () async {
+    SharedPreferences.setMockInitialValues({});
+    final stores = [
+      InMemoryVelaStorage(),
+      SharedPreferencesVelaStorage(preferences: await SharedPreferences.getInstance()),
+    ];
+    final expected = pendingEpisode(const Uuid().v4());
+    for (final store in stores) {
+      await store.initialize();
+      await store.upsertEpisode(expected.copyWith(polishCardsCount: 3));
+      await store.confirmEpisodeMemory(expected, 0, 1);
+      expect((await store.loadEpisodes()).single, expected.copyWith(
+        polishCardsCount: 3, limitedMemoryTurns: 1, pendingMemoryDigest: '',
+      ));
+      final replaced = expected.copyWith(pendingMemoryDigest: 'b' * 64);
+      await store.upsertEpisode(replaced);
+      await store.confirmEpisodeMemory(expected, 1, 0);
+      expect((await store.loadEpisodes()).single, replaced);
+      await store.deleteEpisode(expected.id);
+      await store.confirmEpisodeMemory(expected, 1, 0);
+      expect(await store.loadEpisodes(), isEmpty);
+    }
+  });
+
   final turn = TranscriptTurn(
     id: '1',
     isUser: true,

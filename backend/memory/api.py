@@ -81,6 +81,10 @@ class ClarificationRequest(Session):
     input_complete: bool = True
 
 
+class ReceiptLookup(BaseModel):
+    sessions: list[UUID] = Field(min_length=1, max_length=64)
+
+
 class Recall(BaseModel):
     question: str = Field(min_length=1, max_length=1500)
     current_residences: list[Turn] | None = Field(default=None, max_length=32)
@@ -100,6 +104,18 @@ def clarification(body: ClarificationRequest):
             result = review_with_history(db, body.turns)
     message = result.message if body.input_complete or result.is_question else None
     return {"message": message, "is_question": result.is_question}
+
+
+@app.post("/v1/sessions/receipts")
+def committed_receipts(body: ReceiptLookup):
+    with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
+        rows = db.execute("""
+            SELECT session_id, submission_digest, saved, coalesce(cardinality(limited_indices), 0)
+            FROM vela.session_receipt
+            WHERE session_id = ANY(%s) AND submission_digest IS NOT NULL
+        """, (body.sessions,)).fetchall()
+    return {"items": [{"session": str(session), "digest": digest.hex(), "saved": saved, "limited_turns": limited}
+                      for session, digest, saved, limited in rows]}
 
 
 @app.get("/v1/sessions/{session_id}/receipt")

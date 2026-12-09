@@ -22,7 +22,7 @@ VelaStorage createPlatformStorage() {
 /// Persistent SQLite storage engine (`vela_memory.db`) for mobile platforms.
 class SqfliteVelaStorage extends VelaStorage {
   static const String _dbName = 'vela_memory.db';
-  static const int _dbVersion = 1;
+  static const int _dbVersion = 2;
 
   static const String _kSeeded = 'seeded_v1';
   static const String _kSettings = 'settings_v1';
@@ -46,6 +46,12 @@ class SqfliteVelaStorage extends VelaStorage {
         dbPath,
         version: _dbVersion,
         onCreate: _onCreate,
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            await db.execute("ALTER TABLE episodes ADD COLUMN pending_memory_digest TEXT NOT NULL DEFAULT ''");
+            await db.execute('ALTER TABLE episodes ADD COLUMN limited_memory_turns INTEGER NOT NULL DEFAULT 0');
+          }
+        },
       );
     } catch (_) {
       _fallback = SharedPreferencesVelaStorage();
@@ -99,7 +105,9 @@ class SqfliteVelaStorage extends VelaStorage {
         duration_seconds INTEGER NOT NULL DEFAULT 0,
         turn_count INTEGER NOT NULL DEFAULT 0,
         memories_extracted_count INTEGER NOT NULL DEFAULT 0,
-        polish_cards_count INTEGER NOT NULL DEFAULT 0
+        polish_cards_count INTEGER NOT NULL DEFAULT 0,
+        pending_memory_digest TEXT NOT NULL DEFAULT '',
+        limited_memory_turns INTEGER NOT NULL DEFAULT 0
       )
     ''');
     await db.execute('''
@@ -352,6 +360,8 @@ class SqfliteVelaStorage extends VelaStorage {
         turnCount: (row['turn_count'] as int?) ?? 0,
         memoriesExtractedCount: (row['memories_extracted_count'] as int?) ?? 0,
         polishCardsCount: (row['polish_cards_count'] as int?) ?? 0,
+        pendingMemoryDigest: row['pending_memory_digest'] as String,
+        limitedMemoryTurns: row['limited_memory_turns'] as int,
       );
     }).toList();
   }
@@ -375,6 +385,8 @@ class SqfliteVelaStorage extends VelaStorage {
         'turn_count': episode.turnCount,
         'memories_extracted_count': episode.memoriesExtractedCount,
         'polish_cards_count': episode.polishCardsCount,
+        'pending_memory_digest': episode.pendingMemoryDigest,
+        'limited_memory_turns': episode.limitedMemoryTurns,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
@@ -388,6 +400,15 @@ class SqfliteVelaStorage extends VelaStorage {
       return;
     }
     await db.delete('episodes', where: 'id = ?', whereArgs: <Object>[id]);
+  }
+
+  @override
+  Future<void> confirmEpisodeMemory(ConversationEpisode expected, int saved, int limitedTurns) async {
+    final db = await _ensureDb();
+    if (db == null) return _fallback!.confirmEpisodeMemory(expected, saved, limitedTurns);
+    await db.update('episodes', {
+      'memories_extracted_count': saved, 'limited_memory_turns': limitedTurns, 'pending_memory_digest': '',
+    }, where: 'id = ? AND pending_memory_digest = ?', whereArgs: [expected.id, expected.pendingMemoryDigest]);
   }
 
   @override

@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vela/data/vela_storage.dart';
 import 'package:vela/models/vela_models.dart';
 import 'package:vela/services/audio_engine.dart';
@@ -1093,6 +1095,84 @@ void main() {
         expect(result!.episode.memoriesExtractedCount, boundary == 'interrupted' || uncertain ? 3 : 6);
       }, skip: const String.fromEnvironment('VELA_TEST_MEMORY_URL').isEmpty);
     }
+
+    test('reopening reconciles a committed call after every acknowledgement was lost', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      const url = String.fromEnvironment('VELA_TEST_MEMORY_URL');
+      const observation = 'Sofia lives in Nantes.';
+      final forward = http.Client();
+      addTearDown(forward.close);
+      var reopened = false;
+      var attempts = 0;
+      var checks = 0;
+      var checkpointWasReady = false;
+      String? digest;
+      String? session;
+      final socket = _FakeWebSocketChannel();
+      VelaController launch() => VelaController(
+        storage: SharedPreferencesVelaStorage(preferences: prefs),
+        liveService: GeminiLiveService(channelFactory: (_) => socket),
+        audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()),
+        speechSynthesizer: _MockSpeechSynthesizer(),
+        restService: GeminiRestService(client: MockClient((_) async => http.Response('', 503))),
+        memoryBackend: MemoryBackend(baseUrl: url.isEmpty ? 'http://localhost' : url,
+          token: const String.fromEnvironment('VELA_TEST_MEMORY_TOKEN', defaultValue: 'test'),
+          client: MockClient((req) async {
+            if (req.url.path.startsWith('/v1/vocab/')) return http.Response('{"items":[]}', 200);
+            if (req.url.path == '/v1/clarification') return http.Response('{"message":null}', 200);
+            if (req.method == 'PUT') {
+              expect(reopened, isFalse);
+              attempts++;
+              session = req.url.pathSegments.last;
+              digest = sha256.convert(req.bodyBytes).toString();
+              checkpointWasReady = (prefs.getString('vela_episodes_v1') ?? '').contains(digest!);
+              if (url.isNotEmpty) {
+                final saved = await forward.put(req.url, headers: req.headers, body: req.bodyBytes);
+                expect(saved.statusCode, 200);
+              }
+              throw http.ClientException('synthetic lost reply');
+            }
+            if (!reopened) return http.Response('', 503);
+            expect(req.url.path, '/v1/sessions/receipts');
+            expect(jsonDecode(utf8.decode(req.bodyBytes)), {'sessions':[session]});
+            checks++;
+            if (url.isNotEmpty) return forward.post(req.url, headers: req.headers, body: req.bodyBytes);
+            return http.Response(jsonEncode({'items':[{
+              'session':session, 'digest':digest, 'saved':1, 'limited_turns':0,
+            }]}), 200);
+          })),
+      );
+      final first = launch();
+      await first.initialize();
+      await first.updateSettings(first.settings.copyWith(apiKey:'test', preferDemoMode:false));
+      await first.startSession(voiceEnabled:false, playGreeting:false);
+      socket.emitServerFrame('{"setupComplete":{}}');
+      await Future<void>.delayed(Duration.zero);
+      await first.sendUserMessage(observation);
+      final ended = await first.endSession();
+      expect(ended!.episode.memoriesExtractedCount, 0);
+      expect(first.lastError, contains('未确认'));
+      expect(prefs.getString('vela_episodes_v1'), isNot(contains(observation)));
+      first.dispose();
+
+      reopened = true;
+      final second = launch();
+      addTearDown(second.dispose);
+      await second.initialize();
+      final restored = second.episodes.singleWhere((e) => e.id == 'ep_$session');
+      expect(restored.memoriesExtractedCount, 1);
+      expect(checkpointWasReady, isTrue);
+      expect([attempts, checks], [2, 1]);
+      final raw = prefs.getString('vela_episodes_v1')!;
+      expect(raw, isNot(contains(digest!)));
+      expect(raw, isNot(contains(observation)));
+      final third = launch();
+      addTearDown(third.dispose);
+      await third.initialize();
+      expect(third.episodes.singleWhere((e) => e.id == restored.id).memoriesExtractedCount, 1);
+      expect(checks, 1);
+    });
 
     test('hour-long call waits for a resumable turn and keeps the last reply across a pause', () async {
       final channels = <_FakeWebSocketChannel>[];

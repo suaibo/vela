@@ -29,6 +29,7 @@ abstract class VelaStorage {
 
   Future<List<ConversationEpisode>> loadEpisodes();
   Future<void> upsertEpisode(ConversationEpisode episode);
+  Future<void> confirmEpisodeMemory(ConversationEpisode expected, int saved, int limitedTurns);
   Future<void> deleteEpisode(String id);
 
   Future<List<DailyProgress>> loadDailyProgress();
@@ -270,6 +271,10 @@ class SharedPreferencesVelaStorage extends VelaStorage {
   @override
   Future<List<ConversationEpisode>> loadEpisodes() async {
     final prefs = await _ensurePrefs();
+    return _episodesFrom(prefs);
+  }
+
+  List<ConversationEpisode> _episodesFrom(SharedPreferences prefs) {
     final list = _readJsonList(prefs, _kEpisodes)
         .map(ConversationEpisode.fromJson)
         .toList();
@@ -280,7 +285,7 @@ class SharedPreferencesVelaStorage extends VelaStorage {
   @override
   Future<void> upsertEpisode(ConversationEpisode episode) async {
     final prefs = await _ensurePrefs();
-    final items = await loadEpisodes();
+    final items = _episodesFrom(prefs);
     final index = items.indexWhere((e) => e.id == episode.id);
     if (index >= 0) {
       items[index] = episode;
@@ -298,13 +303,25 @@ class SharedPreferencesVelaStorage extends VelaStorage {
   @override
   Future<void> deleteEpisode(String id) async {
     final prefs = await _ensurePrefs();
-    final items = await loadEpisodes();
+    final items = _episodesFrom(prefs);
     items.removeWhere((e) => e.id == id);
     await _writeJsonList(
       prefs,
       _kEpisodes,
       items.map((e) => e.toJson()).toList(growable: false),
     );
+  }
+
+  @override
+  Future<void> confirmEpisodeMemory(ConversationEpisode expected, int saved, int limitedTurns) async {
+    final prefs = await _ensurePrefs();
+    final items = _episodesFrom(prefs);
+    final index = items.indexWhere((e) => e.id == expected.id && e.pendingMemoryDigest == expected.pendingMemoryDigest);
+    if (index < 0) return;
+    items[index] = items[index].copyWith(
+      memoriesExtractedCount: saved, limitedMemoryTurns: limitedTurns, pendingMemoryDigest: '',
+    );
+    await _writeJsonList(prefs, _kEpisodes, items.map((e) => e.toJson()).toList());
   }
 
   @override
@@ -476,6 +493,15 @@ class InMemoryVelaStorage extends VelaStorage {
   @override
   Future<void> upsertEpisode(ConversationEpisode episode) async {
     _episodes[episode.id] = episode;
+  }
+
+  @override
+  Future<void> confirmEpisodeMemory(ConversationEpisode expected, int saved, int limitedTurns) async {
+    final current = _episodes[expected.id];
+    if (current == null || current.pendingMemoryDigest != expected.pendingMemoryDigest) return;
+    _episodes[expected.id] = current.copyWith(
+      memoriesExtractedCount: saved, limitedMemoryTurns: limitedTurns, pendingMemoryDigest: '',
+    );
   }
 
   @override
