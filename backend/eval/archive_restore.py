@@ -22,7 +22,7 @@ from ops.archive import backup, command, restore
 def contents(db):
     tables = ["vela.fact_event", "vela.fact_embedding", "vela.session_receipt",
               "vela.taught_term", "public.vela_migration", "vela.forgotten_fact",
-              "vela.vocab_target", "vela.vocab_practice", "vela.vocab_review", "vela.vocab_example"]
+              "vela.vocab_target", "vela.vocab_practice", "vela.vocab_review", "vela.vocab_example", "vela.vocab_borrow"]
     return {table: db.execute(sql.SQL("SELECT * FROM {} ORDER BY 1").format(
         sql.Identifier(*table.split(".")))).fetchall() for table in tables}
 
@@ -91,7 +91,8 @@ def exercise(db):
         practice = {"practice_terms": ["commute"], "turns": [
             {"role": role, "text": line, "at": (when + timedelta(seconds=i)).isoformat()}
             for i, (role, line) in enumerate([("assistant", "How long is your commute?"),
-                                              ("user", "commute 是什么意思？"), ("assistant", "这里指通勤。")])]}
+                                              ("user", "commute 是什么意思？"), ("assistant", "这里指通勤。"),
+                                              ("user", "我想…喘口气，用英语怎么说？"), ("assistant", "Catch my breath?")])]}
         client.put(vocab_call, json=practice).raise_for_status()
         review = str(uuid4())
         review_path = "/v1/vocab/targets/commute/reviews/"
@@ -103,7 +104,7 @@ def exercise(db):
                 ("assistant_contextual_use", "assistant_teaching", "asked_meaning"))
         expected = contents(db)
         assert [len(rows) for rows in expected.values()] == [5, 4, 3, 1,
-            len(migrate.migration_files()), 1, 1, 1, 1, 1]
+            len(migrate.migration_files()), 1, 1, 1, 1, 1, 1]
         directory = Path(folder) / "backup"
         backup(container, source, directory)
         try:

@@ -73,8 +73,10 @@ def put_target(word: str, body: Target):
 
 @router.delete("/targets/{word}")
 def delete_target(word: str):
+    key = term_key(word)
     with connection() as db:
-        db.execute("DELETE FROM vela.vocab_target WHERE term=%s", (term_key(word),))
+        db.execute("DELETE FROM vela.vocab_borrow WHERE term=%s", (key,))
+        db.execute("DELETE FROM vela.vocab_target WHERE term=%s", (key,))
     return {"removed": True}
 
 
@@ -152,6 +154,37 @@ class Review(BaseModel):
     model_config = ConfigDict(extra="forbid")
     rating: Literal["again", "recalled"]
     previous_review: UUID | None = None
+
+
+@router.get("/borrowed")
+def borrowed(session_id: UUID | None = None, limit: Annotated[int, Query(ge=1, le=100)] = 25):
+    with connection() as db:
+        rows = db.execute("""SELECT * FROM vela.vocab_borrow WHERE NOT saved AND
+                          (%s::uuid IS NULL OR session_id=%s) ORDER BY offered_at DESC,id LIMIT %s""",
+                          (session_id, session_id, limit)).fetchall()
+    return {"items": rows}
+
+
+@router.put("/borrowed/{offer_id}/accept")
+def accept_borrowed(offer_id: UUID):
+    with connection() as db:
+        offer = db.execute("SELECT * FROM vela.vocab_borrow WHERE id=%s FOR UPDATE", (offer_id,)).fetchone()
+        if not offer:
+            raise HTTPException(404, "Unknown phrase offer")
+        if not offer["saved"]:
+            key = offer["term"]
+            entry = exam_words().get(key, {})
+            db.execute("""INSERT INTO vela.vocab_target(term,meaning_zh,phonetic,example_en,selected,self_status)
+                          VALUES (%s,%s,%s,'',true,'queued') ON CONFLICT DO NOTHING""",
+                       (key, entry.get("meaning_zh", ""), entry.get("phonetic", "")))
+            db.execute("UPDATE vela.vocab_borrow SET saved=true WHERE id=%s", (offer_id,))
+    return {"term": offer["term"], "saved": True}
+
+
+@router.delete("/borrowed/{offer_id}", status_code=204)
+def dismiss_borrowed(offer_id: UUID):
+    with connection() as db:
+        db.execute("DELETE FROM vela.vocab_borrow WHERE id=%s", (offer_id,))
 
 
 @router.get("/review")

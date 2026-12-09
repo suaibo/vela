@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vela/models/vela_models.dart';
 import 'package:vela/services/prompt_builder.dart';
+import 'package:vela/services/gemini_rest_service.dart';
 
 void main() {
   test('render actual conversation policies for the local model probe', () {
@@ -27,6 +28,13 @@ void main() {
             exampleEn: '', activeToday: true, status: VocabStatus.queued, spokenCount: 0,
             createdAt: DateTime.utc(2026))],
       );
+    }
+    final turns = Platform.environment['VELA_EVAL_BORROW_TURNS'];
+    if (turns != null) {
+      final base = prompts['plan']!;
+      for (final text in (jsonDecode(turns) as List).cast<String>()) {
+        prompts[text] = GeminiRestService.policyForTextTurn(base, text);
+      }
     }
     File(output).writeAsStringSync(jsonEncode(prompts));
   });

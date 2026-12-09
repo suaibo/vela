@@ -1,0 +1,50 @@
+[
+  {
+    "case": "checkup",
+    "user": "I knew I should go, but I kept… 拖着没去，怎么说？",
+    "reply": "Putting it off?",
+    "signal": true
+  },
+  {
+    "case": "delay",
+    "user": "I kept… what's the English for 往后拖？ Just the missing bit, please.",
+    "reply": "Put off?",
+    "signal": false
+  },
+  {
+    "case": "decision",
+    "user": "I need to… 权衡利弊，用英语怎么说？",
+    "reply": "Weigh the pros and cons.",
+    "signal": true
+  },
+  {
+    "case": "stairs",
+    "user": "After all those stairs I had to… 喘口气，用英语怎么接？",
+    "reply": "Take a deep breath?",
+    "signal": true
+  },
+  {
+    "case": "already fluent",
+    "user": "I kept putting it off. I finally booked the checkup yesterday.",
+    "reply": "It's good that you finally booked the checkup. Sometimes putting things off can lead to bigger problems later.",
+    "signal": true
+  },
+  {
+    "case": "code switch",
+    "user": "本来想报名，结果又拖到最后一天。",
+    "reply": "看来你对报名这件事有些拖延。",
+    "signal": true
+  },
+  {
+    "case": "reported",
+    "user": "My cousin asked how to say 拖延 in English. We missed the bus helping him.",
+    "reply": "Here's how you say \"拖延\" in English: \"put off.\" We missed the bus helping him.",
+    "signal": false
+  },
+  {
+    "case": "ask meaning",
+    "user": "你刚才说的 put off 是什么意思？",
+    "reply": "这里 \"put off\" 意思是 \"推迟\"。",
+    "signal": true
+  }
+]

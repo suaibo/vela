@@ -21,6 +21,9 @@ abstract final class PromptBuilder {
       ..writeln('Respond to what the person just said. Usually one to three sentences are enough. '
           'Give them room to talk. After a short pause, continue the same thought. '
           'Use everyday English by default, including when they tell a story in Chinese.')
+      ..writeln('If the learner explicitly asks you to finish their sentence, say just the missing English words '
+          'in the form that fits and let them continue. When they tell you something that happened, '
+          'ask about their experience. Let them tell you their reasons.')
       ..writeln('Work a selected word into your own ordinary reply when it fits the current topic. '
           'For example, in a discussion about changing shifts, “How do you adapt when your shifts change?” '
           'is a complete reply. Keep following the story. Skip a word when it feels forced or the person needs support. '

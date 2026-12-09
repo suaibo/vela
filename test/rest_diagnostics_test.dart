@@ -30,6 +30,20 @@ Future<String> chat(
 );
 
 void main() {
+  test('only an explicit personal word search gets a one-turn completion prompt', () async {
+    final policies = <String>[];
+    final service = GeminiRestService(client: MockClient((request) async {
+      final body = jsonDecode(request.body);
+      policies.add(body['system_instruction']['parts'][0]['text'] as String);
+      return http.Response(jsonEncode({'candidates': [{'content': {'parts': [{'text':'OK'}]}}]}), 200);
+    }));
+    for (final turn in ['I kept… 拖着没去，怎么说？', 'I kept 拖着，怎么说？', 'It was the waiting room.',
+      '我弟问我 I kept… 拖着怎么说？', 'I kept…', '“I kept… 怎么说？”是她问的。']) {
+      await service.sendTextChat(settings: settings, systemInstruction: 'Vela', history: [], userMessage: turn);
+    }
+    expect(policies.map((p) => p.contains('missing fragment ONLY')), [true, true, false, false, false, false]);
+  });
+
   final failures = <String, (int?, String, MockClientHandler)>{
     'quota with JSON echo': (
       429,

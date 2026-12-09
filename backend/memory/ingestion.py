@@ -10,6 +10,7 @@ from .extraction import CANCEL, extract, suggested_terms
 from .inference import ask, encoder
 from .postgres import fact_key, lock_timeline, permitted_updates, write_fact
 from .vocab_practice import record_practice
+from .vocab_borrow import record_borrowed
 
 
 class SessionConflict(Exception):
@@ -96,4 +97,5 @@ def save_session(db, session_id, signature, turns, practice_terms, submission_di
                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""", (session_id, signature, saved, min(times), max(times),
                         sum(t.role == "user" for t in turns), limited_indices, submission_digest))
     record_practice(db, session_id, turns, terms)
+    record_borrowed(db, session_id, turns)
     return saved, limited_indices

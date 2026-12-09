@@ -38,6 +38,7 @@ Future<HttpServer> replayPeer(String branch) async {
           frame['setup']['systemInstruction']['parts'][0]['text'],
           contains('"word":"commute"'),
         );
+        expect(frame['setup']['systemInstruction']['parts'][0]['text'], contains('missing English words'));
         send({'setupComplete': {}});
         return;
       }
