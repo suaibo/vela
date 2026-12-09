@@ -2,7 +2,9 @@
 
 目标是让 Windows 和 Android 的真实会话能共享用户确认或明确表达的事实，保留来源与变更历史；遇到记不清的事，允许回答不知道。长期记忆不存录音、逐字稿。语音延迟与识别质量按用户要求暂缓排查。
 
-最新实现 `81d23c6` 在本机连续通过 **28/28 组，288.9 秒**，包括已有数据的旧库升级。Flutter 静态分析通过，常规测试 51 项通过、7 项因需专用服务跳过。真实本机 HTTP 服务上的 8 项集成检查全部通过。上述检查包括 PostgreSQL、pgvector 和本地模型，Google 端使用模拟协议事件。真实 Gemini 主动调用及真人一小时通话仍待验证。[验收命令](#重跑跨会话验证) · [旧库升级](#第-7-版个人库升级演练) · [长聊逐分支成绩](MEMORY_CONTEXT.md)
+更名追问修复 `bf0b445` 和 Live 错误提示修复 `d03ff2f` 已通过本机核心验收 **28/28 组，315.8 秒**，包括已有数据的旧库升级。Flutter 静态分析通过，常规测试 54 项通过、7 项因需专用服务跳过。真实本机 HTTP 服务上的 8 项集成检查全部通过。上述检查包括 PostgreSQL、pgvector 和本地模型。真实 Gemini 主动调用及真人一小时通话仍待验证。[验收命令](#重跑跨会话验证) · [旧库升级](#第-7-版个人库升级演练) · [长聊逐分支成绩](MEMORY_CONTEXT.md)
+
+再从头跑核心检查和六组中英语音回放，同一次运行 **34/34 组，434.8 秒**。十二场语音回放中，十场未完成确认，挂断后均只有原来的两条事实。两场明确更名都只更新选中的人。回放端模拟 Google，客户端、个人服务和 PostgreSQL 均用实际实现。语音探针分别在 `17e8521`、`d7d6058` 提交。[完整运行命令](#随整套后端验收复跑语音场景)
 
 针对语音中的同一句“对”，交错字幕的归属在 `11c25bc` 修正，输入结束前的口头确认在 `263ed97` 修正。练习安排查询优化在 `81d23c6`，无需本人开麦的本机语音样例生成在 `567d504`。语音生成单独检查了普通话、英语和二进制管道。[交错字幕](MEMORY_CONTEXT.md#双方字幕交错时的更名确认) · [何时确认](MEMORY_CONTEXT.md#用户还在说话时工具可以返回什么) · [SQL 计数](#长聊中每段闲话触发的数据库查询)
 
@@ -245,6 +247,14 @@ $copyDir = Join-Path 'E:\VelaCopies' (Get-Date -Format 'yyyyMMdd-HHmmss')
 
 在 37 轮干扰后的长聊中，用户选定 Nina，若助手改用 “What's Nina's correct name?” 或中文同义问法，旧版会漏掉随后的更正。相同 11 个分支由 **5/11 提高到 11/11**，首次追问仍为 9/9。另以中英文各回放一次完整语音流程，两种改述都接住了明确更正，只更新选中的人。复跑命令见上文。[分支结果及参考](MEMORY_CONTEXT.md#选中人后追问正确姓名)
 
+### 随整套后端验收复跑语音场景
+
+在装有普通话和英语音色的 Windows 上，给现有验收命令加 `--with-voice-replay`。它先跑核心检查，再分别跑中文和英文的三个结束点。首次追问后挂断，每种语言各有一条正常和三条负对照。用户只选人或明确更正后挂断，每种语言各一条。共六组、十二场，逐场核对真实数据库。每组以自身退出状态计分。这一开关使用本机回环 WebSocket，无需配置 Google 密钥。采用了 pytest 将额外运行环境所需的测试显式启用的做法，复用现有 Python 验收器和 Flutter 客户端。[pytest 专用测试选项](https://docs.pytest.org/en/stable/example/simple.html#control-skipping-of-tests-according-to-command-line-option) · [Flutter 集成测试](https://docs.flutter.dev/testing/integration-tests) · [运行入口](../backend/eval/suite.py)
+
+```powershell
+.bench-env/Scripts/python.exe -B backend/eval/suite.py --pg-container vela-bench-pg-1208 --with-voice-replay
+```
+
 ## Live 连接错误中的凭据与会话内容
 
 在接入真实项目之前检查了语音适配层的错误事件。用虚构密钥让测试连接器返回含握手地址的异常，旧版把地址及查询参数送到了控制器的错误提示。另两个对照中，JSON 解析异常带出原帧内容，供应商错误直接显示原始消息。参照 OWASP 对日志敏感数据的处理，适配层按握手、传输、解析或发送阶段给出诊断。供应商返回有效的数值状态码时保留该码，例如 429 会提示检查项目配额。三个相同样例由 **0/3 提升到 3/3**。测试使用虚构数据和本机连接器。[OWASP 日志指引](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude) · [Gemini API 密钥](https://ai.google.dev/gemini-api/docs/api-key) · [回归测试](../test/core_services_test.dart)
@@ -254,7 +264,7 @@ $copyDir = Join-Path 'E:\VelaCopies' (Get-Date -Format 'yyyyMMdd-HHmmss')
 - 纠错时机已经可以跨会话存取和查回本人原先的偏好。设备设置仍独立控制当前提示词。本人在另一端说出的长期偏好与本机手选的纠错模式冲突时，哪一方优先，留待产品与前端确定。[存取验收](MEMORY_CONTEXT.md#谁要求在什么时候纠错)
 - 真机跨设备常用的连接方式：Windows 主机开机时使用本地服务，或在需要时启动 GCP VM。先按零新增费用验证本机链路，公网部署等待决定。
 - 实际通话的 Android 真机与一小时续聊验证需要可用设备、本人网络和模型额度，在上述条件确定后进行。
-- 此轮本机检查中，ADB 列表为空，测试进程也没有 Gemini API 环境密钥。用户此前在 Windows 成功通话的反馈仍有效。真实验收先用已确认零自费的项目和独立测试库做一场短通话。观察模型是否主动调用澄清工具、实际问出了哪些候选，以及未确认就挂断后两人事实是否保留。目前支持原问句和首次二选一的若干中英改述，其他模型措辞仍可能漏掉简短确认。短通话通过后再测约一小时和短暂停顿。只记录模型版本、调用结果、事实数与通过情况。[免费层核对](BACKEND_PLAN.md#进度和验收)
+- 此轮本机检查中，ADB 列表为空，测试进程也没有 Gemini API 环境密钥。用户此前在 Windows 成功通话的反馈仍有效。真实验收先用已确认零自费的项目和独立测试库做一场短通话。观察模型是否主动调用澄清工具、实际问出了哪些候选，以及未确认就挂断后两人事实是否保留。首次二选一及选人后追问正确姓名都支持已测的中英改述。真实模型换用其他措辞时，简短确认仍可能漏记。短通话通过后再测约一小时和短暂停顿。只记录模型版本、调用结果、事实数与通过情况。[免费层核对](BACKEND_PLAN.md#进度和验收)
 - 已验证无需本人开麦的短测输入。Windows 脚本从原有冻结样例读取模糊更名句，用系统自带的英语或普通话音色在内存中合成。运行 `powershell.exe -NoProfile -File backend/eval/long/synthesize_cue.ps1 -Language zh` 输出音频规格；改用 `en` 可复测英文，加 `-Raw` 可向调用进程提供二进制 PCM。实测“刚才那个名字说错了。”为 91,200 字节、2.85 秒，“I got one of those names wrong.” 为 80,320 字节、2.51 秒。已独立检查二进制管道，两段均为非静音 16 kHz 单声道 PCM16，符合应用的发送格式。真实项目额度、模型主动调用、真人网络和长通话仍待验收。[复跑脚本](../backend/eval/long/synthesize_cue.ps1) · [微软合成流](https://learn.microsoft.com/en-us/dotnet/api/system.speech.synthesis.speechsynthesizer.setoutputtoaudiostream) · [语音引擎选择](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ms722624(v=vs.85)) · [应用发送格式](../lib/services/gemini_live_service.dart)
 - 当前 Flutter 记忆页仍管理设备内旧记忆。服务已提供单人跨端读写接口。旧演示数据是否挑选迁入、界面如何区分撤回和永久删除，留给本人和前端工作线决定。
 - 安卓本地录音的 M4A 格式已记录在后端约定，手机端实现与回放验收属于客户端工作。服务端不接收录音。

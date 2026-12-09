@@ -28,7 +28,7 @@ def compare_cases(result, golden, fields):
                 raise ValueError(f"{result.name}: {row['case']} differs on {field}")
 
 
-def run_all(container):
+def run_all(container, *, with_voice_replay=False):
     flutter = shutil.which("flutter.bat") or shutil.which("flutter")
     if not flutter:
         raise RuntimeError("Flutter SDK not found")
@@ -74,6 +74,13 @@ def run_all(container):
         check("transfer", [*python, HERE / "long/transfer.py", "replay", transfer], verify_transfer)
     check("analyze", [flutter, "analyze", "--no-pub"])
     check("flutter tests", [flutter, "test", "--no-pub", "--reporter", "expanded"])
+    if with_voice_replay:
+        for language in ("zh", "en"):
+            for stage in ("cue", "selection", "correction"):
+                check(f"voice replay {language} {stage}", [
+                    *python, HERE / "client_smoke.py", "--voice-probe", "replay",
+                    "--language", language, "--stop-after", stage,
+                ])
     print(f"\nPASS: {len(passed)} local acceptance groups in {monotonic()-started:.1f}s")
 
 
@@ -81,4 +88,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pg-container", default="vela-bench-pg-1208",
                         help="Disposable PostgreSQL container published on localhost:56438")
-    run_all(parser.parse_args().pg_container)
+    parser.add_argument("--with-voice-replay", action="store_true",
+                        help="Also exercise all six local voice paths using Windows English and Mandarin voices")
+    args = parser.parse_args()
+    run_all(args.pg_container, with_voice_replay=args.with_voice_replay)
