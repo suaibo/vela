@@ -111,3 +111,11 @@ flutter test --no-pub
 已确认的人名更正会检查更正时刻的搭档关系。仅当本次对话的有效搭档确为被更正的人，才在同一事务里把搭档名一起更新。预览复用这条更正规则；历史数据库关系与当前话轮按生效时间合并，查询本身不落盘。候选问题实际念出了顺序时支持“第二个人，她叫 Nia”。重名冲突不自动合并两人。参考 Graphiti 的关系来源及时间失效处理、memory-systems skill 对关系型记忆的区分。[Graphiti](https://github.com/getzep/graphiti/blob/main/graphiti_core/utils/maintenance/edge_operations.py) · [skill](https://www.skills.sh/muratcankoylan/agent-skills-for-context-engineering/memory-systems)
 
 同批复跑通话中 **7/7**，会后 **7/7**。七条分支的历史时点都保留原姓名和城市，原澄清组复跑也保持 7/7。预览请求由生产 Flutter 客户端生成，服务通过真实本机 PostgreSQL 与 E5/Qwen 验证。跨会话只凭相同拼写认定为同一个人仍有误合并风险，因此跨会话改名需要额外的身份依据。[基线](../backend/eval/long/partner-first.json) · [复测](../backend/eval/long/partner-replay.json) · [复跑脚本](../backend/eval/long/partner_repair.py)
+
+## 一小时上下文与短暂停顿的协议测试
+
+生产控制器接收 120 对中英用户与助手话轮，测试时钟每次推进 15 秒。最后一句是 “We left the lantern by the blue door.”。模拟 Google 先发旧恢复句柄，再表示当前不可恢复，并给出还剩 4 秒的连接轮换通知。旧实现 150 毫秒后断开，因此没等到结束这句话的新句柄。
+
+现在轮换优先等服务端给出可恢复位置；如果对端提前关闭或接近截止时间，则使用最近一次有效句柄。旧句柄之后的未确认音频可能需要重说。按 Google 的会话恢复语义，个人后端模式的恢复句柄保留在本次通话内存中。显式结束后，新通话从新上下文开始。[Google 会话管理](https://ai.google.dev/gemini-api/docs/live-session) · [Live 协议](https://ai.google.dev/api/live#SessionResumptionUpdate) · [Google Gemini Live skill](https://www.skills.sh/google-gemini/gemini-skills/gemini-live-api-dev)
+
+复测等待新句柄后只重连一次。时钟再推进两分钟，模拟服务请求当前通话上下文，返回最后那句中文和蓝色门边的灯，整个包在 6,400 字节以内。另一项测试验证始终未收到新句柄时的截止回退。重新开一场没有前一场句柄或文字。Flutter 全量 47 项通过、1 项需真实本机 HTTP 的测试单独运行，静态分析通过。这是时间跨度和协议事件的模拟，真人一小时、真实网络和听感仍需单独验收。

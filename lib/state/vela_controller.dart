@@ -413,8 +413,8 @@ class VelaController extends ChangeNotifier {
             if (event.reconnectCount > 0) {
               _emitPulse(
                 kind: MemoryPulseKind.sessionResumed,
-                title: '长对话已无感续连',
-                subtitle: '第 ${event.reconnectCount} 次自动接续上下文，对话未中断',
+                title: '通话已重新连接',
+                subtitle: '第 ${event.reconnectCount} 次重连',
               );
             }
           case GeminiLiveConnectionState.reconnecting:
@@ -435,14 +435,14 @@ class VelaController extends ChangeNotifier {
         _safeNotify();
 
       case GeminiLiveSessionResumptionEvent():
-        if (event.newHandle != null && event.newHandle!.isNotEmpty) {
+        if (event.resumable && event.newHandle != null && event.newHandle!.isNotEmpty) {
           _sessionResumptionHandle = event.newHandle;
-          unawaited(_storage.saveSessionResumptionHandle(event.newHandle));
+          if (!_useBackend) unawaited(_storage.saveSessionResumptionHandle(event.newHandle));
         }
 
       case GeminiLiveGoAwayEvent():
         _orbState = OrbState.reconnecting;
-        _connectionBanner = '服务端即将轮换连接，正在后台无缝接力…';
+        _connectionBanner = '服务端即将轮换连接，正在等待可恢复位置…';
         _safeNotify();
 
       case GeminiLiveAudioChunkEvent():
@@ -604,7 +604,9 @@ class VelaController extends ChangeNotifier {
         // The regular conversation can continue during a memory-service outage.
       }
       if (_closingSession != null || !_isSessionActive || _currentTranscript.isEmpty ||
-          _currentTranscript.last.id != userTurn.id) return;
+          _currentTranscript.last.id != userTurn.id) {
+        return;
+      }
       if (clarification != null) {
         _currentTranscript.add(TranscriptTurn(id: 'turn_${_uuid.v4()}', isUser:false, text:clarification, timestamp:_clock()));
         if (!_beginSynthesizedSpeech(clarification, startWaveImmediately:true)) _orbState = OrbState.listening;
@@ -882,6 +884,7 @@ class VelaController extends ChangeNotifier {
     await _audioEngine.stopMicrophone();
     await _audioEngine.interruptPlayback();
     await _liveService.disconnect();
+    if (_useBackend) _sessionResumptionHandle = null;
 
     _finalizeStreamingTurns();
 

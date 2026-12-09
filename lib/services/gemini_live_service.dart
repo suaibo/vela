@@ -136,6 +136,8 @@ class GeminiLiveService {
   bool _manualDisconnect = false;
   bool _setupComplete = false;
   bool _reconnectingFromGoAway = false;
+  bool _checkpointReady = false;
+  int _socketGeneration = 0;
   Future<Map<String, dynamic>> Function(String)? _recall;
   FutureOr<Map<String, dynamic>> Function(String)? _workingContext;
   Future<String?> Function()? _clarifyName;
@@ -382,21 +384,22 @@ class GeminiLiveService {
     _reconnectCount = 0;
     _activeSettings = settings;
     _activeSystemInstruction = systemInstruction;
-    if (recall != null || (initialResumptionHandle != null && initialResumptionHandle.isNotEmpty)) {
-      _resumptionHandle = initialResumptionHandle;
-    }
+    _resumptionHandle = initialResumptionHandle;
 
     await _openSocket(isReconnect: false);
   }
 
   Future<void> _openSocket({required bool isReconnect}) async {
+    final generation = ++_socketGeneration;
     final settings = _activeSettings;
     final systemInstruction = _activeSystemInstruction;
     if (settings == null || systemInstruction == null) return;
 
     await _closeSocketOnly();
+    if (_manualDisconnect || generation != _socketGeneration) return;
     _setupComplete = false;
     _reconnectingFromGoAway = false;
+    _checkpointReady = false;
 
     _setState(
       isReconnect
@@ -414,17 +417,16 @@ class GeminiLiveService {
 
       // Wait for socket handshake readiness if supported by platform channel.
       await channel.ready;
+      if (_manualDisconnect || generation != _socketGeneration) return;
 
       _subscription = channel.stream.listen(
         _handleIncomingFrame,
         onError: (Object error) {
           _emit(GeminiLiveErrorEvent('Live WebSocket error: $error'));
-          _scheduleReconnect(reason: 'WebSocket transport error');
+          _transportEnded('WebSocket transport error');
         },
         onDone: () {
-          if (!_manualDisconnect && !_reconnectingFromGoAway) {
-            _scheduleReconnect(reason: 'Connection closed by remote server');
-          }
+          _transportEnded('Connection closed by remote server');
         },
         cancelOnError: false,
       );
@@ -440,6 +442,7 @@ class GeminiLiveService {
       );
       channel.sink.add(jsonEncode(setupPayload));
     } catch (e) {
+      if (_manualDisconnect || generation != _socketGeneration) return;
       _emit(GeminiLiveErrorEvent('Failed to connect to Gemini Live: $e'));
       _scheduleReconnect(reason: 'Handshake failed');
     }
@@ -463,12 +466,14 @@ class GeminiLiveService {
         _setState(
           GeminiLiveConnectionState.connected,
           detail: _reconnectCount > 0
-              ? 'Session seamlessly resumed'
+              ? 'Live connection ready after reconnect'
               : 'Live audio session ready',
         );
       } else if (event is GeminiLiveSessionResumptionEvent) {
-        if (event.newHandle != null && event.newHandle!.isNotEmpty) {
+        _checkpointReady = event.resumable && event.newHandle != null;
+        if (_checkpointReady) {
           _resumptionHandle = event.newHandle;
+          if (_reconnectingFromGoAway) _handoffWhenReady();
         }
       } else if (event is GeminiLiveGoAwayEvent) {
         _emit(event);
@@ -517,14 +522,37 @@ class GeminiLiveService {
     _reconnectCount += 1;
     _setState(
       GeminiLiveConnectionState.reconnecting,
-      detail: 'GoAway received (${timeLeft ?? 'soon'}). Seamless handoff...',
+      detail: 'GoAway received (${timeLeft ?? 'soon'}). Waiting for a resumable turn.',
     );
     _reconnectTimer?.cancel();
-    _reconnectTimer = Timer(const Duration(milliseconds: 150), () {
-      if (!_manualDisconnect) {
-        _openSocket(isReconnect: true);
-      }
+    final duration = RegExp(r'^(\d+(?:\.\d+)?)s$').firstMatch(timeLeft ?? '');
+    final seconds = double.tryParse(duration?.group(1) ?? '') ?? 1;
+    final waitMs = (seconds.clamp(0, 86400) * 1000 - 250).clamp(0, 86400000).toInt();
+    _reconnectTimer = Timer(Duration(milliseconds: waitMs), _handoff);
+    if (_checkpointReady) _handoffWhenReady();
+  }
+
+  void _handoffWhenReady() {
+    scheduleMicrotask(() {
+      if (_checkpointReady) _handoff();
     });
+  }
+
+  void _handoff() {
+    if (_manualDisconnect || !_reconnectingFromGoAway) return;
+    _reconnectingFromGoAway = false;
+    _setupComplete = false;
+    _reconnectTimer?.cancel();
+    unawaited(_openSocket(isReconnect: true));
+  }
+
+  void _transportEnded(String reason) {
+    _setupComplete = false;
+    if (_reconnectingFromGoAway) {
+      _handoff();
+    } else if (_reconnectTimer?.isActive != true) {
+      _scheduleReconnect(reason: reason);
+    }
   }
 
   void _scheduleReconnect({required String reason}) {
@@ -613,6 +641,7 @@ class GeminiLiveService {
   /// Gracefully closes the Live session without triggering auto-reconnect.
   Future<void> disconnect() async {
     _manualDisconnect = true;
+    _socketGeneration++;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     await _closeSocketOnly();
@@ -624,10 +653,9 @@ class GeminiLiveService {
     _pendingTools.clear();
     final sub = _subscription;
     _subscription = null;
-    await sub?.cancel();
-
     final ch = _channel;
     _channel = null;
+    await sub?.cancel();
     try {
       await ch?.sink.close();
     } catch (_) {

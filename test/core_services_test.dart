@@ -521,6 +521,68 @@ void main() {
   });
 
   group('GeminiLiveService auto-resume & GeminiRestService HTTP diagnostics', () {
+    test('hour-long call waits for a resumable turn and keeps the last reply across a pause', () async {
+      final channels = <_FakeWebSocketChannel>[];
+      final storage = InMemoryVelaStorage();
+      var at = DateTime.utc(2026);
+      final controller = VelaController(
+        clock: () => at,
+        storage: storage,
+        speechSynthesizer: _MockSpeechSynthesizer(),
+        audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()),
+        memoryBackend: MemoryBackend(baseUrl: 'http://localhost', token: 'test',
+          client: MockClient((_) async => http.Response('{"saved":0}', 200))),
+        restService: GeminiRestService(client: MockClient((_) async => http.Response('', 503))),
+        liveService: GeminiLiveService(channelFactory: (_) {
+          final socket = _FakeWebSocketChannel();
+          channels.add(socket);
+          return socket;
+        }),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await controller.updateSettings(controller.settings.copyWith(apiKey: 'test', preferDemoMode: false));
+      await controller.startSession(voiceEnabled: false, playGreeting: false);
+      channels.first.emitServerFrame('{"setupComplete":{}}');
+      await Future<void>.delayed(Duration.zero);
+      for (var i = 0; i < 120; i++) {
+        await controller.sendUserMessage(i == 119 ? '回来后我们接着聊灯塔。' : 'What happened on day $i?');
+        at = at.add(const Duration(seconds: 15));
+        channels.first.emitServerFrame(jsonEncode({'serverContent': {
+          'outputTranscription': {'text': i == 119 ? 'We left the lantern by the blue door.' : 'That was day $i.'},
+          'turnComplete': true,
+        }}));
+        await Future<void>.delayed(Duration.zero);
+        at = at.add(const Duration(seconds: 15));
+      }
+      channels.first.emitServerFrame('{"sessionResumptionUpdate":{"resumable":true,"newHandle":"before-turn"}}');
+      channels.first.emitServerFrame('{"sessionResumptionUpdate":{"resumable":false}}');
+      channels.first.emitServerFrame('{"goAway":{"timeLeft":"4s"}}');
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(channels, hasLength(1));
+      channels.first.emitServerFrame('{"sessionResumptionUpdate":{"resumable":true,"newHandle":"after-turn"}}');
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(channels, hasLength(2));
+      expect(jsonDecode(channels.last.sentFrames.first)['setup']['sessionResumption']['handle'], 'after-turn');
+      at = at.add(const Duration(minutes: 2));
+      channels.last.emitServerFrame('{"setupComplete":{}}');
+      channels.last.emitServerFrame(jsonEncode({'toolCall': {'functionCalls': [
+        {'id': 'resume', 'name': 'recall_session_context', 'args': {'question': '刚才说到哪里？'}}
+      ]}}));
+      await Future<void>.delayed(Duration.zero);
+      final reply = jsonDecode(channels.last.sentFrames.last)['toolResponse']['functionResponses'].single;
+      final recent = reply['response']['recent'] as List;
+      expect(recent[recent.length - 2]['text'], '回来后我们接着聊灯塔。');
+      expect(recent.last['text'], 'We left the lantern by the blue door.');
+      expect(utf8.encode(jsonEncode(reply['response'])).length, lessThanOrEqualTo(6400));
+      await controller.endSession();
+      expect(await storage.loadSessionResumptionHandle(), isNull);
+      await controller.startSession(voiceEnabled: false, playGreeting: false);
+      expect(jsonDecode(channels.last.sentFrames.first)['setup']['sessionResumption'], isEmpty);
+      expect(controller.currentTranscript, isEmpty);
+      await controller.endSession();
+    });
+
     test('personal backend asks which person before committing a spoken name repair', () async {
       const url = String.fromEnvironment('VELA_TEST_MEMORY_URL');
       final channel = _FakeWebSocketChannel();
@@ -635,6 +697,26 @@ void main() {
       if (localUrl.isEmpty) expect(mockRequests.map((r) => r.method), ['POST', 'PUT', 'POST']);
       await controller.endSession();
     }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('goAway deadline falls back to the last usable checkpoint', () async {
+      final channels = <_FakeWebSocketChannel>[];
+      final live = GeminiLiveService(channelFactory: (_) {
+        final channel = _FakeWebSocketChannel();
+        channels.add(channel);
+        return channel;
+      });
+      addTearDown(live.dispose);
+      await live.connect(settings: const AppSettings(enableSessionResumption: true), systemInstruction: 'Vela');
+      channels.first.emitServerFrame('{"sessionResumptionUpdate":{"resumable":true,"newHandle":"usable"}}');
+      channels.first.emitServerFrame('{"sessionResumptionUpdate":{"resumable":false,"newHandle":"ignore"}}');
+      channels.first.emitServerFrame('{"goAway":{"timeLeft":"0.5s"}}');
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+      expect(channels, hasLength(2));
+      expect(jsonDecode(channels.last.sentFrames.first)['setup']['sessionResumption']['handle'], 'usable');
+      await live.disconnect();
+      await live.connect(settings: const AppSettings(enableSessionResumption: true), systemInstruction: 'Vela');
+      expect(jsonDecode(channels.last.sentFrames.first)['setup']['sessionResumption'], isEmpty);
+    });
 
     test('automatically reconnects with latest handle after sessionResumptionUpdate + goAway', () async {
       final createdChannels = <_FakeWebSocketChannel>[];

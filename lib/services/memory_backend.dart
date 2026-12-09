@@ -135,7 +135,7 @@ class MemoryBackend {
     }
     final result = await _request('POST', '/v1/recall', {
       'question': question,
-      if (active != null) 'current_residences': active,
+      'current_residences': ?active,
     }, const Duration(seconds: 4));
     if (utf8.encode(jsonEncode(result)).length <= 4096) return result;
     // Never split a two-hop proof or truncate a value into a different fact.
