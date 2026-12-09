@@ -6,7 +6,7 @@ import psycopg
 
 from .clarification import confirmed_updates, review_with_history
 from .corrections import correction_updates
-from .extraction import extract, suggested_terms
+from .extraction import CANCEL, extract, suggested_terms
 from .inference import ask, encoder
 from .postgres import fact_key, lock_timeline, permitted_updates, write_fact
 
@@ -38,7 +38,10 @@ def turn_updates(db, piece, at, session_id, repair, terms, taught):
     # Match teaching hints here. Even a bound SQL parameter can enter a database log.
     text = piece["text"].casefold()
     targets = terms.union(term for term, since in taught.items() if since <= at and term in text)
-    plan = db.execute("SELECT fact_value FROM vela.latest_revision('user/practice_date',%s)", (at,)).fetchone()
+    plan = None
+    # Only cancellations need the plan that was in force when the user spoke.
+    if CANCEL.search(piece["text"]):
+        plan = db.execute("SELECT fact_value FROM vela.latest_revision('user/practice_date',%s)", (at,)).fetchone()
     result = extract([piece], at.date().isoformat(), ask, practice_terms=targets,
                      current_practice_date=plan[0] if plan else None)
     return permitted_updates(db, result.updates, at, atomic=False), result.limited
