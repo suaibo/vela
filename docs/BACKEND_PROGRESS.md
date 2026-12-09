@@ -132,6 +132,10 @@ flutter test --no-pub
 
 同样丢包后实测为一次 PUT、一次 GET，Flutter 得到保存一条，库中只有一条 Juno 的住址记录。带专用 HTTP 服务的六项集成检查均通过。另验了晚到回执、错误指纹、老服务缺少指纹、部分提取条数、不同大小写的 HTTP 字段名以及两次提交均失败。旧数据库迁移后保留原有回执，缺少指纹时只能通过原 PUT 重放完成核对。语义等价的 JSON 重新排版后仍可重放，最初收到的字节指纹保持稳定。回执查询需个人令牌。[Flutter 检查](../test/memory_recovery_test.dart) · [数据库检查](../backend/eval/write_recovery.py)
 
+### 第 7 版个人库升级演练
+
+按 [Flyway 的版本化迁移方法](https://documentation.red-gate.com/flyway/flyway-concepts/migrations/versioned-migrations)，在独立 PostgreSQL 数据库实际执行前七份 SQL，加入一条带来源和向量的旧事实，以及一份有未完整提取话轮的旧回执。确认旧表没有提交指纹列后，连续执行两次现行迁移。两次均成功，迁移各登记一次。通过 API 重放旧请求取回一条保存和原来的话轮下标；改变内容仍返回 409。旧住址及来源可查，新会话也成功保存并返回正确的字节指纹。最终是两条事实、两个向量、两份回执。[测试脚本](../backend/eval/receipt_upgrade.py)
+
 ### 模型响应损坏时的保存边界
 
 在回环端口用可控的模型 HTTP 服务返回十三种响应，其余部分走实际 API、E5 和 PostgreSQL。修复前 **3/13** 符合预期。提案 JSON 损坏时连之前明确说出的住址也整场回滚；模型多返回一个未定义字段时，服务还会把同批的一条无依据纠错偏好写入数据库。参考 [JSON Schema 对象约束](https://json-schema.org/understanding-json-schema/reference/object)、[llama.cpp 响应协议](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) 和 [HTTP 502 语义](https://www.rfc-editor.org/rfc/rfc9110.html#name-502-bad-gateway)，现在用同一份 Pydantic 定义生成请求 schema 并严格校验返回的提案。
