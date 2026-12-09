@@ -45,18 +45,25 @@ _POSSESSIVE = re.compile(r"\b([\w-]+)['’]s\s+(?:(?:next|weekly|english|speakin
 _TIME_POSSESSORS = {"tomorrow", "today", "yesterday", *WEEKDAYS}
 
 
-def personal_plan_statement(text):
-    if not _PARTICIPANT.search(text) or _OTHER_PLAN.search(text):
-        return False
+def personal_plan_clause(text):
+    if _OTHER_PLAN.search(text):
+        return None
+    # A new, unqualified plan can follow a remark about the speaker's
+    # own circumstances. Resolve dates from the plan clause alone.
+    aside = re.fullmatch(r"(?:我|我们|咱们)自己的[^,，。！？“”\"]+[,，]\s*((?:口语练习|练口语).+)", text)
+    if aside:
+        text = aside[1]
+    if not _PARTICIPANT.search(text):
+        return None
     if any(m[1].casefold() not in _TIME_POSSESSORS for m in _POSSESSIVE.finditer(text)):
-        return False
+        return None
     # In “我取消了妹妹明天的口语练习”, I performed the cancellation, but the plan was hers.
     obj = re.search(r"(?:取消(?:了)?|把|将)([^，,]{0,45}?)(?:口语练习|练口语)", text)
     if obj:
         modifiers = WEEKDAY.sub("", RELATIVE.sub("", ABSOLUTE.sub("", obj[1])))
         if not re.fullmatch(r"(?:我们|咱们|我|原定|这次|下次|的|在|于|\s)*", modifiers):
-            return False
-    return True
+            return None
+    return text
 
 
 _ACTIVITY = (r"(?:(?:my|our|the)\s+)?(?:(?:original|next|new|current|english)\s+)*"

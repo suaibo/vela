@@ -136,6 +136,12 @@ def check_schedule_owner(db):
                 assert reply["answer"] == "2026-02-02" and reply["evidence"][0]["source_session"] == changed
         _, saved = submit("I know Nina has speaking practice tomorrow.", 30)
         assert saved == 0
+        own, saved = submit("我自己的安排今天不变，口语练习是明天。", 31)
+        assert saved == 1
+        _, saved = submit("我自己的安排今天不变，妹妹的口语练习是后天。", 32)
+        assert saved == 0
+        row = db.execute("SELECT fact_value,source_session_id FROM vela.latest_revision('user/practice_date',now())").fetchone()
+        assert row == ("2026-02-01", UUID(own))
         print("PASS: indirect questions, explicit personal dates and a report about Nina")
 
 

@@ -8,7 +8,7 @@ from pydantic import BaseModel, ValidationError
 
 from .limits import IncompleteModelOutput, PROPOSAL_INPUT_BYTES
 from .locations import spoken_self_city
-from .practice_dates import CANCELLED_PRACTICE, UNDATED_CANCEL, personal_plan_statement, resolve_dates
+from .practice_dates import CANCELLED_PRACTICE, UNDATED_CANCEL, personal_plan_clause, resolve_dates
 from .profile import learner_update
 from .residence_intent import PERSON
 
@@ -196,14 +196,15 @@ def extract(turns, day, propose, *, current_practice_date=None, practice_terms=(
         if not question:
             for update in location_updates(sentence):
                 put(*update)
-        if PRACTICE.search(sentence) and not question and personal_plan_statement(sentence) and not re.search(
-            r"原本|原来|originally|used to", sentence, re.I
+        plan_clause = personal_plan_clause(sentence) if not question and PRACTICE.search(sentence) else None
+        if plan_clause and not re.search(
+            r"原本|原来|originally|used to", plan_clause, re.I
         ):
-            replacement = RESCHEDULE.search(sentence)
-            dates = resolve_dates(replacement[1] if replacement else sentence, day)
-            if CANCEL.search(sentence) and not replacement:
-                if (UNDATED_CANCEL.fullmatch(sentence) or
-                    (dates == {current_practice_date} and CANCELLED_PRACTICE.search(sentence))):
+            replacement = RESCHEDULE.search(plan_clause)
+            dates = resolve_dates(replacement[1] if replacement else plan_clause, day)
+            if CANCEL.search(plan_clause) and not replacement:
+                if (UNDATED_CANCEL.fullmatch(plan_clause) or
+                    (dates == {current_practice_date} and CANCELLED_PRACTICE.search(plan_clause))):
                     put("user", "practice_date", None)
                     current_practice_date = None
             elif dates and len(dates) == 1:
