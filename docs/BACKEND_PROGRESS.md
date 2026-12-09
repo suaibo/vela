@@ -80,6 +80,10 @@
 
 ### 聊天中借半句
 
+**文字回退的提示对照。** 语音连接未就绪时，文字请求会携带通话原文和本轮求助提示。参考 Google 按输出形式设计少量示例的做法，比较正式提示和只在全中文求助时示范动作、名词、形容词的候选提示。两者使用同一份 Flutter 导出的基础提示、`put off` 词单、前文、Qwen 权重、温度和种子，每次文字推理都验证前缀缓存为零。另外列出个人服务对同一表达的短答，便于判断是哪一层出错。[Google 提示示例指南](https://ai.google.dev/gemini-api/docs/prompting-strategies#few-shot) · [复跑脚本](../backend/eval/wording_short_text.py)
+
+八道动词题按“只给可用的英文表达”计分，正式提示 4/8，候选提示 6/8，工具 8/8。四道名词和形容词题依次为 2/4、2/4、1/4。选四道新题、把搭子上一句换为 “Tell me more.” 再测，两份文字提示都为 0/4，工具为 2/4。网球题原提示答 “To play.”，意思接近，严格判据要求原形。电话题候选答 “Hang up.”，与想给妈妈打电话的意思相反。因新增示例在新词上出现反义误导，保留正式提示，候选只进入评测。成绩来自本机模拟文字对话，真实 Gemini 的回答仍待验收。[十六题三种原答](../backend/eval/wording-short-text-results.json)
+
 **整句用中文借词。** 本人聊体检后问“往后拖，用英语怎么说？”，旧版在通话中省掉了上一轮背景，个人服务即使收到背景也给出 “pull back”。现在明确问英文说法就能带上本人紧邻上一轮的背景。已有英文句首时仍按句首补全，直接用中文问时用本机 Qwen 按语境给出独立的短表达。若当轮已经换了话题，以当轮为准。沿用原有 240 字背景上限、明确求助的限制和只读接口。做法参考 DeepL 对短文本分开传入待译内容与上下文的设计。[DeepL 的上下文示例](https://developers.deepl.com/docs/learning-how-tos/examples-and-guides/how-to-use-context-parameter)
 
 四组同词不同义的八题保持相同输入与评分，本机接口从 **3/8 到 8/8**，同一个词两个义项都取对的从 **0/4 对到 4/4 对**。体检给出 “put off my appointment”，椅子给出 “drag it backwards”。电话和接孩子分别得到 “answer the phone” 与 “pick her up”。当轮先明确换话题的两题也都取到新义。另四道名词和形容词的独立题严格得分仍为 **1/4**。车票的 “get a ticket” 和生鸡肉的 “be raw” 多出了动词。形容初到一个地方、对周围还生疏时答 “live”，词义错误。复跑命令为 `.bench-env/Scripts/python.exe -B backend/eval/wording_short.py`。[评分与场景](../backend/eval/wording_short.py) · [改前原答](../backend/eval/wording-short-before.json) · [改后原答](../backend/eval/wording-short-after.json)
