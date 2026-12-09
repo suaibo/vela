@@ -305,6 +305,12 @@ Live 尚未就绪时，在第一通等待文字回复期间挂断。第二通得
 
 十条新异常回包用例从 **0/10 到 10/10**，原十二条客户端用例继续通过。真实 Flutter 经 HTTP 将 Kira 住 Graz 提交到 PostgreSQL 后，测试截断成功回复。修复前此场报错，修复后只用一次 PUT、一次 GET 查得已保存一条，表内事实和回执的来源一致。独立 HTTP 集成组共十项通过，库内合计十一份会话回执、三十四条事实。[客户端故障用例](../test/memory_recovery_test.dart) · [真实库核验](../backend/eval/client_smoke.py)
 
+## 恢复中断和同名竞争
+
+旧版先创建用户指定的最终数据库，再调用恢复工具。校验值正确但无法还原的文件会留下空库；拥有合法归档格式但没有记忆表的文件则会被当成成功。现在先还原到随机临时数据库，检查回执和事实表可读，再由维护连接通过数据库改名发布。仍使用项目原有 Docker、pg_dump 和 pg_restore，成功导入为一个事务。[database-admin skill](https://www.skills.sh/majesticlabs-dev/majestic-abilities/database-admin) · [pg_restore](https://www.postgresql.org/docs/current/app-pgrestore.html) · [ALTER DATABASE](https://www.postgresql.org/docs/current/sql-alterdatabase.html)
+
+真实 PostgreSQL 故障演练中，导入期间目标名尚未出现、失败后清理完成、原名重试成功三项由 **0/3 到 3/3**。另测有效归档缺少记忆表时，旧版发布，新版拒绝发布。在最终改名前抢先创建同名库，核对其数据库 OID 保持原值，失败一方清理暂存库。最终用正常档案比对全部六张表、历史日期、搭档住址、向量检索和重放回执。强杀整个恢复进程或数据库持续离线时，可能留下以 `vela_restore_stage_` 开头的临时库，需恢复连接后核对。[恢复及竞争实测](../backend/eval/archive_restore.py)
+
 ## 待本人决定或参与
 
 - 是否希望系统自动长期保存开放生活话题，例如器材偏好、工作事件和社交习惯，留待本人决定。当前能明确验证的是这类覆盖有限。公开英文小样本的 12 道可答题均没有取回所需证据，2 道应答未知的题均正确拒答。送入全部 25 个证据会话后写出 0 条事实。原始合成对话只在评测期间处理，仓库保留匿名题号和计数。[LongMemEval 来源检查](MEMORY_CONTEXT.md#longmemeval-公开小样本的首次来源检查)

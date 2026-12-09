@@ -1,10 +1,12 @@
 """Round-trip a disposable Vela DB through the normal local backup and restore commands."""
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 import os
 from pathlib import Path
 from secrets import token_urlsafe
 import subprocess
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -13,7 +15,7 @@ from psycopg import sql
 
 from hybrid import ROOT, run
 from memory.api import app
-from ops.archive import backup, restore
+from ops.archive import backup, command, restore
 
 
 def contents(db):
@@ -23,10 +25,41 @@ def contents(db):
         sql.Identifier(*table.split(".")))).fetchall() for table in tables}
 
 
+def check_concurrent_destination(container, admin, directory):
+    target = "vela_competing_restore_" + uuid4().hex
+    staging = None
+    competing_oid = None
+    invoke = subprocess.run
+
+    def run_with_competitor(args, **kwargs):
+        nonlocal staging, competing_oid
+        if "pg_restore" in args:
+            staging = args[args.index("--dbname") + 1]
+        if "psql" in args and any("ALTER DATABASE" in arg for arg in args):
+            admin.execute(sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(sql.Identifier(target)))
+            competing_oid = admin.execute("SELECT oid FROM pg_database WHERE datname=%s", (target,)).fetchone()
+        return invoke(args, **kwargs)
+
+    try:
+        with patch("ops.archive.subprocess.run", side_effect=run_with_competitor):
+            try:
+                restore(container, target, directory)
+            except subprocess.CalledProcessError:
+                pass
+            else:
+                raise AssertionError("Competing destination was not protected")
+        assert competing_oid and competing_oid == admin.execute(
+            "SELECT oid FROM pg_database WHERE datname=%s", (target,)).fetchone()
+        assert staging and not admin.execute("SELECT 1 FROM pg_database WHERE datname=%s", (staging,)).fetchone()
+        print("PASS: concurrently created destination retained, losing restore removed its staging database")
+    finally:
+        admin.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(target)))
+
+
 def exercise(db):
     container = os.environ.get("VELA_TEST_PG_CONTAINER", "vela-repair-pg")
     source = db.info.dbname
-    target = "vela_restored_test_" + uuid4().hex
+    target = "Vela_restored_test_" + uuid4().hex
     dsn = os.environ["VELA_DATABASE_URL"]
     base = dsn.rsplit("/", 1)[0] + "/"
     token = token_urlsafe()
@@ -75,11 +108,47 @@ def exercise(db):
         digest.write_bytes(valid)
         with psycopg.connect(base + "postgres", autocommit=True) as admin:
             assert not admin.execute("SELECT 1 FROM pg_database WHERE datname=%s", (target,)).fetchone()
-            restore(container, target, directory)
+            # An invalid archive can have a matching checksum. The failed import
+            # must leave the final name available for the user's next attempt.
+            bad = Path(folder) / "invalid-export"
+            bad.mkdir()
+            damaged = b"incomplete fixture archive"
+            (bad / "vela.dump").write_bytes(damaged)
+            (bad / "sha256").write_text(sha256(damaged).hexdigest(), encoding="ascii")
+            def exists(name):
+                return bool(admin.execute("SELECT 1 FROM pg_database WHERE datname=%s", (name,)).fetchone())
+            invoke = subprocess.run
+            visible = []
+            imported = set()
+            def checked_run(args, **kwargs):
+                if "pg_restore" in args:
+                    imported.add(args[args.index("--dbname") + 1])
+                    visible.append(exists(target))
+                return invoke(args, **kwargs)
             try:
+                with patch("ops.archive.subprocess.run", side_effect=checked_run):
+                    try:
+                        restore(container, target, bad)
+                    except subprocess.CalledProcessError:
+                        pass
+                    else:
+                        raise AssertionError("Unusable archive was accepted")
+                    clean_failure = not any(exists(name) for name in imported | {target})
+                    # Count the natural retry even if the previous build left a target behind.
+                    try:
+                        restore(container, target, directory)
+                    except (FileExistsError, subprocess.CalledProcessError):
+                        retried = False
+                    else:
+                        retried = True
+                print("target absent during import / clean failure / same-name retry:",
+                      bool(visible) and not any(visible), clean_failure, retried, flush=True)
+                assert visible == [False, False] and clean_failure and retried
+                assert exists(target) and not any(exists(name) for name in imported - {target})
+                check_concurrent_destination(container, admin, directory)
                 try:
                     restore(container, target, directory)
-                except subprocess.CalledProcessError:
+                except (FileExistsError, subprocess.CalledProcessError):
                     pass
                 else:
                     raise AssertionError("Accepted existing target")
@@ -96,9 +165,32 @@ def exercise(db):
                     assert contents(restored) == expected
             finally:
                 os.environ["VELA_DATABASE_URL"] = dsn
-                admin.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(target)))
+                admin.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(target)))
     print("PASS: full table contents, embedding lookup, history, cancellation, replay, checksum and target isolation")
 
 
+def wrong_schema(db):
+    container = os.environ.get("VELA_TEST_PG_CONTAINER", "vela-repair-pg")
+    target = "vela_invalid_restore_" + uuid4().hex
+    with TemporaryDirectory() as folder, psycopg.connect(os.environ["VELA_DATABASE_URL"], autocommit=True) as admin:
+        directory = Path(folder)
+        dump = directory / "vela.dump"
+        with dump.open("wb") as output:
+            subprocess.run(command(container, "pg_dump", db.info.dbname, "--format=custom",
+                                   "--schema-only", "--exclude-schema=vela"), stdout=output, check=True)
+        (directory / "sha256").write_text(sha256(dump.read_bytes()).hexdigest(), encoding="ascii")
+        try:
+            try:
+                restore(container, target, directory)
+            except subprocess.CalledProcessError:
+                pass
+            published = admin.execute("SELECT 1 FROM pg_database WHERE datname=%s", (target,)).fetchone()
+            print("non-Vela archive rejected before publication:", not published, flush=True)
+            assert not published
+        finally:
+            admin.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(target)))
+
+
 if __name__ == "__main__":
+    run(wrong_schema)
     run(exercise)

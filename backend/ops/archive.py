@@ -5,23 +5,32 @@ import hmac
 from pathlib import Path
 import re
 import subprocess
+from uuid import uuid4
+
+
+def check_database_name(database):
+    if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,62}", database):
+        raise ValueError("Expected a simple database name")
 
 
 def command(container, executable, database, *options, stream=False):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", container):
         raise ValueError("Invalid container name")
-    if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,62}", database):
-        raise ValueError("Expected a simple database name")
+    check_database_name(database)
     target = ["--dbname", database] if executable == "pg_restore" else ["--", database]
     return ["docker", "exec", *(["-i"] if stream else []), container,
             executable, "--username=postgres", *options, *target]
 
 
-def backup(container, database, directory):
-    # Fail early if the named database is not a migrated Vela database.
+def check_memory_schema(container, database):
     subprocess.run(command(container, "psql", database, "-XAt", "-v", "ON_ERROR_STOP=1",
-                           "-c", "SELECT 1 FROM vela.session_receipt LIMIT 0"),
+                           "-c", "SELECT session_id FROM vela.session_receipt LIMIT 0",
+                           "-c", "SELECT fact_key FROM vela.fact_event LIMIT 0"),
                    stdout=subprocess.DEVNULL, check=True)
+
+
+def backup(container, database, directory):
+    check_memory_schema(container, database)
     directory.mkdir(mode=0o700)
     dump = directory / "vela.dump"
     with dump.open("xb") as output:
@@ -33,16 +42,34 @@ def backup(container, database, directory):
 
 
 def restore(container, database, directory):
+    check_database_name(database)
     digest = (directory / "sha256").read_text(encoding="ascii").strip()
     with (directory / "vela.dump").open("rb") as archive:
         if not hmac.compare_digest(hashlib.file_digest(archive, "sha256").hexdigest(), digest):
             raise ValueError("Archive checksum mismatch")
         archive.seek(0)
-        # createdb rejects an existing destination. Never perform an in-place restore.
-        subprocess.run(command(container, "createdb", database, "--template=template0"), check=True)
-        subprocess.run(command(container, "pg_restore", database, "--single-transaction",
-                               "--exit-on-error", "--no-owner", "--no-privileges", stream=True),
-                       stdin=archive, check=True)
+        # The destination is a validated simple identifier; preserve its case at rename.
+        existing = subprocess.run(command(container, "psql", "postgres", "-XAt", "-v", "ON_ERROR_STOP=1",
+                                  "-c", f"SELECT 1 FROM pg_database WHERE datname='{database}'"),
+                                  stdout=subprocess.PIPE, check=True)
+        if existing.stdout.strip():
+            raise FileExistsError(f"Restore destination already exists: {database}")
+        staging = "vela_restore_stage_" + uuid4().hex
+        subprocess.run(command(container, "createdb", staging, "--template=template0"), check=True)
+        try:
+            subprocess.run(command(container, "pg_restore", staging, "--single-transaction",
+                                   "--exit-on-error", "--no-owner", "--no-privileges", stream=True),
+                           stdin=archive, check=True)
+            check_memory_schema(container, staging)
+            # A competing publisher wins or loses here. Never drop/replace the final name.
+            subprocess.run(command(container, "psql", "postgres", "-Xq", "-v", "ON_ERROR_STOP=1",
+                                   "-c", f'ALTER DATABASE "{staging}" RENAME TO "{database}"'), check=True)
+        except BaseException as error:
+            try:
+                subprocess.run(command(container, "dropdb", staging, "--if-exists"), check=True)
+            except (OSError, subprocess.CalledProcessError) as cleanup_error:
+                error.add_note(f"Check temporary database {staging} after reconnecting: {cleanup_error}")
+            raise
 
 
 def main():
