@@ -77,7 +77,7 @@ def run(voice_probe=None, language="zh", stop_after="cue"):
                     config.write_text(json.dumps(settings), encoding="utf8")
                     targets = (["backend/eval/long/live_provider_test.dart"] if voice_probe else
                                ["test/core_services_test.dart", "test/memory_recovery_test.dart", "--name",
-                                "a shared vocabulary plan stays fixed|personal memory saves once|personal backend asks|spoken clarification saves|"
+                                "Live wording uses only|a shared vocabulary plan stays fixed|personal memory saves once|personal backend asks|spoken clarification saves|"
                                 r"reads a matching receipt|REST fallback binds .* \(new call\)$"])
                     result = subprocess.run([shutil.which("flutter.bat") or "flutter", "test", "--no-pub",
                                              "--reporter", "expanded", f"--dart-define-from-file={config}",

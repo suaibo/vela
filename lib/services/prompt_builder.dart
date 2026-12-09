@@ -50,6 +50,9 @@ abstract final class PromptBuilder {
         buffer.writeln('Use recall_memory to check facts from earlier calls. For ambiguous name corrections and replies '
             'to the clarification, use clarify_memory_name. Speak its returned message verbatim. '
             'When it returns no message, do not confirm a change. Ask for the full correction if needed.');
+        buffer.writeln('Use borrow_english_phrase only when the learner asks you for the missing English in their sentence. '
+            'Check the suggestion against what you heard. Give only a fitting phrase. If unavailable, answer from the conversation. '
+            'For ordinary storytelling, keep listening and respond to the story.');
       }
     }
 

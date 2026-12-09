@@ -145,6 +145,7 @@ class GeminiLiveService {
   Future<Map<String, dynamic>> Function(String)? _recall;
   FutureOr<Map<String, dynamic>> Function(String)? _workingContext;
   Future<String?> Function()? _clarifyName;
+  Future<Map<String, dynamic>> Function()? _wordingHint;
   final _pendingTools = <String, Object>{};
   int _reconnectAttempt = 0;
   int _reconnectCount = 0;
@@ -177,6 +178,7 @@ class GeminiLiveService {
     String? sessionResumptionHandle,
     bool memoryTools = false,
     bool workingMemoryTool = false,
+    bool wordingTool = false,
   }) {
     final rawModel = settings.liveModel.trim().isEmpty
         ? AppSettings.defaultLiveModel
@@ -206,9 +208,12 @@ class GeminiLiveService {
       'outputAudioTranscription': <String, dynamic>{},
     };
 
-    if (memoryTools || workingMemoryTool) {
+    if (memoryTools || workingMemoryTool || wordingTool) {
       setup['tools'] = [
         {'functionDeclarations': [
+          if (wordingTool)
+          {'name': 'borrow_english_phrase', 'description': 'Suggest the missing English fragment when the learner explicitly asks for wording in this turn.',
+           'parameters': {'type': 'OBJECT', 'properties': <String, dynamic>{}}},
           if (memoryTools)
           {'name': 'clarify_memory_name', 'description': 'Ask the speaker to resolve an ambiguous name correction, or continue the current clarification after their reply. Return the message verbatim.',
            'parameters': {'type':'OBJECT','properties':<String,dynamic>{}}},
@@ -390,10 +395,12 @@ class GeminiLiveService {
     Future<Map<String, dynamic>> Function(String)? recall,
     FutureOr<Map<String, dynamic>> Function(String)? workingContext,
     Future<String?> Function()? clarifyName,
+    Future<Map<String, dynamic>> Function()? wordingHint,
   }) async {
     _recall = recall;
     _workingContext = workingContext;
     _clarifyName = clarifyName;
+    _wordingHint = wordingHint;
     _manualDisconnect = false;
     _reconnectTimer?.cancel();
     _reconnectAttempt = 0;
@@ -455,6 +462,7 @@ class GeminiLiveService {
         systemInstruction: systemInstruction,
         memoryTools: _recall != null,
         workingMemoryTool: _workingContext != null,
+        wordingTool: _wordingHint != null,
         sessionResumptionHandle: settings.enableSessionResumption
             ? _resumptionHandle
             : null,
@@ -519,7 +527,9 @@ class GeminiLiveService {
     Map<String, dynamic> result = {'status': 'unavailable'};
     try {
       final args = call['args'];
-      if (name == 'clarify_memory_name' && _clarifyName != null) {
+      if (name == 'borrow_english_phrase' && _wordingHint != null) {
+        result = await _wordingHint!();
+      } else if (name == 'clarify_memory_name' && _clarifyName != null) {
         result = {'message':await _clarifyName!()};
       } else if (name == 'recall_memory' && args is Map && args['question'] is String && _recall != null) {
         result = await _recall!(args['question'] as String);

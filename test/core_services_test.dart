@@ -590,15 +590,123 @@ void main() {
       final live = setup['systemInstruction']['parts'][0]['text'] as String;
       await controller.sendUserMessage('The train to school takes a while.');
       expect(restPolicy, isNotNull);
-      expect(restPolicy, live.split('\n').where((line) => !line.startsWith('Use recall_')).join('\n'));
+      expect(restPolicy, live.split('\n').where((line) =>
+          !line.startsWith('Use recall_') && !line.startsWith('Use borrow_')).join('\n'));
       expect(restPolicy, contains('"word":"commute"'));
       expect(restPolicy, isNot(contains('动词若干义项')));
       expect(restPolicy, contains('"gloss_zh":"草稿"'));
       expect(restPolicy, isNot(contains('clarify_memory_name')));
-      for (final name in ['recall_session_context', 'recall_memory', 'clarify_memory_name']) {
+      for (final name in ['recall_session_context', 'recall_memory', 'clarify_memory_name', 'borrow_english_phrase']) {
         expect(live, contains(name));
         expect(jsonEncode(setup['tools']), contains(name));
       }
+    });
+    test('Live wording uses only the current completed learner caption', () async {
+      const url = String.fromEnvironment('VELA_TEST_MEMORY_URL');
+      const prompt = 'I knew I should go, but I kept… 拖着没去，怎么说？';
+      const story = 'I finally booked the checkup yesterday.';
+      final captions = <String>[];
+      final socket = _FakeWebSocketChannel();
+      final forward = http.Client();
+      addTearDown(forward.close);
+      Completer<http.Response>? pending;
+      final backend = MemoryBackend(
+        baseUrl: url.isEmpty ? 'http://localhost' : url,
+        token: const String.fromEnvironment('VELA_TEST_MEMORY_TOKEN', defaultValue: 'owner'),
+        client: MockClient((request) async {
+          if (request.method == 'GET') return http.Response('{"items":[]}', 200);
+          expect(request.url.path, '/v1/vocab/wording');
+          final body = jsonDecode(request.body) as Map;
+          expect(body.keys, ['utterance']);
+          final caption = body['utterance'] as String;
+          captions.add(caption);
+          if (pending != null) return pending.future;
+          if (url.isNotEmpty) return forward.post(request.url, headers: request.headers, body: request.bodyBytes);
+          return http.Response(jsonEncode(caption == prompt
+              ? {'status': 'fragment', 'fragment': 'putting it off'} : {'status': 'no_request'}), 200);
+        }),
+      );
+      final controller = VelaController(
+        storage: InMemoryVelaStorage(), speechSynthesizer: _MockSpeechSynthesizer(),
+        audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()), memoryBackend: backend,
+        liveService: GeminiLiveService(channelFactory: (_) => socket),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await controller.updateSettings(controller.settings.copyWith(apiKey: 'test', preferDemoMode: false));
+      await controller.startSession(voiceEnabled: false, playGreeting: false);
+      expect(jsonDecode(socket.sentFrames.first)['setup']['tools'].toString(), contains('borrow_english_phrase'));
+      socket.emitServerFrame('{"setupComplete":{}}');
+      Future<void> emit(Map<String, dynamic> frame) async {
+        socket.emitServerFrame(jsonEncode(frame));
+        await Future<void>.delayed(Duration.zero);
+      }
+      Future<void> caption(String text, {bool finished = true}) =>
+          emit({'serverContent': {'inputTranscription': {'text': text, 'finished': finished}}});
+      Future<void> advance() => emit({'serverContent': {'turnComplete': true}});
+      Future<void> call(String id) => emit({'toolCall': {'functionCalls': [
+        {'id': id, 'name': 'borrow_english_phrase', 'args': {'utterance': 'invented by the provider'}}
+      ]}});
+      Future<Map> response(String id) async {
+        final elapsed = Stopwatch()..start();
+        while (elapsed.elapsed < const Duration(seconds: 6)) {
+          for (final frame in socket.sentFrames.reversed) {
+            final replies = jsonDecode(frame)['toolResponse']?['functionResponses'] as List?;
+            if (replies != null && replies.single['id'] == id) return replies.single['response'] as Map;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        throw TimeoutException('Missing reply for $id');
+      }
+
+      await call('early');
+      await caption('I knew I should go, but I kept… ', finished: false);
+      expect(captions, isEmpty);
+      await caption('拖着没去，怎么说？');
+      final hint = await response('early');
+      expect(hint['status'], 'fragment');
+      expect(hint['fragment'], anyOf('putting it off', 'putting off going'));
+      await emit({'serverContent': {'outputTranscription': {'text': hint['fragment']}}});
+      await advance();
+      await call('missing');
+      expect(await response('missing'), {'status': 'unavailable'});
+      expect(captions, [prompt]);
+
+      await caption(story);
+      expect(captions, [prompt]);
+      await call('unasked');
+      expect(await response('unasked'), {'status': 'no_request'});
+      await advance();
+      await caption('I kept…', finished: false);
+      await call('partial');
+      expect(await response('partial'), {'status': 'unavailable'});
+      expect(captions, [prompt, story]);
+      await emit({'serverContent': {'interrupted': true}});
+
+      for (final outcome in ['newTurn', 'interrupted', 'cancelled', 'offline', 'invalid']) {
+        pending = Completer<http.Response>();
+        await caption(prompt);
+        await call(outcome);
+        expect(captions.last, prompt);
+        if (outcome == 'newTurn') await advance();
+        if (outcome == 'interrupted') await emit({'serverContent': {'interrupted': true}});
+        if (outcome == 'cancelled') await emit({'toolCallCancellation': {'ids': [outcome]}});
+        final fragment = outcome == 'invalid' ? 'not a fragment, but a long explanation' : 'putting it off';
+        pending.complete(http.Response(jsonEncode({'status': 'fragment', 'fragment': fragment}),
+            outcome == 'offline' ? 503 : 200));
+        if (outcome == 'cancelled') {
+          await Future<void>.delayed(Duration.zero);
+          expect(socket.sentFrames.join(), isNot(contains('"id":"cancelled"')));
+        } else {
+          expect(await response(outcome), {'status': 'unavailable'});
+        }
+        await advance();
+      }
+      pending = null;
+      await caption(story);
+      await emit({'serverContent': {'outputTranscription': {'text': 'How did it go?'}, 'turnComplete': true}});
+      expect(controller.currentTranscript.last.text, 'How did it go?');
+      expect(captions, [prompt, story, prompt, prompt, prompt, prompt, prompt]);
     });
     test('a shared vocabulary plan stays fixed until the call is saved', () async {
       const url = String.fromEnvironment('VELA_TEST_MEMORY_URL');

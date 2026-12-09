@@ -361,6 +361,7 @@ class VelaController extends ChangeNotifier {
       recall: _useBackend ? _recallWithCurrentCall : null,
       workingContext: _workingLookup,
       clarifyName: _useBackend ? _clarifyVoiceTurn : null,
+      wordingHint: _useBackend ? _wordingForVoiceTurn : null,
       initialResumptionHandle: !_useBackend && _settings.enableSessionResumption
           ? _sessionResumptionHandle
           : null,
@@ -425,6 +426,32 @@ class VelaController extends ChangeNotifier {
       }
     }
     return null;
+  }
+
+  Future<Map<String, dynamic>> _wordingForVoiceTurn() async {
+    const unavailable = {'status': 'unavailable'};
+    final turn = _voiceTurn;
+    final elapsed = Stopwatch()..start();
+    bool isCurrent() => _isSessionActive && !_isDisposed && _closingSession == null && _voiceTurn == turn;
+    while (isCurrent()) {
+      final index = _voiceInputIndex;
+      if (index != null) {
+        final input = _currentTranscript[index];
+        if (!input.isStreaming && input.isUser && !_interruptedTurnIds.contains(input.id)) {
+          final result = await _memoryBackend.wordingHint(input.text);
+          return isCurrent() && _voiceInputIndex == index ? result : unavailable;
+        }
+      }
+      final remaining = const Duration(milliseconds: 800) - elapsed.elapsed;
+      if (remaining <= Duration.zero) break;
+      final change = _captionChange ??= Completer<void>();
+      try {
+        await change.future.timeout(remaining);
+      } on TimeoutException {
+        break;
+      }
+    }
+    return unavailable;
   }
 
   Future<Map<String, dynamic>> _workingLookup(String cue) async {

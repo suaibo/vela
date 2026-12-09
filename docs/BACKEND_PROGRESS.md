@@ -34,6 +34,10 @@
 
 ### 聊天中借半句
 
+启用个人后端的正常通话现声明 `borrow_english_phrase`。按 Gemini Live 的函数调用协议在建立连接时声明，工具回包与调用 ID 对齐。用户字幕还在变化时最多等待 800 毫秒，只把当前已结束的本人发言交给个人服务。搭子传入的文字参数不能替代原话。若用户已经换轮、挂断或服务断开，旧建议无法带入下一句话；服务端取消对应 ID 后丢弃回包。提示词要求结合实际听到的意思使用候选。普通叙事没有触发工具时没有新增请求。[Google 函数调用](https://ai.google.dev/gemini-api/docs/live-tools) · [取消协议](https://ai.google.dev/api/live) · [控制器与故障用例](../test/core_services_test.dart)
+
+正常 Flutter 控制器经真实本机 HTTP 调用个人服务和本地模型，覆盖测试对端先请求工具、双方字幕分段到达、体检后继续叙事。单独模拟缺字幕、只有半句、跨轮迟到、取消 ID、503、异常长答。缺字幕和半句均没有向后端传文本，取消后无回包。实际 HTTP 集成共 12 项通过，同组的 37 轮后人名澄清、未确认挂断、确认后改名及跨场搭档住址继续通过。此处工具调用由测试对端发起，真实 Gemini 是否会在适当时机调用，以及来回交互的主观停顿感，需用真实免费项目验证。[本机 HTTP 与数据库验收入口](../backend/eval/client_smoke.py)
+
 个人服务新增只读接口 `POST /v1/vocab/wording`。传入本人本轮的完整发言，最多 800 字符。明确求助且能找出中文意思时，用同一个本机 llama.cpp 服务补英文空格。普通叙事、问义、转述和单纯停顿均不生成提示。单次推理超时设为 3 秒，函数最多返回六个英文词。模型得到句首和中文意思，原话和生成结果均不由此接口写库。把当日词单一并发给小模型的试验中，八道不同场景全被带向同一目标词，最终采用与词单无关的两个填空示例。[llama.cpp 对话接口](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) · [接口与评分](../backend/eval/wording_hint.py)
 
 本机 CPU 的 Qwen2.5 1.5B 对原四道求助，按冻结的严格判据从共用提示的 0/4 到 2/4。体检题生成的 “putting off going” 接在 “I kept” 后说得通，原评分表没有列入；另一题把“往后拖”说成 “dragging myself”，意思错了。额外的请假、排队、改签、攒钱四题为 4/4。共九条非求助输入均绕过模型，问义仍交回正常对话。单独核过鉴权、超长输入、异常短答、无标点混聊和零写入。耗时见逐题记录，只计本机接口。[冻结的共用提示原答](../backend/eval/borrow-reply-after.json) · [同题及迁移原答](../backend/eval/wording-hint-results.json)
