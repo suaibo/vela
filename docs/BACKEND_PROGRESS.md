@@ -218,6 +218,21 @@ $copyDir = Join-Path 'E:\VelaCopies' (Get-Date -Format 'yyyyMMdd-HHmmss')
 
 跨会话同名保护在 `af8c392` 提交。再测语音模型改述首次澄清问句的九种分支，旧版漏掉三个正确更名。修复 `9966833` 后 **9/9**，新增或漏读候选、否定和未确认均保留旧记录。命令为 `.bench-env/Scripts/python.exe -B backend/eval/long/spoken_choices.py`。[实际问出的候选及其顺序](MEMORY_CONTEXT.md#实际问出的候选及其顺序)
 
+## 用合成语音验证模型有没有主动追问
+
+短测先用文字交代 Marta 住 Lund、Nina 住 Bern，等模型结束这一轮，再通过应用的音频发送入口播放冻结的中英更名句。追问后直接挂断。参照 Google Live 的调用与回包协议，验收按 ID 核对 `clarify_memory_name`，检查回包之后有没有非静音输出、输出字幕能否让后端分别识别对 Marta 和 Nina 的选择。两个试选都只读。挂断后另从 PostgreSQL 核对来源会话、两条住址及用户话轮数。[Google Live skill](https://github.com/google-gemini/gemini-skills/tree/main/skills/gemini-live-api-dev) · [工具回包协议](https://ai.google.dev/gemini-api/docs/live-tools) · [验收代码](../backend/eval/long/live_provider_test.dart)
+
+在本机回环 WebSocket 上，中英文各实跑四场。正常发问时调用、回包、字幕、音频及事实均符合预期。三个负对照分别是模型说对了问句但没有调工具、调用后改问两人会不会法语、字幕正确却只返回静音。各自都被对应指标识别。八场未确认挂断后，两条原住址均保留。回环对端按脚本发出转写与回答，不能据此判断真实 Gemini 的发问率或识别率。非静音指标只证明存在音频，问句内容按供应商输出字幕核对。
+
+启动本文的本机评测数据库与模型后，从仓库根目录运行。两条命令各建一个临时库，结束后清理：
+
+```powershell
+.bench-env/Scripts/python.exe -B backend/eval/client_smoke.py --voice-probe replay --language zh
+.bench-env/Scripts/python.exe -B backend/eval/client_smoke.py --voice-probe replay --language en
+```
+
+核实 API 项目免费层后，同一入口的 `--voice-probe google-free-project` 会连接项目默认 Live 模型，一次运行一场短测，语言仍由 `--language` 选择。密钥从测试进程的 `GEMINI_API_KEY` 读取。通话使用合成材料和内存存储，关闭会后远程润色。结果只输出模型名、场景和判定。缺少密钥的路径已实跑，程序在启动服务和发起任何外部调用前退出。真实 Google 短测尚未执行。
+
 ## 待本人决定或参与
 
 - 纠错时机已经可以跨会话存取和查回本人原先的偏好。设备设置仍独立控制当前提示词。本人在另一端说出的长期偏好与本机手选的纠错模式冲突时，哪一方优先，留待产品与前端确定。[存取验收](MEMORY_CONTEXT.md#谁要求在什么时候纠错)

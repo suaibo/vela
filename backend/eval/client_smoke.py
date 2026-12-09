@@ -1,4 +1,5 @@
-"""Run two Flutter controller sessions against a real, disposable memory API."""
+"""Run Flutter sessions against a real, disposable memory API."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -19,7 +20,20 @@ sys.path.insert(0, str(ROOT / "backend"))
 from memory.migrate import migrate
 
 
-def run():
+def verify_voice_probe(db, sessions):
+    receipts = db.execute("SELECT session_id,saved,user_turns FROM vela.session_receipt").fetchall()
+    assert len(receipts) == sessions, "Expected one receipt for each completed synthetic call"
+    for session, saved, users in receipts:
+        facts = db.execute("SELECT fact_key,fact_value FROM vela.fact_event WHERE source_session_id=%s ORDER BY fact_key",
+                           (session,)).fetchall()
+        assert (saved, users) == (2, 2) and facts == [("marta/home_city", "Lund"), ("nina/home_city", "Bern")], (
+            "An unconfirmed call changed a person or lost a turn")
+    print(f"PASS: {sessions} unconfirmed calls kept both original residences in PostgreSQL")
+
+
+def run(voice_probe=None, language="zh"):
+    if voice_probe == "google-free-project" and not os.environ.get("GEMINI_API_KEY", "").strip():
+        raise SystemExit("Google probe requires GEMINI_API_KEY from a verified free project; no call started.")
     base = "postgresql://postgres@127.0.0.1:56438/"
     name = "vela_flutter_test_" + uuid4().hex
     token = secrets.token_urlsafe()
@@ -33,6 +47,8 @@ def run():
             migrate()
             env = dict(os.environ, VELA_MODELS=str(ROOT / ".bench-env"), VELA_MEMORY_TOKEN=token,
                        PYTHONDONTWRITEBYTECODE="1")
+            env.pop("GEMINI_API_KEY", None)
+            env.pop("GOOGLE_API_KEY", None)
             server = subprocess.Popen(
                 [sys.executable, "-B", "-m", "uvicorn", "memory.api:app", "--app-dir", "backend",
                  "--host", "127.0.0.1", "--port", str(port), "--no-access-log"], cwd=ROOT, env=env)
@@ -49,14 +65,23 @@ def run():
                     raise RuntimeError("Memory API startup timed out")
                 with tempfile.TemporaryDirectory() as folder:
                     config = Path(folder, "test.json")
-                    config.write_text(json.dumps({"VELA_TEST_MEMORY_URL": f"http://127.0.0.1:{port}",
-                                                  "VELA_TEST_MEMORY_TOKEN": token}), encoding="utf8")
-                    subprocess.run([shutil.which("flutter.bat") or "flutter", "test", "--no-pub",
-                                    "--reporter", "expanded", f"--dart-define-from-file={config}",
-                                    "test/core_services_test.dart", "test/memory_recovery_test.dart", "--name",
-                                    "personal memory saves once|personal backend asks|spoken clarification saves|"
-                                    "reads a matching receipt"], cwd=ROOT, check=True)
+                    settings = {"VELA_TEST_MEMORY_URL": f"http://127.0.0.1:{port}", "VELA_TEST_MEMORY_TOKEN": token}
+                    if voice_probe:
+                        settings.update(VELA_VOICE_PROBE=voice_probe, VELA_PROBE_LANGUAGE=language)
+                    config.write_text(json.dumps(settings), encoding="utf8")
+                    targets = (["backend/eval/long/live_provider_test.dart"] if voice_probe else
+                               ["test/core_services_test.dart", "test/memory_recovery_test.dart", "--name",
+                                "personal memory saves once|personal backend asks|spoken clarification saves|"
+                                "reads a matching receipt"])
+                    result = subprocess.run([shutil.which("flutter.bat") or "flutter", "test", "--no-pub",
+                                             "--reporter", "expanded", f"--dart-define-from-file={config}",
+                                             *targets], cwd=ROOT)
                 with psycopg.connect(base + name) as db:
+                    if voice_probe:
+                        verify_voice_probe(db, 4 if voice_probe == "replay" else 1)
+                        result.check_returncode()
+                        return
+                    result.check_returncode()
                     assert db.execute("SELECT count(*) FROM vela.session_receipt").fetchone()[0] == 8
                     assert db.execute("SELECT count(*) FROM vela.fact_event").fetchone()[0] == 31
                     assert db.execute("SELECT fact_value FROM vela.latest_revision('juno/home_city',now())").fetchone() == ("Cork",)
@@ -77,4 +102,9 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--voice-probe", choices=("replay", "google-free-project"),
+                        help="Test a synthetic cue. Select google-free-project only after verifying free API use.")
+    parser.add_argument("--language", choices=("zh", "en"), default="zh")
+    args = parser.parse_args()
+    run(args.voice_probe, args.language)
