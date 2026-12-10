@@ -5,9 +5,55 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lottie/lottie.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:vela/data/vela_storage.dart';
+import 'package:vela/models/vela_models.dart';
+import 'package:vela/screens/talk_screen.dart';
+import 'package:vela/services/audio_engine.dart';
+import 'package:vela/services/gemini_live_service.dart';
+import 'package:vela/state/vela_controller.dart';
 import 'package:vela/theme/vela_theme.dart';
 import 'package:vela/widgets/tactile_button.dart';
 import 'package:vela/widgets/vela_lottie_orb.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+class _SilentPlayer implements VelaPcmPlayer {
+  @override
+  Future<void> dispose() async {}
+  @override
+  Future<void> enqueuePcm24k(dynamic data) async {}
+  @override
+  Future<void> flush() async {}
+  @override
+  Future<void> interrupt() async {}
+  @override
+  Future<void> unlock() async {}
+  @override
+  Stream<double> get outputAmplitudeStream => const Stream.empty();
+}
+
+class _InstantWebSocketChannel implements WebSocketChannel {
+  @override
+  Future<void> get ready => Future<void>.value();
+  @override
+  Stream<dynamic> get stream => const Stream<dynamic>.empty();
+  @override
+  WebSocketSink get sink => _NullSink();
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _NullSink implements WebSocketSink {
+  @override
+  void add(dynamic data) {}
+  @override
+  void addError(Object error, [StackTrace? stackTrace]) {}
+  @override
+  Future<dynamic> addStream(Stream<dynamic> stream) async {}
+  @override
+  Future<dynamic> close([int? closeCode, String? closeReason]) async {}
+  @override
+  Future<dynamic> get done => Future<void>.value();
+}
 
 double _contrastRatio(Color fg, Color bg) {
   final l1 = fg.computeLuminance();
@@ -130,6 +176,88 @@ void main() {
       final lottie = tester.widget<Lottie>(find.byType(Lottie));
       expect(lottie.animate, isFalse);
       expect(lottie.repeat, isFalse);
+    });
+
+    testWidgets('VelaLottieOrb renders all 6 states cleanly in normal and reduced motion', (
+      WidgetTester tester,
+    ) async {
+      for (final reduce in [false, true]) {
+        for (final orbState in OrbState.values) {
+          await tester.pumpWidget(
+            MediaQuery(
+              data: MediaQueryData(disableAnimations: reduce),
+              child: MaterialApp(
+                theme: VelaTheme.dark(),
+                home: Scaffold(
+                  body: Center(
+                    child: VelaLottieOrb(
+                      state: orbState,
+                      amplitude: 0.42,
+                      size: 180,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 60));
+          expect(tester.takeException(), isNull);
+        }
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets('TalkScreen hides scenario strip during active Live voice call and restores it in text mode', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(900, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final controller = VelaController(
+        storage: InMemoryVelaStorage(),
+        audioEngine: VelaAudioEngine(player: _SilentPlayer()),
+        liveService: GeminiLiveService(
+          channelFactory: (_) => _InstantWebSocketChannel(),
+        ),
+      );
+      await controller.initialize();
+      await controller.updateSettings(
+        controller.settings.copyWith(
+          apiKey: 'local-test',
+          preferDemoMode: false,
+          enableSessionResumption: false,
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: VelaTheme.dark(),
+          home: Scaffold(body: TalkScreen(controller: controller)),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 80));
+
+      // Before starting call, scenario strip is visible.
+      expect(find.byKey(const ValueKey<String>('talk_scenario_strip')), findsOneWidget);
+
+      // Start Live call in voice mode -> scenario strip folds away to reduce clutter.
+      await controller.startSession(voiceEnabled: false, playGreeting: false);
+      await tester.pump(const Duration(milliseconds: 260));
+      expect(find.byKey(const ValueKey<String>('talk_scenario_strip')), findsNothing);
+
+      // Switching to text input mode brings scenario strip back cleanly.
+      await controller.setTextInputMode(true);
+      await tester.pump(const Duration(milliseconds: 260));
+      expect(find.byKey(const ValueKey<String>('talk_scenario_strip')), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await tester.pump(const Duration(seconds: 2));
     });
   });
 }

@@ -40,6 +40,18 @@ abstract final class VelaAnimations {
   static const String waveRibbon = 'assets/animations/vela_wave_ribbon.json';
   static const String emptyOrbit = 'assets/animations/vela_empty_orbit.json';
 
+  static bool _orbPrecached = false;
+
+  /// Pre-decodes the three core Orb AE/Lottie assets into Lottie's in-memory
+  /// cache so state transitions (idle -> listening -> speaking) stay jank-free.
+  static void precacheOrbAssets() {
+    if (_orbPrecached) return;
+    _orbPrecached = true;
+    for (final path in const <String>[orbIdle, orbListening, orbSpeaking]) {
+      AssetLottie(path).load().then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    }
+  }
+
   static const List<VelaAnimationCatalogItem> catalog =
       <VelaAnimationCatalogItem>[
         VelaAnimationCatalogItem(
@@ -191,9 +203,9 @@ class VelaSafeLottie extends StatelessWidget {
 }
 
 /// Vela's visual centerpiece: combines state-driven AE/Lottie orbital motion
-/// with a real-time acoustic halo [CustomPainter] responding to live voice
-/// amplitude (`0.0..1.0`).
-class VelaLottieOrb extends StatelessWidget {
+/// with a state-aware acoustic halo [CustomPainter] responding to live voice
+/// amplitude (`0.0..1.0`) and 6 distinct [OrbState] motion signatures.
+class VelaLottieOrb extends StatefulWidget {
   const VelaLottieOrb({
     super.key,
     required this.state,
@@ -207,7 +219,15 @@ class VelaLottieOrb extends StatelessWidget {
   final double size;
   final VoidCallback? onTap;
 
-  String get _assetForState => switch (state) {
+  @override
+  State<VelaLottieOrb> createState() => _VelaLottieOrbState();
+}
+
+class _VelaLottieOrbState extends State<VelaLottieOrb>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _orbitController;
+
+  String get _assetForState => switch (widget.state) {
     OrbState.idle => VelaAnimations.orbIdle,
     OrbState.connecting => VelaAnimations.orbIdle,
     OrbState.reconnecting => VelaAnimations.orbIdle,
@@ -216,11 +236,60 @@ class VelaLottieOrb extends StatelessWidget {
     OrbState.speaking => VelaAnimations.orbSpeaking,
   };
 
+  bool get _needsOrbitalSweep => switch (widget.state) {
+    OrbState.connecting ||
+    OrbState.reconnecting ||
+    OrbState.thinking ||
+    OrbState.listening => true,
+    OrbState.idle || OrbState.speaking => false,
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _orbitController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2200),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncOrbitTicker();
+  }
+
+  @override
+  void didUpdateWidget(covariant VelaLottieOrb oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state != widget.state) {
+      _syncOrbitTicker();
+    }
+  }
+
+  void _syncOrbitTicker() {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (_needsOrbitalSweep && !reduceMotion) {
+      if (!_orbitController.isAnimating) {
+        _orbitController.repeat();
+      }
+    } else if (_orbitController.isAnimating) {
+      _orbitController.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _orbitController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.vela;
-    final clampedAmp = amplitude.clamp(0.0, 1.0);
-    final ringColor = switch (state) {
+    final clampedAmp = widget.amplitude.clamp(0.0, 1.0);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final ringColor = switch (widget.state) {
       OrbState.idle => p.accent,
       OrbState.connecting => p.cyan,
       OrbState.listening => p.jade,
@@ -230,49 +299,57 @@ class VelaLottieOrb extends StatelessWidget {
     };
 
     return TactilePress(
-      onTap: onTap,
+      onTap: widget.onTap,
       pressedScale: 0.96,
       semanticLabel: 'Vela Voice Orb',
+      borderRadius: BorderRadius.circular(VelaRadius.pill),
       child: SizedBox(
-        width: size,
-        height: size,
+        width: widget.size,
+        height: widget.size,
         child: TweenAnimationBuilder<double>(
           tween: Tween<double>(end: clampedAmp),
-          duration: const Duration(milliseconds: 110),
+          duration: VelaMotion.resolve(context, VelaMotion.fast),
           curve: Curves.easeOutCubic,
           builder: (context, animatedAmp, child) {
-            return Stack(
-              alignment: Alignment.center,
-              children: [
-                Positioned.fill(
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _AcousticHaloPainter(
-                        primaryColor: ringColor,
-                        secondaryColor: p.cyan,
-                        borderSubtle: p.borderHighlight,
-                        amplitude: animatedAmp,
-                        isActive: state != OrbState.idle,
-                        isDark: p.isDark,
+            return AnimatedBuilder(
+              animation: _orbitController,
+              builder: (context, innerChild) {
+                return Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned.fill(
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          painter: _AcousticHaloPainter(
+                            orbState: widget.state,
+                            primaryColor: ringColor,
+                            secondaryColor: p.cyan,
+                            borderSubtle: p.borderHighlight,
+                            amplitude: animatedAmp,
+                            phase: reduceMotion ? 0.0 : _orbitController.value,
+                            isDark: p.isDark,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                child!,
-              ],
+                    innerChild!,
+                  ],
+                );
+              },
+              child: child,
             );
           },
           child: Padding(
-            padding: EdgeInsets.all(size * 0.08),
+            padding: EdgeInsets.all(widget.size * 0.08),
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 280),
+              duration: VelaMotion.resolve(context, VelaMotion.gentle),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
               child: VelaSafeLottie(
                 key: ValueKey<String>(_assetForState),
                 assetPath: _assetForState,
-                width: size * 0.84,
-                height: size * 0.84,
+                width: widget.size * 0.84,
+                height: widget.size * 0.84,
                 fit: BoxFit.contain,
               ),
             ),
@@ -285,20 +362,24 @@ class VelaLottieOrb extends StatelessWidget {
 
 class _AcousticHaloPainter extends CustomPainter {
   const _AcousticHaloPainter({
+    required this.orbState,
     required this.primaryColor,
     required this.secondaryColor,
     required this.borderSubtle,
     required this.amplitude,
-    required this.isActive,
+    required this.phase,
     required this.isDark,
   });
 
+  final OrbState orbState;
   final Color primaryColor;
   final Color secondaryColor;
   final Color borderSubtle;
   final double amplitude;
-  final bool isActive;
+  final double phase;
   final bool isDark;
+
+  bool get isActive => orbState != OrbState.idle;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -306,13 +387,15 @@ class _AcousticHaloPainter extends CustomPainter {
     final maxRadius = size.shortestSide / 2;
 
     // 1. Subtle restrained radial atmospheric glow (never garish neon blur).
+    final pulse = 0.5 + 0.5 * math.sin(phase * math.pi * 2);
+    final glowBoost = orbState == OrbState.thinking ? pulse * 0.08 : 0.0;
     final glowAlpha = isActive
-        ? (isDark ? 0.16 : 0.12) + amplitude * 0.14
+        ? (isDark ? 0.16 : 0.12) + amplitude * 0.14 + glowBoost
         : (isDark ? 0.09 : 0.06);
     final glowPaint = Paint()
       ..shader = RadialGradient(
         colors: [
-          primaryColor.withValues(alpha: glowAlpha.clamp(0.0, 0.34)),
+          primaryColor.withValues(alpha: glowAlpha.clamp(0.0, 0.36)),
           secondaryColor.withValues(alpha: (glowAlpha * 0.45).clamp(0.0, 0.18)),
           Colors.transparent,
         ],
@@ -330,7 +413,41 @@ class _AcousticHaloPainter extends CustomPainter {
       );
     canvas.drawCircle(center, baseOuterRadius, outerRingPaint);
 
-    // 3. Secondary inner resonant ring driven by real-time amplitude.
+    // 3. State-distinct orbital cue layer.
+    if (orbState == OrbState.connecting || orbState == OrbState.reconnecting) {
+      // Rotating radar sweep arc signaling active handshake or reconnect.
+      final sweepRect = Rect.fromCircle(center: center, radius: baseOuterRadius);
+      final startAngle = phase * math.pi * 2 - math.pi / 2;
+      final sweepPaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round
+        ..color = primaryColor.withValues(alpha: isDark ? 0.9 : 0.85);
+      canvas.drawArc(sweepRect, startAngle, math.pi * 0.58, false, sweepPaint);
+    } else if (orbState == OrbState.listening) {
+      // Outward expanding acoustic ripple confirming live microphone capture.
+      final rippleRadius = maxRadius * (0.74 + phase * 0.23);
+      final rippleAlpha = ((1.0 - phase) * (0.34 + amplitude * 0.22)).clamp(0.0, 0.52);
+      final ripplePaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..color = primaryColor.withValues(alpha: rippleAlpha);
+      canvas.drawCircle(center, rippleRadius, ripplePaint);
+    } else if (orbState == OrbState.thinking) {
+      // Counter-breathing focus arc signaling model/tool reasoning.
+      final focusRadius = maxRadius * (0.78 + pulse * 0.05);
+      final focusRect = Rect.fromCircle(center: center, radius: focusRadius);
+      final angle = phase * math.pi * 2;
+      final arcPaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.9
+        ..strokeCap = StrokeCap.round
+        ..color = secondaryColor.withValues(alpha: 0.72);
+      canvas.drawArc(focusRect, angle, math.pi * 0.35, false, arcPaint);
+      canvas.drawArc(focusRect, angle + math.pi, math.pi * 0.35, false, arcPaint);
+    }
+
+    // 4. Secondary inner resonant ring driven by real-time amplitude.
     final innerRadius = maxRadius * (0.76 + amplitude * 0.09);
     final innerRingPaint = Paint()
       ..style = PaintingStyle.stroke
@@ -340,7 +457,7 @@ class _AcousticHaloPainter extends CustomPainter {
       );
     canvas.drawCircle(center, innerRadius, innerRingPaint);
 
-    // 4. Four minimal cardinal precision ticks on the calibration orbit.
+    // 5. Four minimal cardinal precision ticks on the calibration orbit.
     final tickPaint = Paint()
       ..strokeWidth = 1.0
       ..strokeCap = StrokeCap.round
@@ -361,10 +478,11 @@ class _AcousticHaloPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _AcousticHaloPainter oldDelegate) {
-    return oldDelegate.amplitude != amplitude ||
+    return oldDelegate.orbState != orbState ||
+        oldDelegate.amplitude != amplitude ||
+        oldDelegate.phase != phase ||
         oldDelegate.primaryColor != primaryColor ||
         oldDelegate.secondaryColor != secondaryColor ||
-        oldDelegate.isActive != isActive ||
         oldDelegate.isDark != isDark;
   }
 }

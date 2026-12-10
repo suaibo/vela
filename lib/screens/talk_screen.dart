@@ -38,6 +38,7 @@ class _TalkScreenState extends State<TalkScreen> {
   @override
   void initState() {
     super.initState();
+    VelaAnimations.precacheOrbAssets();
     widget.controller.addListener(_onControllerChanged);
   }
 
@@ -300,62 +301,90 @@ class _TalkScreenState extends State<TalkScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          SizedBox(
-                            height: 36,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: DemoScenario.values.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(width: 8),
-                              itemBuilder: (context, index) {
-                                final scenario = DemoScenario.values[index];
-                                final selected =
-                                    c.activeDemoScenario == scenario;
-                                return TactilePress(
-                                  onTap: () => c.selectDemoScenario(scenario),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 13,
-                                      vertical: 7,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: selected
-                                          ? p.accentSoft
-                                          : p.surface1,
-                                      borderRadius: BorderRadius.circular(
-                                        VelaRadius.pill,
-                                      ),
-                                      border: Border.all(
-                                        color: selected
-                                            ? p.accent.withValues(alpha: 0.65)
-                                            : p.borderSubtle,
-                                      ),
-                                    ),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      scenario.titleEn,
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      overflow: TextOverflow.visible,
-                                      style: TextStyle(
-                                        fontFamily: VelaFonts.sans,
-                                        fontFamilyFallback:
-                                            VelaFonts.cjkFallback,
-                                        fontSize: 12.5,
-                                        fontWeight: selected
-                                            ? FontWeight.w600
-                                            : FontWeight.w500,
-                                        color: selected
-                                            ? p.inkPrimary
-                                            : p.inkSecondary,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
+                          AnimatedSize(
+                            duration: VelaMotion.resolve(
+                              context,
+                              VelaMotion.normal,
                             ),
+                            curve: Curves.easeOutCubic,
+                            child: (c.isDemoMode ||
+                                    !c.isSessionActive ||
+                                    c.isTextInputMode)
+                                ? Padding(
+                                    padding: EdgeInsets.only(
+                                      bottom: isDesktop ? 14 : 12,
+                                    ),
+                                    child: SizedBox(
+                                      key: const ValueKey<String>(
+                                        'talk_scenario_strip',
+                                      ),
+                                      height: 36,
+                                      child: ListView.separated(
+                                        scrollDirection: Axis.horizontal,
+                                        itemCount: DemoScenario.values.length,
+                                        separatorBuilder: (_, _) =>
+                                            const SizedBox(width: 8),
+                                        itemBuilder: (context, index) {
+                                          final scenario =
+                                              DemoScenario.values[index];
+                                          final selected =
+                                              c.activeDemoScenario == scenario;
+                                          return TactilePress(
+                                            onTap: () => c.selectDemoScenario(
+                                              scenario,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              VelaRadius.pill,
+                                            ),
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 13,
+                                                    vertical: 7,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: selected
+                                                    ? p.accentSoft
+                                                    : p.surface1,
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                      VelaRadius.pill,
+                                                    ),
+                                                border: Border.all(
+                                                  color: selected
+                                                      ? p.accent.withValues(
+                                                          alpha: 0.65,
+                                                        )
+                                                      : p.borderSubtle,
+                                                ),
+                                              ),
+                                              alignment: Alignment.center,
+                                              child: Text(
+                                                scenario.titleEn,
+                                                maxLines: 1,
+                                                softWrap: false,
+                                                overflow: TextOverflow.visible,
+                                                style: TextStyle(
+                                                  fontFamily: VelaFonts.sans,
+                                                  fontFamilyFallback:
+                                                      VelaFonts.cjkFallback,
+                                                  fontSize: 12.5,
+                                                  fontWeight: selected
+                                                      ? FontWeight.w600
+                                                      : FontWeight.w500,
+                                                  color: selected
+                                                      ? p.inkPrimary
+                                                      : p.inkSecondary,
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
                           ),
-                          SizedBox(height: isDesktop ? 14 : 12),
                           _buildControlDeck(context, c, p),
                           if (showComposer) ...[
                             SizedBox(height: isDesktop ? 12 : 10),
@@ -684,7 +713,16 @@ class _LiveCaptionCard extends StatelessWidget {
           if (turn != null || showRibbon || turnCount > 0) ...[
             Row(
               children: [
-                if (turn != null)
+                if (turn != null) ...[
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: turn!.isUser ? p.jade : p.cyan,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
                   Flexible(
                     child: Text(
                       turn!.isUser ? 'YOU' : companionName.toUpperCase(),
@@ -698,19 +736,28 @@ class _LiveCaptionCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                if (showRibbon) ...[
-                  if (turn != null) const SizedBox(width: 8),
-                  const SizedBox(
-                    width: 68,
-                    height: 20,
-                    child: VelaSafeLottie(
-                      assetPath: VelaAnimations.waveRibbon,
-                      width: 68,
-                      height: 20,
-                      fit: BoxFit.contain,
-                    ),
-                  ),
                 ],
+                AnimatedSwitcher(
+                  duration: VelaMotion.resolve(context, VelaMotion.normal),
+                  child: showRibbon
+                      ? Padding(
+                          key: const ValueKey<String>('wave_ribbon_active'),
+                          padding: EdgeInsets.only(left: turn != null ? 8 : 0),
+                          child: const SizedBox(
+                            width: 68,
+                            height: 20,
+                            child: VelaSafeLottie(
+                              assetPath: VelaAnimations.waveRibbon,
+                              width: 68,
+                              height: 20,
+                              fit: BoxFit.contain,
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(
+                          key: ValueKey<String>('wave_ribbon_idle'),
+                        ),
+                ),
                 const Spacer(),
                 if (onReplayVoice != null) ...[
                   Tooltip(
@@ -719,32 +766,58 @@ class _LiveCaptionCard extends StatelessWidget {
                       key: const ValueKey<String>('caption_replay_voice'),
                       onTap: onReplayVoice,
                       semanticLabel: 'Replay voice',
+                      borderRadius: BorderRadius.circular(VelaRadius.pill),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
+                          horizontal: 8,
+                          vertical: 5,
                         ),
                         child: Icon(
                           PhosphorIconsRegular.speakerSimpleHigh,
-                          size: 15,
+                          size: 16,
                           color: p.cyan,
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 4),
                 ],
                 if (turnCount > 0)
                   TactilePress(
                     onTap: onToggleTranscript,
-                    child: Text(
-                      transcriptExpanded ? '收起' : '$turnCount 条',
-                      maxLines: 1,
-                      softWrap: false,
-                      style: VelaTheme.mono(
-                        color: p.accent,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                    semanticLabel: transcriptExpanded ? '收起对话记录' : '展开对话记录',
+                    borderRadius: BorderRadius.circular(VelaRadius.pill),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: p.accentSoft,
+                        borderRadius: BorderRadius.circular(VelaRadius.pill),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            transcriptExpanded ? '收起' : '$turnCount 条',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: VelaTheme.mono(
+                              color: p.accent,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          Icon(
+                            transcriptExpanded
+                                ? PhosphorIconsRegular.caretUp
+                                : PhosphorIconsRegular.caretDown,
+                            size: 12,
+                            color: p.accent,
+                          ),
+                        ],
                       ),
                     ),
                   ),
