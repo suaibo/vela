@@ -77,6 +77,7 @@ def run_all(container, *, with_voice_replay=False, with_personal_stack=False):
         check("transfer", [*python, HERE / "long/transfer.py", "replay", transfer], verify_transfer)
     check("analyze", [flutter, "analyze", "--no-pub"])
     check("flutter tests", [flutter, "test", "--no-pub", "--reporter", "expanded"])
+    check("call release and receipt", [flutter, "test", "--no-pub", HERE / "call_release_test.dart"])
     check("Live vocabulary replay", [flutter, "test", "--no-pub", HERE / "vocab_live_test.dart"])
     check("Live wording tool replay", [*python, HERE / "client_smoke.py", "--wording-probe", "replay"])
     if with_voice_replay:

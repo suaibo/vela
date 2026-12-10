@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:record/record.dart';
 import 'package:vela/data/vela_storage.dart';
 import 'package:vela/models/vela_models.dart';
+import 'package:vela/screens/memory_screen.dart';
 import 'package:vela/services/audio_engine.dart';
 import 'package:vela/services/gemini_live_service.dart';
 import 'package:vela/services/gemini_rest_service.dart';
@@ -101,6 +102,7 @@ void main() {
   Future<VelaController> open({
     AudioRecorder? recorder,
     VelaStorage? storage,
+    Map<String, dynamic>? committedReceipt,
     required List<String> saves,
   }) async {
     final c = VelaController(
@@ -111,6 +113,9 @@ void main() {
         baseUrl: 'http://localhost',
         token: 'test',
         client: MockClient((r) async {
+          if (committedReceipt != null && r.url.path == '/v1/sessions/receipts') {
+            return http.Response(jsonEncode({'items': [committedReceipt]}), 200);
+          }
           if (r.method == 'PUT' && r.url.path.startsWith('/v1/sessions/')) {
             saves.add(r.body);
             return http.Response('{"saved":1,"limited_turns":0}', 200);
@@ -257,6 +262,34 @@ void main() {
     c.dispose();
     expect(displayedCorrectCount, 1);
   });
+  for (final state in ['zero', 'pending', 'partial']) {
+    testWidgets('history and reflection agree on $state receipt', (t) async {
+      final storage = InMemoryVelaStorage();
+      final episode = ConversationEpisode(
+        id: 'ep_fixture', title: 'Receipt fixture', summary: '', moodTag: '',
+        startedAt: DateTime.utc(2026), durationSeconds: 60, turnCount: 2,
+        memoriesExtractedCount: state == 'partial' ? 2 : 0, polishCardsCount: 0,
+        pendingMemoryDigest: state == 'pending' ? 'a' * 64 : '',
+        limitedMemoryTurns: state == 'partial' ? 1 : 0,
+      );
+      await storage.upsertEpisode(episode);
+      final c = await open(storage: storage, saves: []);
+      addTearDown(c.dispose);
+      await t.pumpWidget(MaterialApp(theme: VelaTheme.dark(), home: Scaffold(body: MemoryScreen(controller: c))));
+      final count = state == 'zero' ? '+0' : state == 'partial' ? '+2' : '待确认';
+      expect(find.text('MEM $count'), findsWidgets);
+      final detail = state == 'partial' ? '部分提取，1 段发言未完整处理。' : '尚未收到保存回执，下次连接个人服务时核对。';
+      if (state != 'zero') expect(find.text(detail), findsOneWidget);
+      unawaited(showSessionReflectionSheet(t.element(find.byType(MemoryScreen)), controller: c,
+          bundle: SessionReflectionBundle(episode: episode, extractedMemories: const [],
+          generatedPolishCards: const [], vocabHits: const [], floorNewlyMet: false)));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+      expect(find.text(count), findsOneWidget);
+      if (state != 'zero') expect(find.text(detail), findsNWidgets(2));
+      await t.pumpWidget(const SizedBox.shrink());
+    });
+  }
   test('release finalizing state if the final local episode write fails', () async {
     final storage = InterruptedEpisodeStorage();
     final saves = <String>[];
@@ -265,16 +298,24 @@ void main() {
     await c.startSession(voiceEnabled: false, playGreeting: false);
     await c.sendUserMessage('Juno lives in Cork.');
     storage.failFinalWrite = true;
-    try {
-      await c.endSession();
-    } on StateError {
-      // A storage error and the state of the UI are separate observations.
-    }
+    final result = (await c.endSession())!;
+    expect(result.episode.memoriesExtractedCount, 1);
+    expect(result.localSaveIssue, isNotNull);
     final episode = (await storage.loadEpisodes()).singleWhere((e) => e.id.startsWith('ep_'));
     expect(saves, hasLength(1));
     debugPrint(
       'local write failure: confirmed remote writes=${saves.length} pendingDigest=${episode.pendingMemoryDigest.isNotEmpty} finalizing=${c.isFinalizingSession}',
     );
     expect(c.isFinalizingSession, isFalse);
+    storage.failFinalWrite = false;
+    final restarted = await open(storage: storage, saves: saves, committedReceipt: {
+      'session': episode.id.substring(3), 'digest': episode.pendingMemoryDigest,
+      'saved': 1, 'limited_turns': 0,
+    });
+    addTearDown(restarted.dispose);
+    final recovered = restarted.episodes.singleWhere((e) => e.id == episode.id);
+    expect(recovered.pendingMemoryDigest, isEmpty);
+    expect(recovered.memoriesExtractedCount, 1);
+    expect(saves, hasLength(1));
   });
 }

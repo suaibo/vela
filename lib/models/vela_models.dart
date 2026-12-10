@@ -499,6 +499,15 @@ class ConversationEpisode {
   final String pendingMemoryDigest;
   final int limitedMemoryTurns;
 
+  String get memoryCountLabel =>
+      pendingMemoryDigest.isNotEmpty ? '待确认' : '+$memoriesExtractedCount';
+
+  String? get memoryReceiptDetail {
+    if (pendingMemoryDigest.isNotEmpty) return '尚未收到保存回执，下次连接个人服务时核对。';
+    if (limitedMemoryTurns > 0) return '部分提取，$limitedMemoryTurns 段发言未完整处理。';
+    return null;
+  }
+
   ConversationEpisode copyWith({
     String? id,
     String? title,

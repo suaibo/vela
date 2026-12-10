@@ -59,6 +59,10 @@ class _SessionReflectionSheet extends StatelessWidget {
             child: ListenableBuilder(
               listenable: controller,
               builder: (context, _) {
+                final episode = bundle.episode.pendingMemoryDigest.isEmpty
+                    ? bundle.episode
+                    : controller.episodes.firstWhere(
+                        (e) => e.id == bundle.episode.id, orElse: () => bundle.episode);
                 return SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -175,12 +179,15 @@ class _SessionReflectionSheet extends StatelessWidget {
                           Expanded(
                             child: _MetricTile(
                               label: 'MEMORIES',
-                              value: '+${bundle.extractedMemories.length}',
+                              value: episode.memoryCountLabel,
                               accent: p.jade,
                             ),
                           ),
                         ],
                       ),
+                      if (episode.memoryReceiptDetail != null)
+                        Text(episode.memoryReceiptDetail!),
+                      if (bundle.localSaveIssue != null) Text(bundle.localSaveIssue!),
                       if (bundle.vocabHits.isNotEmpty) ...[
                         const SizedBox(height: 16),
                         Text(

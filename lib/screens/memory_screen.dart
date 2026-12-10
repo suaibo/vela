@@ -672,13 +672,14 @@ class _EpisodeTimelineCard extends StatelessWidget {
                 style: VelaTheme.mono(color: p.inkSecondary, fontSize: 10.5),
               ),
               Text(
-                'MEM +${episode.memoriesExtractedCount}',
+                'MEM ${episode.memoryCountLabel}',
                 style: VelaTheme.mono(color: p.jade, fontSize: 10.5),
               ),
               Text(
                 'POLISH +${episode.polishCardsCount}',
                 style: VelaTheme.mono(color: p.vermilion, fontSize: 10.5),
               ),
+              if (episode.memoryReceiptDetail != null) Text(episode.memoryReceiptDetail!),
             ],
           ),
         ],

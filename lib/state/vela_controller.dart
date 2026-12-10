@@ -25,6 +25,7 @@ class SessionReflectionBundle {
     required this.generatedPolishCards,
     required this.vocabHits,
     required this.floorNewlyMet,
+    this.localSaveIssue,
   });
 
   final ConversationEpisode episode;
@@ -32,6 +33,7 @@ class SessionReflectionBundle {
   final List<NativePolishCard> generatedPolishCards;
   final List<String> vocabHits;
   final bool floorNewlyMet;
+  final String? localSaveIssue;
 }
 
 /// Central reactive state & orchestration controller for Vela.
@@ -1046,6 +1048,7 @@ class VelaController extends ChangeNotifier {
   /// long-term memories, and generates Native Polish upgrade cards.
   Future<SessionReflectionBundle?> endSession() =>
       _closingSession ??= _finishSession().whenComplete(() {
+        _isFinalizingSession = false;
         _sessionSettings = null;
         _closingSession = null;
         _safeNotify();
@@ -1053,6 +1056,7 @@ class VelaController extends ChangeNotifier {
 
   Future<SessionReflectionBundle?> _finishSession() async {
     if (!_isSessionActive) return null;
+    String? localSaveIssue;
     _micRequest++;
     final microphoneStopped = _audioEngine.stopMicrophone();
     _advanceVoiceTurn();
@@ -1080,7 +1084,11 @@ class VelaController extends ChangeNotifier {
       _sessionElapsed.inSeconds - _trackedProgressSecondsInSession,
     );
     if (remainingSeconds > 0) {
-      await _recordProgressIncrement(addedSeconds: remainingSeconds);
+      try {
+        await _recordProgressIncrement(addedSeconds: remainingSeconds);
+      } catch (_) {
+        localSaveIssue = '本机练习时长保存失败。';
+      }
     }
 
     final startedAt = _sessionStartedAt ?? _clock();
@@ -1116,6 +1124,7 @@ class VelaController extends ChangeNotifier {
       polishCount: 0,
     );
     var savedOnBackend = 0;
+    ConversationEpisode? pendingEpisode;
     List<MemoryItem> newMemories = const <MemoryItem>[];
     List<NativePolishCard> newPolishCards = const <NativePolishCard>[];
 
@@ -1136,6 +1145,7 @@ class VelaController extends ChangeNotifier {
             sessionId, transcriptSnapshot, _sessionVocab.map((v) => v.word),
             beforeSend: (digest) async {
               episode = episode.copyWith(pendingMemoryDigest: digest);
+              pendingEpisode = episode;
               try {
                 await _storage.upsertEpisode(episode);
               } catch (_) {
@@ -1145,13 +1155,13 @@ class VelaController extends ChangeNotifier {
           );
           savedOnBackend = receipt.saved;
           episode = episode.copyWith(pendingMemoryDigest: '', limitedMemoryTurns: receipt.limitedTurns);
-          if (_sessionVocab.isNotEmpty) await _refreshSharedVocab();
           if (receipt.limitedTurns > 0) {
             _lastError = '已保存 $savedOnBackend 条记忆，有 ${receipt.limitedTurns} 段发言未完整提取。';
           }
           if (savedOnBackend > 0) {
             _emitPulse(kind: MemoryPulseKind.memorySaved, title: '已保存 $savedOnBackend 条记忆', subtitle: '个人记忆库');
           }
+          if (_sessionVocab.isNotEmpty) await _refreshSharedVocab();
         } catch (_) {
           _lastError = '本次后端记忆未确认保存，请检查个人记忆服务。';
         }
@@ -1177,22 +1187,39 @@ class VelaController extends ChangeNotifier {
       }
     }
 
-    for (final mem in newMemories) {
-      await _storage.upsertMemory(mem);
+    var storedMemories = 0;
+    var storedCards = 0;
+    try {
+      for (final mem in newMemories) {
+        await _storage.upsertMemory(mem);
+        storedMemories++;
+      }
+      for (final card in newPolishCards) {
+        await _storage.upsertPolishCard(card);
+        storedCards++;
+      }
+    } catch (_) {
+      localSaveIssue = '本机记忆或润色卡未全部保存。';
     }
-    for (final card in newPolishCards) {
-      await _storage.upsertPolishCard(card);
-    }
+    newMemories = newMemories.take(storedMemories).toList();
+    newPolishCards = newPolishCards.take(storedCards).toList();
 
     episode = episode.copyWith(
       memoriesExtractedCount: newMemories.length + savedOnBackend,
       polishCardsCount: newPolishCards.length,
     );
-    await _storage.upsertEpisode(episode);
-
-    _memories = await _storage.loadMemories();
-    _polishCards = await _storage.loadPolishCards();
-    _episodes = await _storage.loadEpisodes();
+    var historyEpisode = pendingEpisode ?? episode;
+    try {
+      await _storage.upsertEpisode(episode);
+      historyEpisode = episode;
+      _episodes = await _storage.loadEpisodes();
+      _memories = await _storage.loadMemories();
+      _polishCards = await _storage.loadPolishCards();
+    } catch (_) {
+      localSaveIssue = '本机通话记录未能完成更新。';
+      _episodes = [historyEpisode, ..._episodes.where((e) => e.id != episode.id)];
+    }
+    if (localSaveIssue != null) _lastError = localSaveIssue;
 
     if (newMemories.isNotEmpty) {
       _emitPulse(
@@ -1220,11 +1247,10 @@ class VelaController extends ChangeNotifier {
       generatedPolishCards: newPolishCards,
       vocabHits: vocabHits,
       floorNewlyMet: floorWasNewlyMet,
+      localSaveIssue: localSaveIssue,
     );
 
     _lastReflection = bundle;
-    _isFinalizingSession = false;
-    _safeNotify();
     return bundle;
   }
 
