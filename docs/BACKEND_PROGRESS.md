@@ -1,5 +1,7 @@
 # Vela 后端推进记录
 
+**前端联调 · 共享契约。** `backend/eval/client_smoke.py --frontend-contract docs/V1_API_EXAMPLES.json` 已生成 44 组真实本机 HTTP 交换，逐项与 FastAPI 路由比对，覆盖全部 30 个方法/路径组合。首次换一批样例时 Flutter 4 个契约用例有 3 个因写死旧 UUID 或假定事实顺序而失败；改为从对应响应和路径读取 ID、按语义定位事实，重新生成样例后 4/4 通过。前端业务代码由 Antigravity 接入，九项结论和待决定项已写回[原反馈](BACKEND_FOLLOWUPS_FROM_FRONTEND.md)。
+
 **前端联调 · 运维诊断。** 原来三个异常场景留下 0 条应用请求诊断。`backend/eval/private_diagnostics.py` 复测 401、404、503 各产生一条，只含受限 method、路由模板、状态码、耗时；路径实参、查询、令牌和正文均未进入这类日志。正常请求仅在达到 2 秒时记录。4,800 个词条背景下，预热后 25 次详情页三路并发读取（共 75 个本机 HTTP 请求），整页 p50 21.5 ms、p95 26.1 ms、最大 57.2 ms。未测远程网络和多用户负载；单人 V1 暂保留按请求连接。配置仍是本机回环端口或私网 Serve，公网入口限流与告警在实际选定入口后配置。[OWASP 日志指南](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) · [Psycopg 连接池](https://www.psycopg.org/psycopg3/docs/advanced/pool.html)
 
 **前端联调 · 跨设备通话和打卡。** 历史与每日接口原均返回 404。现在手机重复挂断、桌面读取测试中，三通回执各出现一次；同一时间的两通能跨页取全。带实测时间的旧新混合样例在上海日期下计 3 轮、已知 20 秒、1 通缺时长，确认连续两天达标。`backend/eval/cross_device_progress.py`、`receipt_upgrade.py`、`readiness.py`、`archive_restore.py` 通过。跨午夜整通归结束日；页面对接前，现有客户端只会提供轮数和发言时间。

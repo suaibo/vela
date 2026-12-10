@@ -6,6 +6,21 @@
 
 ---
 
+## 后端处理与前端交接（2026-12-10）
+
+基线 `69d5fef`，分支 `mint/backend-frontend-followups`。下表对应原反馈编号。各端点的请求参数、错误语义见[前端接入约定](BACKEND_PLAN.md#antigravity-联调交接)，可用[实际 HTTP 样例](V1_API_EXAMPLES.json)和[后端复测记录](BACKEND_PROGRESS.md)核验。
+
+| 项 | 处理结果及剩余工作 |
+| --- | --- |
+| 1 | 已补 `POST /v1/facts`，含幂等重试、来源、ETag 和删除后重放保护。前端先开放八个既有义项；「月底去上海出差」这类自由笔记待第 8 项决策。 |
+| 2 | 已补 `GET /v1/episodes`、`GET /v1/progress/daily`。前端在挂断请求附上 timing，登录同一个人服务后读取共享历史和保底；本机旧记录继续标来源。**待决定**：润色卡包含学习者原话。可继续仅本机保存，或经用户选择后同步收藏的单卡；若后者获准，再约定卡片字段、删除及设备间行为。 |
+| 3 | 已支持 q、selected、self_status。基线实际采用 next → after，next_offset 用于词库和原句。详情页按需载入筛选结果，保留旧全量读取入口。 |
+| 4 | 保留现有 V1 删除响应。删除词条仍为 200 加 removed，其余三类为 204。现有客户端两种成功码均能处理。 |
+| 5 | 已支持原句删除携带 `If-Match: "revision"`（引号内替换为数字），旧版本返回 409 并保留新内容。前端应发送列表上显示的版本。 |
+| 6 | 已加慢请求与错误诊断，输出固定路由模板；三路并发本机基线记入推进记录。当前单人场景保留按请求连接。现有建议部署使用 Tailscale Serve 私网接入；如果选择向公网提供服务，再按实际入口评估限流及告警。[Psycopg 连接池](https://www.psycopg.org/psycopg3/docs/advanced/pool.html) |
+| 7 | 核实 Android 两份 XML 已排除凭据，目前 SQLite 和 SharedPreferences 回退文件未显式排除。**待决定**：本机记忆及卡片是否允许随系统云备份、是否单独保留手机到手机迁移。全量排除会影响丢机后的本地数据恢复。决定后由 Android 侧同时核对数据库附属文件和回退存储，在真机测试恢复。[Android Auto Backup](https://developer.android.com/identity/data/autobackup) |
+| 8、9 | 留在 V1.1。开放域事实需要单独确定保留及纠错规则；场景自动归类需要样例验证。当前原句的 topic 可空，页面仍可按时间、来源显示。 |
+
 ## P1：直接影响双端一致体验与高频操作
 
 ### 1. 缺少手动新增个人事实接口（`POST /v1/facts`）

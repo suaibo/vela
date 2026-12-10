@@ -20,7 +20,9 @@ def capture(base_url, token, output):
                 sample["request"] = body
             if headers and "If-Match" in headers:
                 sample["if_match"] = headers["If-Match"]
-            for name in ("ETag", "Vela-Submission-SHA256"):
+            if headers and "Idempotency-Key" in headers:
+                sample["idempotency_key"] = headers["Idempotency-Key"]
+            for name in ("ETag", "Location", "Vela-Submission-SHA256"):
                 if name in response.headers:
                     sample[name] = response.headers[name]
             samples.append(sample)
@@ -55,6 +57,7 @@ def capture(base_url, token, output):
             ("user", "本来想报名，结果又拖到最后一天。"),
             ("assistant", "What made you put it off?"), ("user", "Yeah, I put it off."),
         ])}
+        registration["timing"] = {"finished_at": registration["turns"][-1]["at"], "duration_seconds": 180}
         save_path = "/v1/sessions/" + first
         saved = request("hang up", "PUT", save_path, body=registration)
         assert saved["saved"] >= 2
@@ -63,7 +66,12 @@ def capture(base_url, token, output):
         digest = samples[-1]["Vela-Submission-SHA256"]
         checked = request("reopen after lost reply", "POST", "/v1/sessions/receipts", body={"sessions": [first]})
         assert checked["items"] == [{"session": first, "digest": digest, "saved": saved["saved"], "limited_turns": 0}]
+        assert request("shared call history", "GET", "/v1/episodes?limit=1")["items"][0]["duration_seconds"] == 180
+        days = request("shared daily floor", "GET", "/v1/progress/daily?timezone=Asia%2FShanghai&floor_minutes=3")
+        assert days["items"][-1]["floor_met"]
         request("leave out of next plan", "PUT", target, body={"meaning_zh": "推迟", "selected": False})
+        filtered = request("filter shared vocabulary", "GET", "/v1/vocab/targets?q=put&selected=false&self_status=queued")
+        assert [r["term"] for r in filtered["items"]] == ["put off"]
         assert not request("empty plan", "GET", "/v1/vocab/plan")["items"]
         request("checkup and requested wording", "PUT", "/v1/sessions/" + later, body={
             "practice_terms": [], "turns": turns([("user", "I finally booked my checkup. I kept putting it off."),
@@ -83,7 +91,8 @@ def capture(base_url, token, output):
         assert edited["revision"] == original["revision"] + 1
         request("stale example revision", "PATCH", example, body=change, status=409)
         request("invalid example", "PATCH", example, body={"sentence": "Hello.", "revision": edited["revision"]}, status=422)
-        request("remove example", "DELETE", example, status=204)
+        request("stale delete retains revision", "DELETE", example, headers={"If-Match":f'"{original["revision"]}"'}, status=409)
+        request("remove example", "DELETE", example, headers={"If-Match":f'"{edited["revision"]}"'}, status=204)
         pending = request("phrases offered after I asked", "GET", "/v1/vocab/borrowed?session_id=" + later)["items"]
         offers = {r["term"]: "/v1/vocab/borrowed/" + r["id"] for r in pending}
         assert offers.keys() == {"catch my breath", "postpone"}
@@ -114,6 +123,12 @@ def capture(base_url, token, output):
         request("forget this fact", "DELETE", fact, headers=current, status=204)
         request("deleted fact", "GET", fact, status=404)
         assert request("remove word", "DELETE", target) == {"removed": True}
+
+        manual = {"field": "feedback_timing", "value": "after_chat"}
+        operation = {"Idempotency-Key": str(uuid4())}
+        created = request("add owner fact", "POST", "/v1/facts", body=manual, headers=operation, status=201)
+        assert created["source"] == "owner"
+        assert request("retry owner add", "POST", "/v1/facts", body=manual, headers=operation) == created
 
     rendered = json.dumps(samples, ensure_ascii=False, indent=2) + "\n"
     assert token not in rendered

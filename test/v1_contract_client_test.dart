@@ -101,7 +101,7 @@ void main() {
           }
           if (request.method == 'PATCH' &&
               request.url.path ==
-                  '/v1/vocab/targets/put%20off/examples/4d855530-fea4-4b7e-b5bd-69e55e9a764b') {
+                  editFix['path']) {
             patchCalls++;
             if (patchCalls == 1) return _fixtureResponse(editFix);
             if (patchCalls == 2) return _fixtureResponse(staleFix);
@@ -109,7 +109,7 @@ void main() {
           }
           if (request.method == 'DELETE' &&
               request.url.path ==
-                  '/v1/vocab/targets/put%20off/examples/4d855530-fea4-4b7e-b5bd-69e55e9a764b') {
+                  editFix['path']) {
             return _fixtureResponse(removeFix);
           }
           return http.Response('{"detail":"unexpected"}', 500);
@@ -190,6 +190,8 @@ void main() {
       final savedFix = _example(fixtures, 'source of saved phrase');
       final reviewFix = _example(fixtures, 'review queue');
       final ratingFix = _example(fixtures, 'submit own rating');
+      final sessionId = Uri.parse(pendingFix['path'] as String).queryParameters['session_id']!;
+      final reviewId = Uri.parse(ratingFix['path'] as String).pathSegments.last;
 
       final backend = MemoryBackend(
         baseUrl: 'http://127.0.0.1:56441',
@@ -198,18 +200,18 @@ void main() {
           if (request.method == 'GET' && request.url.path == '/v1/vocab/borrowed') {
             expect(
               request.url.queryParameters['session_id'],
-              '86a0147e-032e-45b0-980b-abe8dcb26f78',
+              sessionId,
             );
             return _fixtureResponse(pendingFix);
           }
           if (request.method == 'DELETE' &&
               request.url.path ==
-                  '/v1/vocab/borrowed/58d5b6fc-fff5-4cab-b7b3-39c3413b496a') {
+                  dismissFix['path']) {
             return _fixtureResponse(dismissFix);
           }
           if (request.method == 'PUT' &&
               request.url.path ==
-                  '/v1/vocab/borrowed/6f9e4d5c-55a1-4339-bb82-00b4a99b54f8/accept') {
+                  acceptFix['path']) {
             return _fixtureResponse(acceptFix);
           }
           if (request.method == 'GET' &&
@@ -221,7 +223,7 @@ void main() {
           }
           if (request.method == 'PUT' &&
               request.url.path ==
-                  '/v1/vocab/targets/put%20off/reviews/bc0db8f3-886a-4401-aa76-b905226eb9ca') {
+                  ratingFix['path']) {
             final body = jsonDecode(request.body) as Map<String, dynamic>;
             expect(body['rating'], 'recalled');
             expect(body['previous_review'], isNull);
@@ -233,7 +235,7 @@ void main() {
       addTearDown(backend.close);
 
       final pending = await backend.listPendingBorrowed(
-        sessionId: '86a0147e-032e-45b0-980b-abe8dcb26f78',
+        sessionId: sessionId,
       );
       expect(pending, hasLength(2));
       expect(pending.first.fragment, 'Postpone');
@@ -254,7 +256,7 @@ void main() {
 
       final receipt = await backend.submitReview(
         'put off',
-        'bc0db8f3-886a-4401-aa76-b905226eb9ca',
+        reviewId,
         rating: 'recalled',
         previousReview: null,
       );
@@ -281,7 +283,7 @@ void main() {
             return _fixtureResponse(listFix);
           }
           if (request.method == 'GET' &&
-              request.url.path == '/v1/facts/7076a6cf-5c07-5f93-a772-c3db7a75f2fe') {
+              request.url.path == getFix['path']) {
             getCalls++;
             return getCalls == 1
                 ? _fixtureResponse(getFix)
@@ -289,14 +291,14 @@ void main() {
           }
           if (request.method == 'GET' &&
               request.url.path ==
-                  '/v1/facts/7076a6cf-5c07-5f93-a772-c3db7a75f2fe/history') {
+                  historyFix['path']) {
             return _fixtureResponse(historyFix);
           }
           if (request.method == 'PATCH' &&
-              request.url.path == '/v1/facts/7076a6cf-5c07-5f93-a772-c3db7a75f2fe') {
+              request.url.path == getFix['path']) {
             expect(
               request.headers['If-Match'],
-              '"7076a6cf-5c07-5f93-a772-c3db7a75f2fe"',
+              getFix['ETag'],
             );
             patchCalls++;
             return patchCalls == 1
@@ -304,10 +306,10 @@ void main() {
                 : _fixtureResponse(conflictFix);
           }
           if (request.method == 'DELETE' &&
-              request.url.path == '/v1/facts/7076a6cf-5c07-5f93-a772-c3db7a75f2fe') {
+              request.url.path == getFix['path']) {
             expect(
               request.headers['If-Match'],
-              '"6043255c-f5d3-4d6b-8234-e8d4dd108312"',
+              patchFix['ETag'],
             );
             return _fixtureResponse(deleteFix);
           }
@@ -318,11 +320,11 @@ void main() {
 
       final page = await backend.listFacts();
       expect(page.items, hasLength(2));
-      expect(page.items.first.displayLabelZh, 'Mae 的居住城市');
-      expect(page.items.last.displayLabelZh, '口语搭档');
+      final city = page.items.singleWhere((item) => item.displayLabelZh == 'Mae 的居住城市');
+      expect(page.items.map((item) => item.displayLabelZh), contains('口语搭档'));
 
-      final current = await backend.getFact(page.items.first.version);
-      expect(current.etag, '"7076a6cf-5c07-5f93-a772-c3db7a75f2fe"');
+      final current = await backend.getFact(city.version);
+      expect(current.etag, getFix['ETag']);
 
       final updated = await backend.patchFact(
         current.version,
@@ -331,7 +333,7 @@ void main() {
       );
       expect(updated.value, 'Oslo');
       expect(updated.isOwnerEdited, isTrue);
-      expect(updated.etag, '"6043255c-f5d3-4d6b-8234-e8d4dd108312"');
+      expect(updated.etag, patchFix['ETag']);
 
       final history = await backend.factHistory(current.version);
       expect(history.items, hasLength(2));
