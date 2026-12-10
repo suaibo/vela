@@ -5,7 +5,7 @@ import re
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query
 import psycopg
 from psycopg.rows import dict_row
 from pydantic import BaseModel, ConfigDict, Field
@@ -167,9 +167,18 @@ def edit_example(word: str, example_id: UUID, body: ExampleEdit):
 
 
 @router.delete("/targets/{word}/examples/{example_id}", status_code=204)
-def remove_example(word: str, example_id: UUID):
+def remove_example(word: str, example_id: UUID, if_match: Annotated[str | None, Header()] = None):
+    term = term_key(word)
     with connection() as db:
-        db.execute("DELETE FROM vela.vocab_example WHERE term=%s AND id=%s", (term_key(word), example_id))
+        if if_match is None:
+            db.execute("DELETE FROM vela.vocab_example WHERE term=%s AND id=%s", (term, example_id))
+            return
+        if not re.fullmatch(r'"[1-9][0-9]{0,9}"', if_match):
+            raise HTTPException(422, "Expected one quoted example revision")
+        deleted = db.execute("""DELETE FROM vela.vocab_example WHERE term=%s AND id=%s AND revision=%s
+                                RETURNING id""", (term, example_id, int(if_match[1:-1]))).fetchone()
+        if deleted is None:
+            raise HTTPException(409, "Example changed or was removed on another device")
 
 
 class Review(BaseModel):

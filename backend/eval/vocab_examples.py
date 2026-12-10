@@ -87,6 +87,12 @@ def exercise(db, baseline=False):
         assert changed.json()["sentence"] == edit["sentence"]
         assert client.patch(url, json=edit).status_code == 409
         assert client.patch(url, json={"sentence": "Just a story.", "revision": changed.json()["revision"]}).status_code == 422
+        stale = {"If-Match": f'"{edit["revision"]}"'}
+        fresh = {"If-Match": f'"{changed.json()["revision"]}"'}
+        assert client.delete(url, headers=stale).status_code == 409
+        assert client.delete(url, headers={"If-Match":"bad"}).status_code == 422
+        assert any(r["sentence"] == edit["sentence"] for r in client.get(base + "/examples").json()["items"])
+        assert client.delete(url, headers=fresh).status_code == 204
         client.delete(url).raise_for_status()
         assert all(r["id"] != item["id"] for r in client.get(base + "/examples").json()["items"])
         client.delete(base).raise_for_status()

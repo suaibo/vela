@@ -1,5 +1,7 @@
 # Vela 后端推进记录
 
+**前端联调 · 原句删除。** 同样是手机修订后电脑持旧 revision 删除，原来返回 204 且原句消失，现返回 409，修订后原句仍可读取；携带最新版本返回 204。`backend/eval/vocab_examples.py` 的删除、编辑和归属全组通过。旧客户端无条件删除保持兼容。
+
 **前端联调 · 个人词单筛选。** 修复前 `q=put&selected=true` 返回 book 和 put off；修复后同样例只返回 put off。`backend/eval/vocab_targets.py` 通过中英查询、按状态组合、特殊符号、空页及原有翻页。客户端需要按页渲染才能减少往返，继续调用拉全量的旧方法仍会读完所有页。[PostgreSQL 字符串函数](https://www.postgresql.org/docs/current/functions-string.html)
 
 **前端联调 · 手动新增事实。** 同一新增请求由 405 变为 201，两端同时提交相同操作得到 201/200 和同一个版本。数据库事务内完成事实、向量及创建记录，复用既有修订与删除逻辑，删除后的旧重试返回 410。不同内容复用同一请求号为 409。`backend/eval/fact_management.py` 已通过上述用例及既有历史、来源和遗忘回归。[HTTP 创建语义](https://www.rfc-editor.org/rfc/rfc9110.html#name-201-created)
