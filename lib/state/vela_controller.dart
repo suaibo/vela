@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
@@ -123,7 +125,8 @@ class VelaController extends ChangeNotifier {
   int _trackedProgressSecondsInSession = 0;
 
   int _reconnectCount = 0;
-  String? _sessionResumptionHandle;
+  ({String handle, String scope})? _resumption;
+  Future<void> _resumptionWrite = Future.value();
   String? _connectionBanner;
   String? _lastError;
   String? _settingsError;
@@ -160,7 +163,21 @@ class VelaController extends ChangeNotifier {
   double get audioAmplitude => _audioAmplitude;
   Duration get sessionElapsed => _sessionElapsed;
   int get reconnectCount => _reconnectCount;
-  String? get sessionResumptionHandle => _sessionResumptionHandle;
+  String? get sessionResumptionHandle {
+    final saved = _resumption;
+    return saved != null && saved.scope == _resumptionScope(_callSettings) ? saved.handle : null;
+  }
+
+  String _resumptionScope(AppSettings settings) => sha256.convert(utf8.encode(jsonEncode([
+    settings.normalizedHost.toLowerCase(), settings.useTls, settings.liveModel.trim(), settings.apiKey.trim(),
+  ]))).toString();
+
+  Future<void> _storeResumption(String? encoded) {
+    final write = _resumptionWrite.then((_) => _storage.saveSessionResumptionHandle(encoded));
+    // The next operation still runs after a failed background write.
+    _resumptionWrite = write.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return write;
+  }
   String? get connectionBanner => _connectionBanner;
   String? get lastError => _lastError;
   String? get settingsError => _settingsError;
@@ -290,7 +307,17 @@ class VelaController extends ChangeNotifier {
       await _refreshSharedVocab();
       await _reconcilePendingReceipts();
     }
-    _sessionResumptionHandle = await _storage.loadSessionResumptionHandle();
+    final stored = await _storage.loadSessionResumptionHandle();
+    if (stored != null) {
+      try {
+        final value = jsonDecode(stored);
+        if (value case {'handle': String handle, 'scope': String scope}) {
+          _resumption = (handle: handle, scope: scope);
+        }
+      } on FormatException {
+        // Older records do not identify the connection that issued them.
+      }
+    }
 
     await _ensureTodayProgressRecord();
 
@@ -419,7 +446,7 @@ class VelaController extends ChangeNotifier {
       clarifyName: _useBackend ? _clarifyVoiceTurn : null,
       wordingHint: _useBackend ? _wordingForVoiceTurn : null,
       initialResumptionHandle: !_useBackend && _callSettings.enableSessionResumption
-          ? _sessionResumptionHandle
+          ? sessionResumptionHandle
           : null,
     );
 
@@ -595,8 +622,11 @@ class VelaController extends ChangeNotifier {
 
       case GeminiLiveSessionResumptionEvent():
         if (event.resumable && event.newHandle != null && event.newHandle!.isNotEmpty) {
-          _sessionResumptionHandle = event.newHandle;
-          if (!_useBackend) unawaited(_storage.saveSessionResumptionHandle(event.newHandle));
+          final scope = _resumptionScope(_callSettings);
+          _resumption = (handle: event.newHandle!, scope: scope);
+          if (!_useBackend) {
+            unawaited(_storeResumption(jsonEncode({'handle': event.newHandle!, 'scope': scope})));
+          }
         }
 
       case GeminiLiveGoAwayEvent():
@@ -1075,7 +1105,7 @@ class VelaController extends ChangeNotifier {
     await microphoneStopped;
     await _audioEngine.interruptPlayback();
     await _liveService.disconnect();
-    if (_useBackend) _sessionResumptionHandle = null;
+    if (_useBackend) _resumption = null;
 
     _finalizeStreamingTurns(interrupted: true);
 
@@ -1590,8 +1620,8 @@ class VelaController extends ChangeNotifier {
   }
 
   Future<void> clearSessionResumptionHandle() async {
-    _sessionResumptionHandle = null;
-    await _storage.saveSessionResumptionHandle(null);
+    _resumption = null;
+    await _storeResumption(null);
     _safeNotify();
   }
 

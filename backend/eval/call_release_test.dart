@@ -74,6 +74,15 @@ class DeferredRecorder implements AudioRecorder {
 }
 
 class LocalLive extends GeminiLiveService {
+  final frames = StreamController<GeminiLiveEvent>.broadcast(sync: true);
+  final initialHandles = <String?>[];
+  @override
+  Stream<GeminiLiveEvent> get events => frames.stream;
+  @override
+  Future<void> dispose() async {
+    await frames.close();
+    await super.dispose();
+  }
   @override
   Future<void> connect({
     required AppSettings settings,
@@ -83,7 +92,9 @@ class LocalLive extends GeminiLiveService {
     FutureOr<Map<String, dynamic>> Function(String)? workingContext,
     Future<String?> Function()? clarifyName,
     Future<Map<String, dynamic>> Function()? wordingHint,
-  }) async {}
+  }) async {
+    initialHandles.add(initialResumptionHandle);
+  }
 }
 
 class InterruptedEpisodeStorage extends InMemoryVelaStorage {
@@ -147,6 +158,36 @@ void main() {
     return c;
   }
 
+  test('resume only with the issuing account and endpoint after restart', () async {
+    final storage = InMemoryVelaStorage();
+    final settings = const AppSettings(apiKey: 'fixture-key', preferDemoMode: false);
+    await storage.saveSettings(settings);
+    await storage.saveSessionResumptionHandle('legacy-unbound-fixture');
+    Future<VelaController> device(LocalLive live) async {
+      final c = VelaController(storage: storage, liveService: live,
+          memoryBackend: MemoryBackend(baseUrl: '', token: ''),
+          audioEngine: VelaAudioEngine(player: SilentPlayer()));
+      await c.initialize();
+      return c;
+    }
+    final live = LocalLive();
+    final first = await device(live);
+    await first.startSession(voiceEnabled: false, playGreeting: false);
+    expect(live.initialHandles, [null]);
+    live.frames.add(const GeminiLiveSessionResumptionEvent(resumable: true, newHandle: 'fixture-handle'));
+    await first.updateSettings(settings.copyWith(customHost: 'changed.invalid'));
+    await first.endSession();
+    first.dispose();
+    final resumed = LocalLive();
+    final second = await device(resumed);
+    addTearDown(second.dispose);
+    for (final config in [second.settings, settings.copyWith(apiKey: 'another-fixture-key'), settings]) {
+      await second.updateSettings(config);
+      await second.startSession(voiceEnabled: false, playGreeting: false);
+      await second.endSession();
+    }
+    expect(resumed.initialHandles, [null, null, 'fixture-handle']);
+  });
   test('compare stable Live vs switching to Demo before hang-up', () async {
     for (final change in [false, true]) {
       final saves = <String>[];
