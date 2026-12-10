@@ -120,6 +120,7 @@ class VelaController extends ChangeNotifier {
   OrbState _orbState = OrbState.idle;
   double _audioAmplitude = 0.0;
   Duration _sessionElapsed = Duration.zero;
+  final Stopwatch _callTimer = Stopwatch();
   DateTime? _sessionStartedAt;
   String? _sessionId;
   int _trackedProgressSecondsInSession = 0;
@@ -392,6 +393,7 @@ class VelaController extends ChangeNotifier {
     _lastReflection = null;
     _floorJustMetInSession = false;
     _sessionElapsed = Duration.zero;
+    _callTimer..reset()..start();
     _sessionStartedAt = _clock();
     _trackedProgressSecondsInSession = 0;
     _isSessionActive = true;
@@ -788,7 +790,7 @@ class VelaController extends ChangeNotifier {
     if (vocabHits.isNotEmpty) {
       await _creditVocabHits(vocabHits);
     }
-    await _recordProgressIncrement(addedTurns: 1, addedSeconds: 18);
+    await _recordProgressIncrement(addedTurns: 1);
     if (!awaitingReply()) return;
 
     if (isDemoMode) {
@@ -1087,6 +1089,8 @@ class VelaController extends ChangeNotifier {
   Future<SessionReflectionBundle?> _finishSession() async {
     if (!_isSessionActive) return null;
     String? localSaveIssue;
+    _callTimer.stop();
+    _sessionElapsed = _callTimer.elapsed;
     _micRequest++;
     final microphoneStopped = _audioEngine.stopMicrophone();
     _advanceVoiceTurn();
@@ -1122,10 +1126,7 @@ class VelaController extends ChangeNotifier {
     }
 
     final startedAt = _sessionStartedAt ?? _clock();
-    final durationSeconds = math.max(
-      _sessionElapsed.inSeconds,
-      _currentTranscript.where((t) => t.isUser).length * 18,
-    );
+    final durationSeconds = _sessionElapsed.inSeconds;
     final transcriptSnapshot = List<TranscriptTurn>.from(_memoryTurns);
     final userTurns = transcriptSnapshot.where((t) => t.isUser).toList();
     final floorWasNewlyMet = _floorJustMetInSession;
@@ -1288,7 +1289,7 @@ class VelaController extends ChangeNotifier {
     _elapsedTimer?.cancel();
     _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_isDisposed || !_isSessionActive) return;
-      _sessionElapsed += const Duration(seconds: 1);
+      _sessionElapsed = _callTimer.elapsed;
 
       // Flush incremental spoken seconds every 10s so floor goal celebrates live!
       final delta = _sessionElapsed.inSeconds - _trackedProgressSecondsInSession;

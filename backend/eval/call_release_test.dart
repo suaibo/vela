@@ -188,6 +188,24 @@ void main() {
     }
     expect(resumed.initialHandles, [null, null, 'fixture-handle']);
   });
+  test('short Live turns count elapsed time once in daily progress and history', () async {
+    final c = await open(saves: []);
+    addTearDown(c.dispose);
+    final before = c.todayProgress;
+    final elapsed = Stopwatch()..start();
+    await c.startSession(voiceEnabled: false, playGreeting: false);
+    for (final text in ['Hello.', 'It was good.', 'I agree.']) {
+      await c.sendUserMessage(text);
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    final episode = (await c.endSession())!.episode;
+    elapsed.stop();
+    final dailySeconds = c.todayProgress.spokenSeconds - before.spokenSeconds;
+    debugPrint('elapsed=${elapsed.elapsed.inSeconds}s, episode=${episode.durationSeconds}s, daily=${dailySeconds}s');
+    expect(c.todayProgress.turnsCount - before.turnsCount, 3);
+    expect(episode.durationSeconds, inInclusiveRange(1, elapsed.elapsed.inSeconds));
+    expect(dailySeconds, episode.durationSeconds);
+  });
   test('compare stable Live vs switching to Demo before hang-up', () async {
     for (final change in [false, true]) {
       final saves = <String>[];
