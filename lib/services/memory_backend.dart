@@ -7,9 +7,31 @@ import 'package:http/http.dart' as http;
 
 import '../models/vela_models.dart';
 
-class _MemoryHttpError extends StateError {
-  _MemoryHttpError(this.status) : super('Memory request failed (HTTP $status)');
+class MemoryHttpException extends StateError {
+  MemoryHttpException(this.status) : super('Memory request failed (HTTP $status)');
   final int status;
+
+  static String describeError(Object error, {String fallback = '个人记忆服务请求失败，请稍后重试。'}) {
+    if (error is MemoryHttpException) {
+      return switch (error.status) {
+        401 || 403 => '个人服务访问令牌无效或已轮换，请在设置中重新连接。',
+        404 => '该条目在个人服务中不存在或已被删除。',
+        409 => '该条目已在其他设备更新或存在冲突，已为您刷新最新内容。',
+        412 => '该事实已在其他设备修改，请先核对最新版本。',
+        422 => '输入内容不符合个人服务格式要求，请检查后重试。',
+        428 => '缺少版本校验标记，请重新读取后再提交。',
+        502 || 503 || 504 => '个人记忆服务或本地模型暂不可用，请稍后重试。',
+        _ => '个人记忆服务返回错误 (HTTP ${error.status})。',
+      };
+    }
+    if (error is TimeoutException) {
+      return '连接个人记忆服务超时，请检查主机状态或网络。';
+    }
+    if (error is FormatException) {
+      return error.message;
+    }
+    return fallback;
+  }
 }
 
 class _InvalidReceipt extends FormatException {
@@ -48,17 +70,65 @@ class MemoryBackend {
   }
 
   static VocabItem _vocabularyItem(Map<String, dynamic> row) => VocabItem(
-        id: 'shared_${row['term']}', word: row['term'] as String,
-        meaningZh: row['meaning_zh'] as String, phonetic: row['phonetic'] as String,
+        id: 'shared_${row['term']}',
+        word: row['term'] as String,
+        meaningZh: (row['meaning_zh'] as String?) ?? '',
+        phonetic: (row['phonetic'] as String?) ?? '',
         chatGlossZh: row['chat_gloss_zh'] as String?,
-        exampleEn: row['example_en'] as String, activeToday: row['selected'] as bool,
+        exampleEn: (row['example_en'] as String?) ?? '',
+        activeToday: row['selected'] as bool? ?? true,
         createdAt: DateTime.parse(row['created_at'] as String),
-        status: VocabStatus.fromName(row['self_status'] as String?), spokenCount: row['used_sessions'] as int? ?? 0,
+        status: VocabStatus.fromName(row['self_status'] as String?),
+        spokenCount: row['used_sessions'] as int? ?? 0,
+        source: row['source'] as String?,
+        plannedSessions: row['planned_sessions'] as int? ?? 0,
+        assistantSessions: row['assistant_sessions'] as int? ?? 0,
+        askedSessions: row['asked_sessions'] as int? ?? 0,
+        repeatedSessions: row['repeated_sessions'] as int? ?? 0,
+        assistantContextSessions: row['assistant_context_sessions'] as int? ?? 0,
+        assistantTeachingSessions: row['assistant_teaching_sessions'] as int? ?? 0,
+        lastPracticedAt: row['last_practiced_at'] is String
+            ? DateTime.tryParse(row['last_practiced_at'] as String)
+            : null,
       );
+
+  static String? _header(http.Response response, String name) {
+    final target = name.toLowerCase();
+    for (final entry in response.headers.entries) {
+      if (entry.key.toLowerCase() == target) return entry.value;
+    }
+    return null;
+  }
 
   Future<List<VocabItem>> vocabularyPlan() async {
     final response = _json(await _send('GET', '/v1/vocab/plan', const Duration(seconds: 2)));
     return (response['items'] as List).take(3).cast<Map<String, dynamic>>().map(_vocabularyItem).toList();
+  }
+
+  Future<CatalogPage> searchCatalog(
+    String query, {
+    int limit = 25,
+    int offset = 0,
+  }) async {
+    final path = Uri(
+      path: '/v1/vocab/catalog',
+      queryParameters: {
+        if (query.trim().isNotEmpty) 'q': query.trim(),
+        'limit': '$limit',
+        'offset': '$offset',
+      },
+    );
+    final data = _json(await _send('GET', path.toString(), const Duration(seconds: 4)));
+    final items = (data['items'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(CatalogWord.fromJson)
+        .toList(growable: false);
+    return CatalogPage(
+      source: (data['source'] ?? '').toString(),
+      total: data['total'] as int? ?? items.length,
+      items: items,
+      nextOffset: data['next_offset'] as int?,
+    );
   }
 
   Future<Map<String, dynamic>> wordingHint(String utterance, {String? context}) async {
@@ -82,7 +152,7 @@ class MemoryBackend {
     String? after;
     do {
       final path = Uri(path: '/v1/vocab/targets', queryParameters: {'limit': '100', 'after': ?after});
-      final page = _json(await _send('GET', path.toString(), const Duration(seconds: 2)));
+      final page = _json(await _send('GET', path.toString(), const Duration(seconds: 5)));
       items.addAll((page['items'] as List).cast<Map<String, dynamic>>().map(_vocabularyItem));
       final next = page['next'] as String?;
       if (next != null && (next.isEmpty || (after != null && next.compareTo(after) <= 0))) {
@@ -102,15 +172,253 @@ class MemoryBackend {
   }
 
   Future<void> deleteVocabulary(String word) async {
-    await _send('DELETE', '/v1/vocab/targets/${Uri.encodeComponent(word)}', const Duration(seconds: 4));
+    await _send(
+      'DELETE',
+      '/v1/vocab/targets/${Uri.encodeComponent(word)}',
+      const Duration(seconds: 4),
+      okStatuses: const {200, 204},
+    );
+  }
+
+  Future<List<VocabPracticeRecord>> vocabPractice(String word, {int limit = 25}) async {
+    final path = Uri(
+      path: '/v1/vocab/targets/${Uri.encodeComponent(word)}/practice',
+      queryParameters: {'limit': '$limit'},
+    );
+    final data = _json(await _send('GET', path.toString(), const Duration(seconds: 4)));
+    return (data['items'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(VocabPracticeRecord.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<VocabExamplesPage> vocabExamples(
+    String word, {
+    int limit = 25,
+    int offset = 0,
+  }) async {
+    final path = Uri(
+      path: '/v1/vocab/targets/${Uri.encodeComponent(word)}/examples',
+      queryParameters: {'limit': '$limit', 'offset': '$offset'},
+    );
+    final data = _json(await _send('GET', path.toString(), const Duration(seconds: 4)));
+    final items = (data['items'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(VocabExample.fromJson)
+        .toList(growable: false);
+    return VocabExamplesPage(
+      items: items,
+      nextOffset: data['next_offset'] as int?,
+    );
+  }
+
+  Future<VocabExample> editVocabExample(
+    String word,
+    String exampleId, {
+    required String sentence,
+    required int revision,
+  }) async {
+    final row = await _request(
+      'PATCH',
+      '/v1/vocab/targets/${Uri.encodeComponent(word)}/examples/${Uri.encodeComponent(exampleId)}',
+      {'sentence': sentence, 'revision': revision},
+      const Duration(seconds: 4),
+    );
+    return VocabExample.fromJson(row);
+  }
+
+  Future<void> deleteVocabExample(String word, String exampleId) async {
+    await _send(
+      'DELETE',
+      '/v1/vocab/targets/${Uri.encodeComponent(word)}/examples/${Uri.encodeComponent(exampleId)}',
+      const Duration(seconds: 4),
+      okStatuses: const {204, 200},
+    );
+  }
+
+  Future<List<BorrowedPhrase>> listPendingBorrowed({
+    String? sessionId,
+    int limit = 25,
+  }) async {
+    final path = Uri(
+      path: '/v1/vocab/borrowed',
+      queryParameters: {
+        if (sessionId != null && sessionId.isNotEmpty) 'session_id': sessionId,
+        'limit': '$limit',
+      },
+    );
+    final data = _json(await _send('GET', path.toString(), const Duration(seconds: 4)));
+    return (data['items'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(BorrowedPhrase.fromJson)
+        .toList(growable: false);
+  }
+
+  Future<BorrowedPhrasePage> listSavedBorrowed(
+    String word, {
+    int limit = 25,
+    int offset = 0,
+  }) async {
+    final path = Uri(
+      path: '/v1/vocab/targets/${Uri.encodeComponent(word)}/borrowed',
+      queryParameters: {'limit': '$limit', 'offset': '$offset'},
+    );
+    final data = _json(await _send('GET', path.toString(), const Duration(seconds: 4)));
+    final items = (data['items'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(BorrowedPhrase.fromJson)
+        .toList(growable: false);
+    return BorrowedPhrasePage(
+      items: items,
+      nextOffset: data['next_offset'] as int?,
+    );
+  }
+
+  Future<String> acceptBorrowed(String offerId) async {
+    final response = await _send(
+      'PUT',
+      '/v1/vocab/borrowed/${Uri.encodeComponent(offerId)}/accept',
+      const Duration(seconds: 4),
+    );
+    final data = _json(response);
+    return data['term'] as String;
+  }
+
+  Future<void> dismissBorrowed(String offerId) async {
+    await _send(
+      'DELETE',
+      '/v1/vocab/borrowed/${Uri.encodeComponent(offerId)}',
+      const Duration(seconds: 4),
+      okStatuses: const {204, 200},
+    );
+  }
+
+  Future<List<VocabReviewEntry>> reviewQueue({int limit = 12}) async {
+    final path = Uri(path: '/v1/vocab/review', queryParameters: {'limit': '$limit'});
+    final data = _json(await _send('GET', path.toString(), const Duration(seconds: 4)));
+    return (data['items'] as List).cast<Map<String, dynamic>>().map((row) {
+      return VocabReviewEntry(
+        vocab: _vocabularyItem(row),
+        reason: (row['reason'] as String?) ?? 'new',
+        lastReviewId: row['last_review_id'] as String?,
+        dueAt: row['due_at'] is String ? DateTime.tryParse(row['due_at'] as String) : null,
+      );
+    }).toList(growable: false);
+  }
+
+  Future<VocabReviewReceipt> submitReview(
+    String word,
+    String reviewId, {
+    required String rating,
+    String? previousReview,
+  }) async {
+    final row = await _request(
+      'PUT',
+      '/v1/vocab/targets/${Uri.encodeComponent(word)}/reviews/${Uri.encodeComponent(reviewId)}',
+      {
+        'rating': rating,
+        'previous_review': previousReview,
+      },
+      const Duration(seconds: 4),
+    );
+    return VocabReviewReceipt.fromJson(row);
+  }
+
+  Future<PersonalFactPage> listFacts({
+    int limit = 25,
+    String? after,
+    bool includeWithdrawn = false,
+  }) async {
+    final path = Uri(
+      path: '/v1/facts',
+      queryParameters: {
+        'limit': '$limit',
+        if (after != null && after.isNotEmpty) 'after': after,
+        if (includeWithdrawn) 'include_withdrawn': 'true',
+      },
+    );
+    final data = _json(await _send('GET', path.toString(), const Duration(seconds: 5)));
+    final items = (data['items'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(PersonalFact.fromJson)
+        .toList(growable: false);
+    final next = data['next']?.toString();
+    return PersonalFactPage(items: items, next: (next == null || next.isEmpty) ? null : next);
+  }
+
+  Future<PersonalFact> getFact(String ref) async {
+    final response = await _send(
+      'GET',
+      '/v1/facts/${Uri.encodeComponent(ref)}',
+      const Duration(seconds: 4),
+    );
+    return PersonalFact.fromJson(_json(response), etag: _header(response, 'etag'));
+  }
+
+  Future<PersonalFactPage> factHistory(
+    String ref, {
+    int limit = 25,
+    DateTime? before,
+  }) async {
+    final path = Uri(
+      path: '/v1/facts/${Uri.encodeComponent(ref)}/history',
+      queryParameters: {
+        'limit': '$limit',
+        if (before != null) 'before': _timestamp(before),
+      },
+    );
+    final data = _json(await _send('GET', path.toString(), const Duration(seconds: 4)));
+    final items = (data['items'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(PersonalFact.fromJson)
+        .toList(growable: false);
+    final next = data['next']?.toString();
+    return PersonalFactPage(items: items, next: (next == null || next.isEmpty) ? null : next);
+  }
+
+  Future<PersonalFact> patchFact(
+    String ref, {
+    required String? value,
+    required String ifMatch,
+  }) async {
+    final response = await _send(
+      'PATCH',
+      '/v1/facts/${Uri.encodeComponent(ref)}',
+      const Duration(seconds: 6),
+      body: utf8.encode(jsonEncode({'value': value})),
+      headers: {'If-Match': ifMatch},
+    );
+    return PersonalFact.fromJson(_json(response), etag: _header(response, 'etag'));
+  }
+
+  Future<void> deleteFact(
+    String ref, {
+    required String ifMatch,
+  }) async {
+    await _send(
+      'DELETE',
+      '/v1/facts/${Uri.encodeComponent(ref)}',
+      const Duration(seconds: 6),
+      headers: {'If-Match': ifMatch},
+      okStatuses: const {204, 200},
+    );
   }
 
   Future<Map<String, dynamic>> _request(
     String method,
     String path,
     Map<String, dynamic> data,
-    Duration timeout,
-  ) async => _json(await _send(method, path, timeout, utf8.encode(jsonEncode(data))));
+    Duration timeout, {
+    Map<String, String>? headers,
+  }) async => _json(
+    await _send(
+      method,
+      path,
+      timeout,
+      body: utf8.encode(jsonEncode(data)),
+      headers: headers,
+    ),
+  );
 
   Map<String, dynamic> _json(http.Response response) =>
       jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
@@ -118,9 +426,11 @@ class MemoryBackend {
   Future<http.Response> _send(
     String method,
     String path,
-    Duration timeout, [
+    Duration timeout, {
     List<int>? body,
-  ]) async {
+    Map<String, String>? headers,
+    Set<int> okStatuses = const {200},
+  }) async {
     final uri = Uri.parse(baseUrl).resolve(path);
     if (uri.scheme != 'https' &&
         !(uri.scheme == 'http' &&
@@ -130,6 +440,9 @@ class MemoryBackend {
     final request = http.Request(method, uri)
       ..followRedirects = false
       ..headers['Authorization'] = 'Bearer $token';
+    if (headers != null) {
+      request.headers.addAll(headers);
+    }
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';
       request.bodyBytes = body;
@@ -138,8 +451,8 @@ class MemoryBackend {
         .send(request)
         .then(http.Response.fromStream)
         .timeout(timeout);
-    if (response.statusCode != 200) {
-      throw _MemoryHttpError(response.statusCode);
+    if (!okStatuses.contains(response.statusCode)) {
+      throw MemoryHttpException(response.statusCode);
     }
     return response;
   }
@@ -295,7 +608,7 @@ class MemoryBackend {
       if (matches) return _receipt(response, userTurns);
     } on _InvalidReceipt {
       return null;
-    } on _MemoryHttpError catch (error) {
+    } on MemoryHttpException catch (error) {
       if (error.status == 401 || error.status == 403) rethrow;
     } on TimeoutException {
       return null;
@@ -333,13 +646,16 @@ class MemoryBackend {
     if (beforeSend != null) await beforeSend(digest);
     for (var attempt = 0; ; attempt++) {
       try {
-        return _receipt(await _send('PUT', path, const Duration(minutes: 10), bytes), userTurns);
+        return _receipt(
+          await _send('PUT', path, const Duration(minutes: 10), body: bytes),
+          userTurns,
+        );
       } catch (error) {
         final transient =
             error is TimeoutException ||
             error is _InvalidReceipt ||
             error is http.ClientException ||
-            (error is _MemoryHttpError &&
+            (error is MemoryHttpException &&
                 {502, 503, 504}.contains(error.status));
         if (!transient) rethrow;
         if (attempt == 0) await Future<void>.delayed(const Duration(milliseconds: 500));

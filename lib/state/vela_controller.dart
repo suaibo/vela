@@ -110,6 +110,7 @@ class VelaController extends ChangeNotifier {
   List<VocabItem> _vocab = <VocabItem>[];
   List<VocabItem> _sharedVocab = [];
   bool get _usesSharedVocab => _memoryBackend.enabled && !isDemoMode;
+  bool get usesPersonalService => _usesSharedVocab;
   List<NativePolishCard> _polishCards = <NativePolishCard>[];
   List<ConversationEpisode> _episodes = <ConversationEpisode>[];
   List<DailyProgress> _dailyProgress = <DailyProgress>[];
@@ -1192,7 +1193,7 @@ class VelaController extends ChangeNotifier {
           if (savedOnBackend > 0) {
             _emitPulse(kind: MemoryPulseKind.memorySaved, title: '已保存 $savedOnBackend 条记忆', subtitle: '个人记忆库');
           }
-          if (_sessionVocab.isNotEmpty) await _refreshSharedVocab();
+          await _refreshSharedVocab();
         } catch (_) {
           _lastError = '本次后端记忆未确认保存，请检查个人记忆服务。';
         }

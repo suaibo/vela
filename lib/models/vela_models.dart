@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+export 'personal_service_models.dart';
+
 /// Long-term memory taxonomy for Vela's persistent companion brain.
 enum MemoryCategory {
   lifeAndStudy(
@@ -205,6 +207,14 @@ class VocabItem {
     required this.status,
     required this.spokenCount,
     required this.createdAt,
+    this.source,
+    this.plannedSessions = 0,
+    this.assistantSessions = 0,
+    this.askedSessions = 0,
+    this.repeatedSessions = 0,
+    this.assistantContextSessions = 0,
+    this.assistantTeachingSessions = 0,
+    this.lastPracticedAt,
   });
 
   final String id;
@@ -224,6 +234,18 @@ class VocabItem {
   final int spokenCount;
   final DateTime createdAt;
 
+  /// Server-reported origin (`kaoyan` | `custom`) and per-session evidence counts.
+  final String? source;
+  final int plannedSessions;
+  final int assistantSessions;
+  final int askedSessions;
+  final int repeatedSessions;
+  final int assistantContextSessions;
+  final int assistantTeachingSessions;
+  final DateTime? lastPracticedAt;
+
+  bool get isSharedTarget => id.startsWith('shared_');
+
   VocabItem copyWith({
     String? id,
     String? word,
@@ -234,6 +256,14 @@ class VocabItem {
     VocabStatus? status,
     int? spokenCount,
     DateTime? createdAt,
+    String? source,
+    int? plannedSessions,
+    int? assistantSessions,
+    int? askedSessions,
+    int? repeatedSessions,
+    int? assistantContextSessions,
+    int? assistantTeachingSessions,
+    DateTime? lastPracticedAt,
   }) {
     return VocabItem(
       id: id ?? this.id,
@@ -247,6 +277,16 @@ class VocabItem {
       status: status ?? this.status,
       spokenCount: spokenCount ?? this.spokenCount,
       createdAt: createdAt ?? this.createdAt,
+      source: source ?? this.source,
+      plannedSessions: plannedSessions ?? this.plannedSessions,
+      assistantSessions: assistantSessions ?? this.assistantSessions,
+      askedSessions: askedSessions ?? this.askedSessions,
+      repeatedSessions: repeatedSessions ?? this.repeatedSessions,
+      assistantContextSessions:
+          assistantContextSessions ?? this.assistantContextSessions,
+      assistantTeachingSessions:
+          assistantTeachingSessions ?? this.assistantTeachingSessions,
+      lastPracticedAt: lastPracticedAt ?? this.lastPracticedAt,
     );
   }
 
