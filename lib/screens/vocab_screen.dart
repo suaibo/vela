@@ -4,12 +4,14 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../data/vocab_import.dart';
 import '../models/vela_models.dart';
+import '../services/memory_backend.dart';
 import '../state/vela_controller.dart';
 import '../theme/vela_theme.dart';
 import '../widgets/native_polish_drawer.dart';
 import '../widgets/specular_glass.dart';
 import '../widgets/tactile_button.dart';
 import '../widgets/vela_lottie_orb.dart';
+import '../widgets/vocab_detail_sheet.dart';
 
 /// Page 3 — Vocab & Rhythm (语料与保底).
 /// Houses the Guilt-Free Floor Goal 7-day cadence chart, Today's Active Vocab
@@ -97,6 +99,15 @@ class _VocabScreenState extends State<VocabScreen> {
                       ),
                     ),
                     const Spacer(),
+                    if (c.usesPersonalService) ...[
+                      VelaIconButton(
+                        icon: PhosphorIconsRegular.arrowsClockwise,
+                        tooltip: '刷新个人词单',
+                        size: 34,
+                        onPressed: c.refreshSharedVocab,
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     VelaButton(
                       label: 'Add Words',
                       icon: PhosphorIconsRegular.plus,
@@ -155,6 +166,13 @@ class _VocabScreenState extends State<VocabScreen> {
                             width: cardWidth,
                             child: _VocabCard(
                               item: item,
+                              onOpenDetail: c.usesPersonalService && item.isSharedTarget
+                                  ? () => showVocabDetailSheet(
+                                        context,
+                                        controller: c,
+                                        item: item,
+                                      )
+                                  : null,
                               onToggleActive: () =>
                                   c.toggleVocabActiveToday(item.id),
                               onCycleStatus: () => c.cycleVocabStatus(item.id),
@@ -522,12 +540,14 @@ class _VocabCard extends StatelessWidget {
     required this.onToggleActive,
     required this.onCycleStatus,
     required this.onDelete,
+    this.onOpenDetail,
   });
 
   final VocabItem item;
   final VoidCallback onToggleActive;
   final VoidCallback onCycleStatus;
   final VoidCallback onDelete;
+  final VoidCallback? onOpenDetail;
 
   @override
   Widget build(BuildContext context) {
@@ -537,8 +557,9 @@ class _VocabCard extends StatelessWidget {
       VocabStatus.spokenInChat => (p.cyan, 'SPOKEN ×${item.spokenCount}'),
       VocabStatus.naturalized => (p.jade, 'NATURALIZED ×${item.spokenCount}'),
     };
+    final hasExample = item.exampleEn.trim().isNotEmpty;
 
-    return VelaSurfaceCard(
+    final card = VelaSurfaceCard(
       padding: const EdgeInsets.all(18),
       borderRadius: VelaRadius.card,
       borderColor: item.activeToday
@@ -577,30 +598,44 @@ class _VocabCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            item.meaningZh,
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            decoration: BoxDecoration(
-              color: p.surface2,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: p.borderSubtle),
-            ),
-            child: Text(
-              item.exampleEn,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: p.inkSecondary,
-                height: 1.45,
+          if (item.meaningZh.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              item.meaningZh,
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                fontWeight: FontWeight.w500,
               ),
             ),
-          ),
+          ],
+          if (hasExample) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: p.surface2,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: p.borderSubtle),
+              ),
+              child: Text(
+                item.exampleEn,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: p.inkSecondary,
+                  height: 1.45,
+                ),
+              ),
+            ),
+          ],
+          if (item.isSharedTarget &&
+              (item.spokenCount > 0 ||
+                  item.repeatedSessions > 0 ||
+                  item.assistantSessions > 0)) ...[
+            const SizedBox(height: 8),
+            Text(
+              '自己用出 ${item.spokenCount} · 跟说 ${item.repeatedSessions} · 搭子 ${item.assistantSessions}',
+              style: VelaTheme.mono(color: p.inkMuted, fontSize: 10),
+            ),
+          ],
           const SizedBox(height: 12),
           Row(
             children: [
@@ -636,7 +671,23 @@ class _VocabCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              if (item.activeToday)
+              if (onOpenDetail != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: TactilePress(
+                    key: ValueKey<String>('vocab_detail_${item.word}'),
+                    onTap: onOpenDetail,
+                    child: Text(
+                      '原句与记录',
+                      style: VelaTheme.mono(
+                        color: p.cyan,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                )
+              else if (item.activeToday)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: Text(
@@ -665,6 +716,8 @@ class _VocabCard extends StatelessWidget {
         ],
       ),
     );
+    if (onOpenDetail == null) return card;
+    return TactilePress(onTap: onOpenDetail, child: card);
   }
 }
 
@@ -754,8 +807,11 @@ class _AddVocabSheet extends StatefulWidget {
   State<_AddVocabSheet> createState() => _AddVocabSheetState();
 }
 
+enum _AddVocabMode { catalog, single, batch }
+
 class _AddVocabSheetState extends State<_AddVocabSheet> {
-  bool _batchMode = false;
+  late _AddVocabMode _mode;
+  final TextEditingController _catalogCtrl = TextEditingController();
   final TextEditingController _wordCtrl = TextEditingController();
   final TextEditingController _phoneticCtrl = TextEditingController();
   final TextEditingController _meaningCtrl = TextEditingController();
@@ -763,8 +819,28 @@ class _AddVocabSheetState extends State<_AddVocabSheet> {
   final TextEditingController _batchCtrl = TextEditingController();
   bool _activeToday = true;
 
+  List<CatalogWord> _catalogItems = const [];
+  int _catalogTotal = 0;
+  String _catalogSource = '';
+  int? _catalogNextOffset;
+  bool _searchingCatalog = false;
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _mode = widget.controller.usesPersonalService
+        ? _AddVocabMode.catalog
+        : _AddVocabMode.single;
+    if (_mode == _AddVocabMode.catalog) {
+      _searchCatalog(reset: true);
+    }
+  }
+
   @override
   void dispose() {
+    _catalogCtrl.dispose();
     _wordCtrl.dispose();
     _phoneticCtrl.dispose();
     _meaningCtrl.dispose();
@@ -773,52 +849,147 @@ class _AddVocabSheetState extends State<_AddVocabSheet> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (!_batchMode) {
-      final word = _wordCtrl.text.trim();
-      final meaning = _meaningCtrl.text.trim();
-      if (word.isEmpty) return;
-      await widget.controller.addVocab(
-        word: word,
-        phonetic: _phoneticCtrl.text.trim(),
-        meaningZh: meaning,
-        exampleEn: _exampleCtrl.text.trim(),
-        activeToday: _activeToday,
+  Future<void> _searchCatalog({required bool reset}) async {
+    if (!widget.controller.usesPersonalService || _searchingCatalog) return;
+    final offset = reset ? 0 : _catalogNextOffset;
+    if (!reset && offset == null) return;
+    setState(() {
+      _searchingCatalog = true;
+      _error = null;
+    });
+    try {
+      final page = await widget.controller.searchVocabCatalog(
+        _catalogCtrl.text.trim(),
+        limit: 20,
+        offset: offset ?? 0,
       );
-      if (mounted) Navigator.of(context).pop();
-      return;
+      if (!mounted) return;
+      setState(() {
+        _catalogSource = page.source;
+        _catalogTotal = page.total;
+        _catalogNextOffset = page.nextOffset;
+        _catalogItems = reset
+            ? page.items
+            : [..._catalogItems, ...page.items];
+        _searchingCatalog = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _searchingCatalog = false;
+        _error = MemoryHttpException.describeError(error);
+      });
     }
+  }
 
-    final lines = _batchCtrl.text
-        .split('\n')
-        .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
-        .toList();
-    if (lines.isEmpty) return;
-
-    for (final line in lines) {
-      final entry = parseVocabularyLine(line);
-      if (entry.word.isEmpty) continue;
+  Future<void> _quickAddFromCatalog(CatalogWord entry) async {
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
       await widget.controller.addVocab(
         word: entry.word,
-        meaningZh: entry.meaning,
+        phonetic: entry.phonetic,
+        meaningZh: entry.meaningZh,
         activeToday: _activeToday,
       );
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('已加入词单：${entry.word}'),
+          duration: const Duration(milliseconds: 1200),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = MemoryHttpException.describeError(error);
+      });
     }
-    if (mounted) Navigator.of(context).pop();
+  }
+
+  void _customizeFromCatalog(CatalogWord entry) {
+    setState(() {
+      _wordCtrl.text = entry.word;
+      _phoneticCtrl.text = entry.phonetic;
+      _meaningCtrl.text = entry.meaningZh;
+      _exampleCtrl.clear();
+      _mode = _AddVocabMode.single;
+    });
+  }
+
+  Future<void> _submit() async {
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      if (_mode == _AddVocabMode.single) {
+        final word = _wordCtrl.text.trim();
+        final meaning = _meaningCtrl.text.trim();
+        if (word.isEmpty) {
+          setState(() => _submitting = false);
+          return;
+        }
+        await widget.controller.addVocab(
+          word: word,
+          phonetic: _phoneticCtrl.text.trim(),
+          meaningZh: meaning,
+          exampleEn: _exampleCtrl.text.trim(),
+          activeToday: _activeToday,
+        );
+        if (mounted) Navigator.of(context).pop();
+        return;
+      }
+
+      final lines = _batchCtrl.text
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) => l.isNotEmpty)
+          .toList();
+      if (lines.isEmpty) {
+        setState(() => _submitting = false);
+        return;
+      }
+
+      for (final line in lines) {
+        final entry = parseVocabularyLine(line);
+        if (entry.word.isEmpty) continue;
+        await widget.controller.addVocab(
+          word: entry.word,
+          meaningZh: entry.meaning,
+          activeToday: _activeToday,
+        );
+      }
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = MemoryHttpException.describeError(error);
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final p = context.vela;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final maxH = MediaQuery.sizeOf(context).height * 0.86;
+    final hasCatalog = widget.controller.usesPersonalService;
+    final existingWords = widget.controller.vocab
+        .map((v) => v.word.toLowerCase())
+        .toSet();
 
     return Padding(
       padding: EdgeInsets.fromLTRB(12, 24, 12, 12 + bottomInset),
       child: Center(
         heightFactor: 1,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
+          constraints: BoxConstraints(maxWidth: 580, maxHeight: maxH),
           child: SpecularGlass(
             borderRadius: VelaRadius.card,
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
@@ -846,22 +1017,230 @@ class _AddVocabSheetState extends State<_AddVocabSheet> {
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                       ),
-                      _SegmentedToggle(
-                        leftLabel: 'Single',
-                        rightLabel: 'Batch',
-                        leftSelected: !_batchMode,
-                        onSelect: (single) =>
-                            setState(() => _batchMode = !single),
-                      ),
+                      if (hasCatalog)
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: p.surface2,
+                            borderRadius: BorderRadius.circular(VelaRadius.pill),
+                            border: Border.all(color: p.borderSubtle),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _SegItem(
+                                label: '考研词库',
+                                selected: _mode == _AddVocabMode.catalog,
+                                onTap: () => setState(
+                                  () => _mode = _AddVocabMode.catalog,
+                                ),
+                              ),
+                              _SegItem(
+                                label: '单个',
+                                selected: _mode == _AddVocabMode.single,
+                                onTap: () => setState(
+                                  () => _mode = _AddVocabMode.single,
+                                ),
+                              ),
+                              _SegItem(
+                                label: '批量',
+                                selected: _mode == _AddVocabMode.batch,
+                                onTap: () => setState(
+                                  () => _mode = _AddVocabMode.batch,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        _SegmentedToggle(
+                          leftLabel: 'Single',
+                          rightLabel: 'Batch',
+                          leftSelected: _mode == _AddVocabMode.single,
+                          onSelect: (single) => setState(
+                            () => _mode = single
+                                ? _AddVocabMode.single
+                                : _AddVocabMode.batch,
+                          ),
+                        ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  if (!_batchMode) ...[
+                  const SizedBox(height: 14),
+                  if (_error != null) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        color: p.vermilion.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(VelaRadius.module),
+                        border: Border.all(
+                          color: p.vermilion.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Text(
+                        _error!,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: p.inkPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (_mode == _AddVocabMode.catalog) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            key: const ValueKey<String>('catalog_search_field'),
+                            controller: _catalogCtrl,
+                            textInputAction: TextInputAction.search,
+                            onSubmitted: (_) => _searchCatalog(reset: true),
+                            decoration: const InputDecoration(
+                              hintText: '搜英文或中文释义（如 sustain / 坚持）',
+                              prefixIcon: Icon(
+                                PhosphorIconsRegular.magnifyingGlass,
+                                size: 17,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        VelaButton(
+                          label: '搜索',
+                          compact: true,
+                          loading: _searchingCatalog,
+                          onPressed: () => _searchCatalog(reset: true),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (_catalogSource.isNotEmpty)
+                      Text(
+                        '$_catalogSource · 命中 $_catalogTotal 词',
+                        style: VelaTheme.mono(color: p.inkMuted, fontSize: 10),
+                      ),
+                    const SizedBox(height: 10),
+                    if (_searchingCatalog && _catalogItems.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 20),
+                        child: Center(
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    else if (_catalogItems.isEmpty)
+                      VelaSurfaceCard(
+                        padding: const EdgeInsets.all(16),
+                        color: p.surface2,
+                        child: Text(
+                          '词库未找到匹配项，可切换到「单个」添加自定义短语（如 put off）。',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      )
+                    else ...[
+                      ..._catalogItems.map((entry) {
+                        final alreadyAdded = existingWords.contains(
+                          entry.word.toLowerCase(),
+                        );
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: VelaSurfaceCard(
+                            padding: const EdgeInsets.all(12),
+                            borderRadius: VelaRadius.module,
+                            color: p.surface2,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Wrap(
+                                        spacing: 8,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            entry.word,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleMedium,
+                                          ),
+                                          if (entry.phonetic.isNotEmpty)
+                                            Text(
+                                              entry.phonetic,
+                                              style: VelaTheme.mono(
+                                                color: p.inkMuted,
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (alreadyAdded)
+                                      Text(
+                                        '已在词单',
+                                        style: VelaTheme.mono(
+                                          color: p.jade,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  entry.meaningZh,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: p.inkSecondary),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    VelaButton(
+                                      label: alreadyAdded ? '更新选中' : '加入词单',
+                                      icon: PhosphorIconsRegular.plus,
+                                      variant: VelaButtonVariant.primary,
+                                      compact: true,
+                                      onPressed: _submitting
+                                          ? null
+                                          : () => _quickAddFromCatalog(entry),
+                                    ),
+                                    VelaButton(
+                                      label: '自定义义项',
+                                      icon: PhosphorIconsRegular.pencilSimple,
+                                      variant: VelaButtonVariant.ghost,
+                                      compact: true,
+                                      onPressed: () =>
+                                          _customizeFromCatalog(entry),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }),
+                      if (_catalogNextOffset != null)
+                        Center(
+                          child: VelaButton(
+                            label: '加载更多词条',
+                            variant: VelaButtonVariant.secondary,
+                            compact: true,
+                            loading: _searchingCatalog,
+                            onPressed: () => _searchCatalog(reset: false),
+                          ),
+                        ),
+                    ],
+                  ] else if (_mode == _AddVocabMode.single) ...[
                     TextField(
+                      key: const ValueKey<String>('single_vocab_word'),
                       controller: _wordCtrl,
                       decoration: const InputDecoration(
                         labelText: '单词 / 短语',
-                        hintText: 'eloquent',
+                        hintText: 'put off',
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -874,10 +1253,11 @@ class _AddVocabSheetState extends State<_AddVocabSheet> {
                     ),
                     const SizedBox(height: 10),
                     TextField(
+                      key: const ValueKey<String>('single_vocab_meaning'),
                       controller: _meaningCtrl,
                       decoration: const InputDecoration(
-                        labelText: '中文释义',
-                        hintText: '表达清晰有感染力的',
+                        labelText: '中文释义（考研词留空可自动补全）',
+                        hintText: '推迟',
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -914,13 +1294,18 @@ class _AddVocabSheetState extends State<_AddVocabSheet> {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  VelaButton(
-                    label: _batchMode ? 'Import Words' : 'Save Word',
-                    icon: PhosphorIconsRegular.check,
-                    expand: true,
-                    onPressed: _submit,
-                  ),
+                  if (_mode != _AddVocabMode.catalog) ...[
+                    const SizedBox(height: 12),
+                    VelaButton(
+                      label: _mode == _AddVocabMode.batch
+                          ? 'Import Words'
+                          : 'Save Word',
+                      icon: PhosphorIconsRegular.check,
+                      expand: true,
+                      loading: _submitting,
+                      onPressed: _submitting ? null : _submit,
+                    ),
+                  ],
                 ],
               ),
             ),

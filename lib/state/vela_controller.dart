@@ -1610,6 +1610,75 @@ class VelaController extends ChangeNotifier {
 
   // --- Vocabulary CRUD ---
 
+  Future<void> refreshSharedVocab() => _refreshSharedVocab();
+
+  Future<CatalogPage> searchVocabCatalog(
+    String query, {
+    int limit = 25,
+    int offset = 0,
+  }) {
+    if (!_usesSharedVocab) {
+      return Future<CatalogPage>.error(StateError('当前未连接个人记忆服务。'));
+    }
+    return _memoryBackend.searchCatalog(query, limit: limit, offset: offset);
+  }
+
+  Future<VocabExamplesPage> loadVocabExamples(
+    String word, {
+    int limit = 25,
+    int offset = 0,
+  }) {
+    if (!_usesSharedVocab) {
+      return Future<VocabExamplesPage>.error(StateError('当前未连接个人记忆服务。'));
+    }
+    return _memoryBackend.vocabExamples(word, limit: limit, offset: offset);
+  }
+
+  Future<List<VocabPracticeRecord>> loadVocabPractice(
+    String word, {
+    int limit = 25,
+  }) {
+    if (!_usesSharedVocab) {
+      return Future<List<VocabPracticeRecord>>.error(StateError('当前未连接个人记忆服务。'));
+    }
+    return _memoryBackend.vocabPractice(word, limit: limit);
+  }
+
+  Future<BorrowedPhrasePage> loadSavedBorrowedForWord(
+    String word, {
+    int limit = 25,
+    int offset = 0,
+  }) {
+    if (!_usesSharedVocab) {
+      return Future<BorrowedPhrasePage>.error(StateError('当前未连接个人记忆服务。'));
+    }
+    return _memoryBackend.listSavedBorrowed(word, limit: limit, offset: offset);
+  }
+
+  Future<VocabExample> editVocabExample(
+    String word,
+    String exampleId, {
+    required String sentence,
+    required int revision,
+  }) {
+    if (!_usesSharedVocab) {
+      return Future<VocabExample>.error(StateError('当前未连接个人记忆服务。'));
+    }
+    return _memoryBackend.editVocabExample(
+      word,
+      exampleId,
+      sentence: sentence,
+      revision: revision,
+    );
+  }
+
+  Future<void> deleteVocabExample(String word, String exampleId) {
+    if (!_usesSharedVocab) {
+      return Future<void>.error(StateError('当前未连接个人记忆服务。'));
+    }
+    return _memoryBackend.deleteVocabExample(word, exampleId);
+  }
+
   Future<void> _refreshSharedVocab() async {
     final backend = _memoryBackend;
     try {
