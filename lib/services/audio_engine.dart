@@ -68,7 +68,7 @@ class VelaAudioEngine {
     final operation = _recorderIdle.then((_) => action());
     _recorderIdle = operation.then<void>(
       (_) {},
-      onError: (Object _, StackTrace __) {},
+      onError: (Object _, StackTrace _) {},
     );
     return operation;
   }
@@ -98,14 +98,16 @@ class VelaAudioEngine {
         );
 
         final stream = await recorder.startStream(config);
-        if (generation != _micGeneration)
+        if (generation != _micGeneration) {
           return false; // Queued stop owns cleanup.
+        }
         _isRecording = true;
 
         _micSub = stream.listen(
           (Uint8List chunk) {
-            if (generation != _micGeneration || _isMuted || chunk.isEmpty)
+            if (generation != _micGeneration || _isMuted || chunk.isEmpty) {
               return;
+            }
             if (!_micPcmController.isClosed) {
               _micPcmController.add(chunk);
             }
