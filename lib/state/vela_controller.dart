@@ -110,6 +110,8 @@ class VelaController extends ChangeNotifier {
   List<ConversationEpisode> _episodes = <ConversationEpisode>[];
   List<DailyProgress> _dailyProgress = <DailyProgress>[];
   AppSettings _settings = const AppSettings();
+  AppSettings? _sessionSettings;
+  AppSettings get _callSettings => _sessionSettings ?? _settings;
 
   OrbState _orbState = OrbState.idle;
   double _audioAmplitude = 0.0;
@@ -172,7 +174,7 @@ class VelaController extends ChangeNotifier {
 
   Stream<MemoryPulseEvent> get pulseEvents => _pulseController.stream;
 
-  bool get isDemoMode => _settings.isDemoModeEffective;
+  bool get isDemoMode => _callSettings.isDemoModeEffective;
   String get storageBackendLabel => _storage.storageBackendLabel;
 
   List<MemoryItem> get pinnedMemories =>
@@ -241,7 +243,7 @@ class VelaController extends ChangeNotifier {
   String buildCurrentSystemInstruction({bool liveTools = true}) {
     final useBackend = _useBackend && !isDemoMode;
     return PromptBuilder.buildSystemInstruction(
-      settings: _settings,
+      settings: _callSettings,
       memories: useBackend ? const [] : (isDemoMode ? _memories : _personalMemories),
       vocab: useBackend ? _sessionVocab : _vocab,
       recentEpisodes: useBackend ? const [] : (isDemoMode ? _episodes : _episodes.where(_isPersonalEpisode).toList()),
@@ -348,6 +350,7 @@ class VelaController extends ChangeNotifier {
       _activeDemoScenario = scenario;
     }
     if (_isSessionActive || _closingSession != null || _changingService) return;
+    _sessionSettings = _settings;
     final session = _sessionId = _uuid.v4();
     bool current() => !_isDisposed && _isSessionActive && _sessionId == session && _closingSession == null;
     _useBackend = _memoryBackend.enabled && !isDemoMode;
@@ -379,7 +382,7 @@ class VelaController extends ChangeNotifier {
       }
       final greeting = _demoEngine.buildOpeningGreeting(
         scenario: _activeDemoScenario,
-        settings: _settings,
+        settings: _callSettings,
         memories: _memories,
         activeVocab: activeTodayVocab,
       );
@@ -399,7 +402,7 @@ class VelaController extends ChangeNotifier {
         if (!current()) return;
       }
     }
-    _connectionBanner = 'Connecting to ${_settings.normalizedHost}...';
+    _connectionBanner = 'Connecting to ${_callSettings.normalizedHost}...';
     _safeNotify();
 
     await _liveSub?.cancel();
@@ -407,13 +410,13 @@ class VelaController extends ChangeNotifier {
     _liveSub = _liveService.events.listen(_handleLiveEvent);
 
     await _liveService.connect(
-      settings: _settings,
+      settings: _callSettings,
       systemInstruction: buildCurrentSystemInstruction(),
       recall: _useBackend ? _recallWithCurrentCall : null,
       workingContext: _workingLookup,
       clarifyName: _useBackend ? _clarifyVoiceTurn : null,
       wordingHint: _useBackend ? _wordingForVoiceTurn : null,
-      initialResumptionHandle: !_useBackend && _settings.enableSessionResumption
+      initialResumptionHandle: !_useBackend && _callSettings.enableSessionResumption
           ? _sessionResumptionHandle
           : null,
     );
@@ -585,7 +588,7 @@ class VelaController extends ChangeNotifier {
           _finalizeStreamingTurns(interrupted: true);
         }
         _orbState = OrbState.listening;
-        _connectionBanner = 'Live · ${_settings.voiceName} · 连续会话已就绪';
+        _connectionBanner = 'Live · ${_callSettings.voiceName} · 连续会话已就绪';
         _safeNotify();
 
       case GeminiLiveSessionResumptionEvent():
@@ -763,7 +766,7 @@ class VelaController extends ChangeNotifier {
         scenario: _activeDemoScenario,
         matchedVocab: hitWords,
         turnIndex: userTurnCount - 1,
-        correctionStyle: _settings.correctionStyle,
+        correctionStyle: _callSettings.correctionStyle,
       );
       await _streamDemoAssistantMessage(reply);
       return;
@@ -808,7 +811,7 @@ class VelaController extends ChangeNotifier {
         if (!awaitingReply()) return;
       }
       final reply = await _restService.sendTextChat(
-        settings: _settings,
+        settings: _callSettings,
         systemInstruction: buildCurrentSystemInstruction(liveTools: false),
         personalMemory: memory,
         history: historyWithoutLast,
@@ -926,7 +929,7 @@ class VelaController extends ChangeNotifier {
     unawaited(
       _speechSynthesizer.speak(
         cleaned,
-        voicePersona: _settings.voiceName,
+        voicePersona: _callSettings.voiceName,
         onStart: () {
           if (_isDisposed || token != _activeSpeechToken) return;
           if (_orbState != OrbState.speaking) {
@@ -1043,7 +1046,9 @@ class VelaController extends ChangeNotifier {
   /// long-term memories, and generates Native Polish upgrade cards.
   Future<SessionReflectionBundle?> endSession() =>
       _closingSession ??= _finishSession().whenComplete(() {
+        _sessionSettings = null;
         _closingSession = null;
+        _safeNotify();
       });
 
   Future<SessionReflectionBundle?> _finishSession() async {
@@ -1153,7 +1158,7 @@ class VelaController extends ChangeNotifier {
       } else {
         try {
           newMemories = await _restService.extractMemories(
-            settings: _settings,
+            settings: _callSettings,
             transcript: transcriptSnapshot,
             existingMemories: _personalMemories,
             sourceEpisodeId: episodeId,
@@ -1164,7 +1169,7 @@ class VelaController extends ChangeNotifier {
       }
       try {
         newPolishCards = await _restService.generateNativePolish(
-          settings: _settings,
+          settings: _callSettings,
           transcript: transcriptSnapshot,
         );
       } catch (_) {
@@ -1314,7 +1319,7 @@ class VelaController extends ChangeNotifier {
     try {
       return await _restService.howDoYouSay(
         chinesePhrase: trimmed,
-        settings: _settings,
+        settings: _callSettings,
       );
     } catch (_) {
       return _demoEngine.howDoYouSayOffline(trimmed);
@@ -1535,7 +1540,7 @@ class VelaController extends ChangeNotifier {
   Future<bool> updateSettings(AppSettings next) async {
     if (_settingsLoadFailed || _settingsSaving) return false;
     _settingsSaving = true;
-    final previouslyShared = _usesSharedVocab;
+    final previouslyDemo = _settings.isDemoModeEffective;
     try {
       await _storage.saveSettings(next);
     } catch (_) {
@@ -1547,7 +1552,9 @@ class VelaController extends ChangeNotifier {
     }
     _settingsError = null;
     _settings = next;
-    if (_usesSharedVocab && !previouslyShared) await _refreshSharedVocab();
+    if (_memoryBackend.enabled && previouslyDemo && !next.isDemoModeEffective) {
+      await _refreshSharedVocab();
+    }
     _safeNotify();
     return true;
   }

@@ -6,6 +6,8 @@
 
 1. **挂断与采集。** 挂断立即使旧授权失效，原生启动与停止串行执行，下一通独立申请采集。同一个系统授权用例里，挂断后模拟录音器的活动状态从 true 变为 false。补测原生启动已经发出、挂断紧接下一通，旧启动作废，下一通仍能录音。专项 2/2。设备系统麦克风指示仍需在 Android 真机核对。[Android 录音生命周期](https://developer.android.com/media/platform/mediarecorder) · [record 接口](https://pub.dev/documentation/record/latest/record/AudioRecorder-class.html)
 
+2. **通话归属。** 模式、模型与连接设置沿用开场快照直到挂断处理结束。以同一句 “Juno lives in Cork.” 复测，Live 中途切 Demo 后，个人服务提交由 0 次变为 1 次，本地误存由 1 条变为 0 条，与保持 Live 的对照一致。反向从 Demo 切 Live 时，本通个人服务提交 0 次，下一通 Live 提交 1 次。双向专项 2/2。[Gemini Live 会话配置](https://ai.google.dev/api/live#BidiGenerateContentSetup)
+
 ### 2026-12-10 核心功能效果复查
 
 检查版本为 `7ccd694`。这次从用户能观察到的结果评分，包括挂断后录音器是否还会启动、个人服务实际收到几次提交、回顾卡显示什么，以及目标词原句的说话人和词义。通话控制器和 Flutter 界面使用可控的语音对端、录音器与回执。词汇与记忆用例经过正式 API 处理器、独立 PostgreSQL 库及本机模型，客户端集成另走实际 HTTP。真实设备和 Google 项目的长聊体验仍待签收。[Flutter 测试层次](https://docs.flutter.dev/testing/overview)

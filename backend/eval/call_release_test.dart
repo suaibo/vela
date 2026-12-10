@@ -158,6 +158,25 @@ void main() {
       expect(result.episode.id.startsWith('demo_'), isFalse);
     }
   });
+  test('switching Demo to Live takes effect on the next call only', () async {
+    final saves = <String>[];
+    final c = await open(saves: saves);
+    addTearDown(c.dispose);
+    await c.updateSettings(c.settings.copyWith(preferDemoMode: true));
+    await c.startSession(voiceEnabled: false, playGreeting: false);
+    await c.updateSettings(c.settings.copyWith(preferDemoMode: false));
+    expect(c.isDemoMode, isTrue);
+    await c.sendUserMessage('Juno lives in Cork.');
+    final demo = (await c.endSession())!;
+    expect(demo.episode.id, startsWith('demo_'));
+    expect(saves, isEmpty);
+    expect(c.isDemoMode, isFalse);
+    await c.startSession(voiceEnabled: false, playGreeting: false);
+    await c.sendUserMessage('Juno lives in Cork.');
+    final live = (await c.endSession())!;
+    expect(live.episode.id, startsWith('ep_'));
+    expect(saves, hasLength(1));
+  });
   test('hang up during the system microphone permission prompt', () async {
     final recorder = DeferredRecorder();
     final c = await open(recorder: recorder, saves: []);
