@@ -1,5 +1,7 @@
 # Vela 后端推进记录
 
+**联调分支验收边界。** 在独立 worktree 将 `backend/eval/api_smoke.py`、`write_recovery.py`、`transcript_boundary.py` 和 `client_smoke.py` 合跑通过。Flutter 经真实本机 HTTP 的既有流程 14/14 通过，契约测试文件静态分析通过。本轮验证使用临时 PostgreSQL 与本机模型，覆盖分支改动和相邻路径；Windows/Android 页面实机联调、新端点在页面上的调用以及公网环境均待相应阶段验收。
+
 **前端联调 · 共享契约。** `backend/eval/client_smoke.py --frontend-contract docs/V1_API_EXAMPLES.json` 已生成 44 组真实本机 HTTP 交换，逐项与 FastAPI 路由比对，覆盖全部 30 个方法/路径组合。首次换一批样例时 Flutter 4 个契约用例有 3 个因写死旧 UUID 或假定事实顺序而失败；改为从对应响应和路径读取 ID、按语义定位事实，重新生成样例后 4/4 通过。前端业务代码由 Antigravity 接入，九项结论和待决定项已写回[原反馈](BACKEND_FOLLOWUPS_FROM_FRONTEND.md)。
 
 **前端联调 · 运维诊断。** 原来三个异常场景留下 0 条应用请求诊断。`backend/eval/private_diagnostics.py` 复测 401、404、503 各产生一条，只含受限 method、路由模板、状态码、耗时；路径实参、查询、令牌和正文均未进入这类日志。正常请求仅在达到 2 秒时记录。4,800 个词条背景下，预热后 25 次详情页三路并发读取（共 75 个本机 HTTP 请求），整页 p50 21.5 ms、p95 26.1 ms、最大 57.2 ms。未测远程网络和多用户负载；单人 V1 暂保留按请求连接。配置仍是本机回环端口或私网 Serve，公网入口限流与告警在实际选定入口后配置。[OWASP 日志指南](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) · [Psycopg 连接池](https://www.psycopg.org/psycopg3/docs/advanced/pool.html)
