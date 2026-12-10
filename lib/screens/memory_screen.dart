@@ -1159,9 +1159,74 @@ class _PersonalFactsSection extends StatelessWidget {
           const SizedBox(height: 12),
         ],
         if (controller.isLoadingFacts && facts.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          LayoutBuilder(
+            key: const ValueKey<String>('facts_loading_skeleton'),
+            builder: (context, constraints) {
+              final twoColumns = constraints.maxWidth >= 680;
+              const gap = 14.0;
+              final cardWidth = twoColumns
+                  ? (constraints.maxWidth - gap) / 2
+                  : constraints.maxWidth;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: List<Widget>.generate(twoColumns ? 4 : 2, (_) {
+                  return SizedBox(
+                    width: cardWidth,
+                    child: VelaSurfaceCard(
+                      padding: const EdgeInsets.all(16),
+                      borderRadius: VelaRadius.card,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 76,
+                                height: 12,
+                                decoration: BoxDecoration(
+                                  color: p.surface2,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                              ),
+                              const Spacer(),
+                              Container(
+                                width: 52,
+                                height: 18,
+                                decoration: BoxDecoration(
+                                  color: p.surface2,
+                                  borderRadius: BorderRadius.circular(
+                                    VelaRadius.pill,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          Container(
+                            width: 150,
+                            height: 18,
+                            decoration: BoxDecoration(
+                              color: p.surfaceElevated,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Container(
+                            width: 90,
+                            height: 11,
+                            decoration: BoxDecoration(
+                              color: p.surface2,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              );
+            },
           )
         else if (facts.isEmpty)
           VelaSurfaceCard(

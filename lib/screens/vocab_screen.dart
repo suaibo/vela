@@ -196,64 +196,80 @@ class _VocabScreenState extends State<VocabScreen> {
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 12),
-                  ...c.pendingBorrowed.map((offer) {
-                    final busy = _busyBorrowedIds.contains(offer.id);
-                    final showTerm =
-                        offer.term.trim().toLowerCase() !=
-                        offer.fragment.trim().toLowerCase();
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: VelaSurfaceCard(
-                        padding: const EdgeInsets.all(14),
-                        borderRadius: VelaRadius.module,
-                        borderColor: p.accent.withValues(alpha: 0.35),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final twoColumns = constraints.maxWidth >= 680;
+                      const gap = 12.0;
+                      final cardWidth = twoColumns
+                          ? (constraints.maxWidth - gap) / 2
+                          : constraints.maxWidth;
+                      return Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: c.pendingBorrowed.map((offer) {
+                          final busy = _busyBorrowedIds.contains(offer.id);
+                          final showTerm =
+                              offer.term.trim().toLowerCase() !=
+                              offer.fragment.trim().toLowerCase();
+                          return SizedBox(
+                            width: cardWidth,
+                            child: VelaSurfaceCard(
+                              padding: const EdgeInsets.all(14),
+                              borderRadius: VelaRadius.module,
+                              borderColor: p.accent.withValues(alpha: 0.35),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
-                                  Text(
-                                    offer.fragment,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium,
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          offer.fragment,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium,
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          showTerm
+                                              ? '搭子提供 · 归入 ${offer.term}'
+                                              : '搭子提供',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall
+                                              ?.copyWith(color: p.inkMuted),
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    showTerm
-                                        ? '搭子提供 · 归入 ${offer.term}'
-                                        : '搭子提供',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.copyWith(color: p.inkMuted),
+                                  const SizedBox(width: 10),
+                                  VelaButton(
+                                    label: busy ? '…' : '收入词单',
+                                    variant: VelaButtonVariant.primary,
+                                    compact: true,
+                                    onPressed: busy
+                                        ? null
+                                        : () => _acceptBorrowed(offer),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  VelaButton(
+                                    label: '忽略',
+                                    variant: VelaButtonVariant.ghost,
+                                    compact: true,
+                                    onPressed: busy
+                                        ? null
+                                        : () => _dismissBorrowed(offer),
                                   ),
                                 ],
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            VelaButton(
-                              label: busy ? '…' : '收入词单',
-                              variant: VelaButtonVariant.primary,
-                              compact: true,
-                              onPressed:
-                                  busy ? null : () => _acceptBorrowed(offer),
-                            ),
-                            const SizedBox(width: 6),
-                            VelaButton(
-                              label: '忽略',
-                              variant: VelaButtonVariant.ghost,
-                              compact: true,
-                              onPressed:
-                                  busy ? null : () => _dismissBorrowed(offer),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }),
+                          );
+                        }).toList(),
+                      );
+                    },
+                  ),
                 ],
                 const SizedBox(height: 26),
 

@@ -402,6 +402,10 @@ void main() {
       expect(reviewLoads, 2);
       expect(find.text('该词已在其他设备完成复习，已刷新队列。'), findsOneWidget);
       expect(find.text('本轮复习已完成'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('review_complete_ae_badge')),
+        findsOneWidget,
+      );
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

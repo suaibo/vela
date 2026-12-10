@@ -1,19 +1,25 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:lottie/lottie.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:vela/data/vela_storage.dart';
+import 'package:vela/main.dart';
 import 'package:vela/models/vela_models.dart';
 import 'package:vela/screens/talk_screen.dart';
 import 'package:vela/services/audio_engine.dart';
 import 'package:vela/services/gemini_live_service.dart';
+import 'package:vela/services/memory_backend.dart';
 import 'package:vela/state/vela_controller.dart';
 import 'package:vela/theme/vela_theme.dart';
 import 'package:vela/widgets/tactile_button.dart';
 import 'package:vela/widgets/vela_lottie_orb.dart';
+import 'package:vela/widgets/vocab_review_sheet.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 class _SilentPlayer implements VelaPcmPlayer {
@@ -259,5 +265,115 @@ void main() {
       controller.dispose();
       await tester.pump(const Duration(seconds: 2));
     });
+
+    testWidgets(
+      'HomeShell shows pending borrowed badge on desktop/mobile and stays overflow-free on 375px portrait & landscape',
+      (WidgetTester tester) async {
+        http.Response jsonResp(Object body) => http.Response.bytes(
+          utf8.encode(jsonEncode(body)),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+
+        final client = MockClient((req) async {
+          if (req.method == 'GET' && req.url.path == '/v1/vocab/targets') {
+            return jsonResp({'items': [], 'next_offset': null});
+          }
+          if (req.method == 'GET' && req.url.path == '/v1/vocab/borrowed') {
+            return jsonResp({
+              'items': [
+                {
+                  'id': 'offer-nav-1',
+                  'session_id': 'sess-1',
+                  'offered_at': '2026-12-10T08:00:00+00:00',
+                  'fragment': 'stay on track',
+                  'term': 'stay on track',
+                  'saved': false,
+                  'role': 'assistant',
+                },
+              ],
+            });
+          }
+          if (req.method == 'GET' && req.url.path == '/v1/vocab/review') {
+            return jsonResp({'items': []});
+          }
+          if (req.method == 'GET' && req.url.path == '/v1/facts') {
+            return jsonResp({'items': [], 'next_cursor': null});
+          }
+          return http.Response('', 404);
+        });
+
+        final controller = VelaController(
+          storage: InMemoryVelaStorage(),
+          audioEngine: VelaAudioEngine(player: _SilentPlayer()),
+          memoryBackend: MemoryBackend(
+            baseUrl: 'http://127.0.0.1:8787',
+            token: 'test-token',
+            client: client,
+          ),
+        );
+        await controller.initialize();
+        await controller.updateSettings(
+          controller.settings.copyWith(apiKey: 'synthetic', preferDemoMode: false),
+        );
+        await controller.refreshPendingBorrowed();
+
+        // 1. Small phone portrait (375x812)
+        tester.view.physicalSize = const Size(375, 812);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(VelaApp(controller: controller));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 60));
+        }
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(const ValueKey<String>('nav_vocab_dot')), findsOneWidget);
+
+        // 2. Mobile landscape (844x390 -> desktop rail breakpoint)
+        tester.view.physicalSize = const Size(844, 390);
+        await tester.pumpWidget(VelaApp(controller: controller));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 60));
+        }
+        expect(tester.takeException(), isNull);
+        expect(
+          find.byKey(const ValueKey<String>('sidebar_vocab_badge')),
+          findsOneWidget,
+        );
+
+        // 3. Empty review sheet renders AE emptyOrbit asset cleanly
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: VelaTheme.light(),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () =>
+                      showVocabReviewSheet(context, controller: controller),
+                  child: const Text('Open Review'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open Review'));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 60));
+        }
+        expect(tester.takeException(), isNull);
+        expect(
+          find.byKey(const ValueKey<String>('review_empty_ae_orbit')),
+          findsOneWidget,
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        controller.dispose();
+        await tester.pump();
+      },
+    );
   });
 }

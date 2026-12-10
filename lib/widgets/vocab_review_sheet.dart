@@ -9,6 +9,7 @@ import '../state/vela_controller.dart';
 import '../theme/vela_theme.dart';
 import 'specular_glass.dart';
 import 'tactile_button.dart';
+import 'vela_lottie_orb.dart';
 
 /// Opens the owner-driven spaced-repetition review sheet backed by
 /// `GET /v1/vocab/review` and `PUT /v1/vocab/targets/{word}/reviews/{review_id}`.
@@ -240,6 +241,36 @@ class _VocabReviewSheetState extends State<_VocabReviewSheet> {
                       ),
                     ],
                   ),
+                  if (!_loading && _queue.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(VelaRadius.pill),
+                      child: Container(
+                        height: 5,
+                        color: p.surface2,
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: ((_index / _queue.length).clamp(
+                            0.05,
+                            1.0,
+                          )),
+                          child: AnimatedContainer(
+                            duration: VelaMotion.resolve(
+                              context,
+                              VelaMotion.normal,
+                            ),
+                            curve: Curves.easeOutCubic,
+                            decoration: BoxDecoration(
+                              color: p.cyan,
+                              borderRadius: BorderRadius.circular(
+                                VelaRadius.pill,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   if (_lastScheduledNote != null) ...[
                     const SizedBox(height: 8),
                     Text(
@@ -285,10 +316,54 @@ class _VocabReviewSheetState extends State<_VocabReviewSheet> {
                   ],
                   const SizedBox(height: 16),
                   if (_loading)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 32),
-                      child: Center(
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                    VelaSurfaceCard(
+                      key: const ValueKey<String>('review_loading_skeleton'),
+                      padding: const EdgeInsets.all(20),
+                      borderRadius: VelaRadius.module,
+                      color: p.surface2,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 72,
+                            height: 20,
+                            decoration: BoxDecoration(
+                              color: p.surfaceElevated,
+                              borderRadius: BorderRadius.circular(
+                                VelaRadius.pill,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Container(
+                            width: 180,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: p.surfaceElevated,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Container(
+                            width: 120,
+                            height: 14,
+                            decoration: BoxDecoration(
+                              color: p.surfaceElevated.withValues(alpha: 0.7),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          Container(
+                            width: 140,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: p.surfaceElevated,
+                              borderRadius: BorderRadius.circular(
+                                VelaRadius.pill,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     )
                   else if (current == null)
@@ -296,14 +371,40 @@ class _VocabReviewSheetState extends State<_VocabReviewSheet> {
                       padding: const EdgeInsets.all(22),
                       borderRadius: VelaRadius.module,
                       color: p.surface2,
+                      borderColor: _completedCount > 0
+                          ? p.jade.withValues(alpha: 0.42)
+                          : p.borderSubtle,
                       child: Column(
                         children: [
-                          Icon(
-                            PhosphorIconsRegular.checkCircle,
-                            size: 32,
-                            color: p.jade,
-                          ),
-                          const SizedBox(height: 10),
+                          if (_completedCount > 0)
+                            Container(
+                              key: const ValueKey<String>(
+                                'review_complete_ae_badge',
+                              ),
+                              width: 84,
+                              height: 84,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0B0E17),
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: p.jade.withValues(alpha: 0.45),
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: const VelaSafeLottie(
+                                assetPath: VelaAnimations.streakSpark,
+                                width: 72,
+                                height: 72,
+                              ),
+                            )
+                          else
+                            const VelaSafeLottie(
+                              key: ValueKey<String>('review_empty_ae_orbit'),
+                              assetPath: VelaAnimations.emptyOrbit,
+                              width: 96,
+                              height: 96,
+                            ),
+                          const SizedBox(height: 12),
                           Text(
                             _completedCount > 0 ? '本轮复习已完成' : '当前没有待复习的词条',
                             style: Theme.of(context).textTheme.titleMedium,
@@ -326,99 +427,122 @@ class _VocabReviewSheetState extends State<_VocabReviewSheet> {
                       ),
                     )
                   else ...[
-                    VelaSurfaceCard(
-                      padding: const EdgeInsets.all(20),
-                      borderRadius: VelaRadius.module,
-                      color: p.surface2,
-                      borderColor: p.borderHighlight,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 3.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: p.accentSoft,
-                              borderRadius: BorderRadius.circular(
-                                VelaRadius.pill,
-                              ),
-                            ),
-                            child: Text(
-                              current.reasonLabelZh,
-                              style: VelaTheme.mono(
-                                color: p.cyan,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                    AnimatedSwitcher(
+                      duration: VelaMotion.resolve(context, VelaMotion.normal),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, animation) {
+                        final slide = Tween<Offset>(
+                          begin: const Offset(0.06, 0),
+                          end: Offset.zero,
+                        ).animate(animation);
+                        return FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: slide,
+                            child: child,
                           ),
-                          const SizedBox(height: 12),
-                          Text(
-                            current.vocab.word,
-                            style: Theme.of(context).textTheme.headlineMedium,
-                          ),
-                          if (current.vocab.phonetic.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              current.vocab.phonetic,
-                              style: VelaTheme.mono(
-                                color: p.inkMuted,
-                                fontSize: 12,
+                        );
+                      },
+                      child: VelaSurfaceCard(
+                        key: ValueKey<String>(
+                          'review_card_${current.vocab.word}_$_index',
+                        ),
+                        padding: const EdgeInsets.all(20),
+                        borderRadius: VelaRadius.module,
+                        color: p.surface2,
+                        borderColor: p.borderHighlight,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 3.5,
                               ),
-                            ),
-                          ],
-                          const SizedBox(height: 16),
-                          if (!_revealed)
-                            VelaButton(
-                              label: '查看释义与原句',
-                              icon: PhosphorIconsRegular.eye,
-                              variant: VelaButtonVariant.secondary,
-                              compact: true,
-                              onPressed: _revealAnswer,
-                            )
-                          else ...[
-                            Text(
-                              current.vocab.meaningZh.isEmpty
-                                  ? '暂无中文释义'
-                                  : current.vocab.meaningZh,
-                              style: Theme.of(context).textTheme.bodyLarge
-                                  ?.copyWith(fontWeight: FontWeight.w500),
-                            ),
-                            if (_loadingExamples)
-                              const Padding(
-                                padding: EdgeInsets.only(top: 10),
-                                child: SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
+                              decoration: BoxDecoration(
+                                color: p.accentSoft,
+                                borderRadius: BorderRadius.circular(
+                                  VelaRadius.pill,
                                 ),
-                              )
-                            else if (_currentExamples.isNotEmpty) ...[
-                              const SizedBox(height: 10),
-                              ..._currentExamples.map((ex) {
-                                return Padding(
-                                  padding: const EdgeInsets.only(bottom: 6),
-                                  child: Text(
-                                    '“${ex.sentence}”',
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(color: p.inkSecondary),
-                                  ),
-                                );
-                              }),
-                            ] else if (current.vocab.exampleEn.isNotEmpty) ...[
-                              const SizedBox(height: 10),
+                              ),
+                              child: Text(
+                                current.reasonLabelZh,
+                                style: VelaTheme.mono(
+                                  color: p.cyan,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              current.vocab.word,
+                              style: Theme.of(context).textTheme.headlineMedium,
+                            ),
+                            if (current.vocab.phonetic.isNotEmpty) ...[
+                              const SizedBox(height: 4),
                               Text(
-                                current.vocab.exampleEn,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: p.inkSecondary),
+                                current.vocab.phonetic,
+                                style: VelaTheme.mono(
+                                  color: p.inkMuted,
+                                  fontSize: 12,
+                                ),
                               ),
                             ],
+                            const SizedBox(height: 16),
+                            if (!_revealed)
+                              VelaButton(
+                                label: '查看释义与原句',
+                                icon: PhosphorIconsRegular.eye,
+                                variant: VelaButtonVariant.secondary,
+                                compact: true,
+                                onPressed: _revealAnswer,
+                              )
+                            else ...[
+                              Text(
+                                current.vocab.meaningZh.isEmpty
+                                    ? '暂无中文释义'
+                                    : current.vocab.meaningZh,
+                                style: Theme.of(context).textTheme.bodyLarge
+                                    ?.copyWith(fontWeight: FontWeight.w500),
+                              ),
+                              if (_loadingExamples)
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 10),
+                                  child: SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                )
+                              else if (_currentExamples.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                ..._currentExamples.map((ex) {
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: Text(
+                                      '“${ex.sentence}”',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(color: p.inkSecondary),
+                                    ),
+                                  );
+                                }),
+                              ] else if (current.vocab.exampleEn.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                Text(
+                                  current.vocab.exampleEn,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: p.inkSecondary),
+                                ),
+                              ],
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                     const SizedBox(height: 14),

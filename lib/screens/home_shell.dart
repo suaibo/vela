@@ -126,10 +126,20 @@ class _HomeShellState extends State<HomeShell> {
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 420),
-                      child: _MobileFloatingNavCapsule(
-                        destinations: _destinations,
-                        selectedIndex: _selectedIndex,
-                        onSelect: _selectTab,
+                      child: ListenableBuilder(
+                        listenable: widget.controller,
+                        builder: (context, _) {
+                          final pendingCount =
+                              widget.controller.usesPersonalService
+                                  ? widget.controller.pendingBorrowed.length
+                                  : 0;
+                          return _MobileFloatingNavCapsule(
+                            destinations: _destinations,
+                            selectedIndex: _selectedIndex,
+                            onSelect: _selectTab,
+                            vocabBadgeCount: pendingCount,
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -152,11 +162,13 @@ class _MobileFloatingNavCapsule extends StatelessWidget {
     required this.destinations,
     required this.selectedIndex,
     required this.onSelect,
+    this.vocabBadgeCount = 0,
   });
 
   final List<_NavDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelect;
+  final int vocabBadgeCount;
 
   @override
   Widget build(BuildContext context) {
@@ -180,13 +192,15 @@ class _MobileFloatingNavCapsule extends StatelessWidget {
           children: List<Widget>.generate(destinations.length, (i) {
             final dest = destinations[i];
             final selected = i == selectedIndex;
+            final showDot = i == 2 && vocabBadgeCount > 0;
             return TactilePress(
               key: ValueKey<String>('nav_tab_${dest.label.toLowerCase()}'),
               onTap: () => onSelect(i),
               pressedScale: 0.95,
-              semanticLabel: dest.label,
+              semanticLabel: showDot ? '${dest.label}（$vocabBadgeCount 条待收表达）' : dest.label,
+              borderRadius: BorderRadius.circular(VelaRadius.pill),
               child: AnimatedSize(
-                duration: const Duration(milliseconds: 200),
+                duration: VelaMotion.resolve(context, VelaMotion.normal),
                 curve: Curves.easeOutCubic,
                 child: Container(
                   height: 46,
@@ -207,10 +221,33 @@ class _MobileFloatingNavCapsule extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        selected ? dest.activeIcon : dest.icon,
-                        size: 19,
-                        color: selected ? Colors.white : p.inkSecondary,
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Icon(
+                            selected ? dest.activeIcon : dest.icon,
+                            size: 19,
+                            color: selected ? Colors.white : p.inkSecondary,
+                          ),
+                          if (showDot)
+                            Positioned(
+                              right: -4,
+                              top: -3,
+                              child: Container(
+                                key: const ValueKey<String>('nav_vocab_dot'),
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  color: selected ? Colors.white : p.vermilion,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: selected ? p.accent : p.surface1,
+                                    width: 1.2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                       if (selected) ...[
                         const SizedBox(width: 7),
@@ -275,11 +312,19 @@ class _DesktopEditorialSidebar extends StatelessWidget {
             final streak = controller.currentStreakDays;
             final progress = controller.todayFloorProgress;
 
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
+                    child: IntrinsicHeight(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
                   // Minimal Geometric Emblem + Editorial Wordmark
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -318,6 +363,10 @@ class _DesktopEditorialSidebar extends StatelessWidget {
                   ...List<Widget>.generate(destinations.length, (i) {
                     final dest = destinations[i];
                     final selected = i == selectedIndex;
+                    final badgeCount =
+                        (i == 2 && controller.usesPersonalService)
+                            ? controller.pendingBorrowed.length
+                            : 0;
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: TactilePress(
@@ -325,7 +374,10 @@ class _DesktopEditorialSidebar extends StatelessWidget {
                           'nav_tab_${dest.label.toLowerCase()}',
                         ),
                         onTap: () => onSelect(i),
-                        semanticLabel: dest.label,
+                        semanticLabel: badgeCount > 0
+                            ? '${dest.label}（$badgeCount 条待收表达）'
+                            : dest.label,
+                        borderRadius: BorderRadius.circular(14),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
@@ -366,6 +418,30 @@ class _DesktopEditorialSidebar extends StatelessWidget {
                                   ),
                                 ),
                               ),
+                              if (badgeCount > 0)
+                                Container(
+                                  key: const ValueKey<String>(
+                                    'sidebar_vocab_badge',
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: p.vermilion,
+                                    borderRadius: BorderRadius.circular(
+                                      VelaRadius.pill,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    badgeCount > 99 ? '99+' : '$badgeCount',
+                                    style: VelaTheme.mono(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -504,7 +580,12 @@ class _DesktopEditorialSidebar extends StatelessWidget {
                   ),
                 ],
               ),
-            );
+            ),
+          ),
+        ),
+      );
+    },
+  );
           },
         ),
       ),
