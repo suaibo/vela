@@ -27,6 +27,10 @@
 
 #### Antigravity 联调交接
 
+跨设备历史用 `GET /v1/episodes?limit=25`。每项含 session_id、首末发言时间、user_turns、saved、limited_turns 及可空的 finished_at、duration_seconds。下一页原样发送 next 对象里的 before、before_id。摘要可由页面按计数展示。挂断时向原 PUT 请求附可选 `timing: {"finished_at":"2026-12-10T08:10:00Z","duration_seconds":180}`，重试复用同一请求。旧客户端的日期取末次发言，时长显示未知；最早期连日期也缺的回执仅支持按会话核对。
+
+保底页用 `GET /v1/progress/daily?timezone=Asia%2FShanghai&floor_minutes=3`。读最近七日的 turns、known_seconds、untimed_calls、floor_met 和 confirmed_streak_days。两端使用同一时区和目标。跨午夜的整通归到结束当地日，以会话 UUID 去重，当前通话挂断提交后才计入。旧记录如有未计时通话，只有已知秒数或轮数足以证明达标时才返回 true，否则返回 null，界面显示“时长未记录”。本机 Demo、未上传的旧记录和润色卡仍留在本机。
+
 删除原句时把列表中显示的 revision 以一个带双引号的正整数放进 `If-Match`（例如 `"2"`）。匹配返回 204，旧版或已被另一端删除返回 409，重新读取后交由用户决定。原句接口沿用编辑冲突的 409；个人事实的条件写继续使用 412。旧版无请求头删除继续按原契约执行。
 
 个人词单 `GET /v1/vocab/targets` 接受可组合的 `q`（英文词条或中文释义子串）、`selected`（true/false）和 `self_status`（queued/spokenInChat/naturalized）。首屏请求一页，后续沿用相同筛选条件把 `next` 传到 `after`；切换筛选时从第一页开始。

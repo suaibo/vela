@@ -1,5 +1,7 @@
 # Vela 后端推进记录
 
+**前端联调 · 跨设备通话和打卡。** 历史与每日接口原均返回 404。现在手机重复挂断、桌面读取测试中，三通回执各出现一次；同一时间的两通能跨页取全。带实测时间的旧新混合样例在上海日期下计 3 轮、已知 20 秒、1 通缺时长，确认连续两天达标。`backend/eval/cross_device_progress.py`、`receipt_upgrade.py`、`readiness.py`、`archive_restore.py` 通过。跨午夜整通归结束日；页面对接前，现有客户端只会提供轮数和发言时间。
+
 **前端联调 · 原句删除。** 同样是手机修订后电脑持旧 revision 删除，原来返回 204 且原句消失，现返回 409，修订后原句仍可读取；携带最新版本返回 204。`backend/eval/vocab_examples.py` 的删除、编辑和归属全组通过。旧客户端无条件删除保持兼容。
 
 **前端联调 · 个人词单筛选。** 修复前 `q=put&selected=true` 返回 book 和 put off；修复后同样例只返回 put off。`backend/eval/vocab_targets.py` 通过中英查询、按状态组合、特殊符号、空页及原有翻页。客户端需要按页渲染才能减少往返，继续调用拉全量的旧方法仍会读完所有页。[PostgreSQL 字符串函数](https://www.postgresql.org/docs/current/functions-string.html)

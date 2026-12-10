@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, Field
 
-from .episodes import episode_for
+from .episodes import episode_for, router as episodes_router
 from .clarification import review, review_with_history
 from .inference import encoder, ModelProtocolError
 from .ingestion import SessionConflict, save_session
@@ -36,6 +36,7 @@ def owner(authorization: Annotated[str, Header()] = ""):
 app = FastAPI(dependencies=[Depends(owner)], docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(facts_router)
 app.include_router(vocab_router)
+app.include_router(episodes_router)
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(?:localhost|127\.0\.0\.1)(?::\d+)?",
                    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                    allow_headers=["Authorization", "Content-Type", "If-Match", "Idempotency-Key"],
@@ -81,6 +82,15 @@ class Turn(BaseModel):
 class Session(BaseModel):
     turns: list[Turn] = Field(min_length=1, max_length=1500)
     practice_terms: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(default_factory=list, max_length=200)
+
+
+class CallTiming(BaseModel):
+    finished_at: AwareDatetime
+    duration_seconds: int = Field(ge=0, le=86400, strict=True)
+
+
+class FinishedSession(Session):
+    timing: CallTiming | None = None
 
 
 class ClarificationRequest(Session):
@@ -149,11 +159,11 @@ async def submission_digest(request: Request):
 
 
 @app.put("/v1/sessions/{session_id}")
-def finish(session_id: UUID, body: Session, digest: Annotated[bytes, Depends(submission_digest)]):
-    signature = hashlib.sha256(body.model_dump_json().encode()).digest()
+def finish(session_id: UUID, body: FinishedSession, digest: Annotated[bytes, Depends(submission_digest)]):
+    signature = hashlib.sha256(body.model_dump_json(exclude_none=True).encode()).digest()
     try:
         with psycopg.connect(os.environ["VELA_DATABASE_URL"]) as db:
-            receipt = save_session(db, session_id, signature, body.turns, body.practice_terms, digest)
+            receipt = save_session(db, session_id, signature, body.turns, body.practice_terms, digest, timing=body.timing)
     except SessionConflict as exc:
         raise HTTPException(409, str(exc)) from None
     return receipt_body(*receipt)
