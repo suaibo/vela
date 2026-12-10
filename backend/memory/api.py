@@ -38,8 +38,8 @@ app.include_router(facts_router)
 app.include_router(vocab_router)
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(?:localhost|127\.0\.0\.1)(?::\d+)?",
                    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-                   allow_headers=["Authorization", "Content-Type", "If-Match"],
-                   expose_headers=["ETag", "Vela-Submission-SHA256"])
+                   allow_headers=["Authorization", "Content-Type", "If-Match", "Idempotency-Key"],
+                   expose_headers=["Location", "ETag", "Vela-Submission-SHA256"])
 
 
 @app.middleware("http")
@@ -51,6 +51,12 @@ async def private_response(request, call_next):
 
 @app.exception_handler(RequestValidationError)
 async def invalid_request(request, exc):
+    if request.method == "POST" and request.url.path == "/v1/facts":
+        # Raw inputs and arbitrary client-supplied field names can contain personal data.
+        fields = {"field", "subject", "value", "idempotency-key"}
+        issues = [{"field": loc if (loc := e["loc"][-1]) in fields else "request", "reason": e["type"]}
+                  for e in exc.errors()]
+        return JSONResponse(status_code=422, content={"detail": issues})
     return JSONResponse(status_code=422, content={"detail": "Invalid memory request"})
 
 

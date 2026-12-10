@@ -2,16 +2,16 @@
 from datetime import date
 import os
 import re
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Header, HTTPException, Query, Response
 import psycopg
 from psycopg.rows import dict_row
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from .inference import encoder
-from .postgres import lock_timeline, provenance
+from .postgres import fact_key, lock_timeline, provenance
 
 router = APIRouter(prefix="/v1/facts")
 COLUMNS = "event_id, fact_key, fact_value, effective_at, source_session_id, revises"
@@ -113,6 +113,51 @@ def revise(db, key, value, at, previous):
         vector = encoder().encode(f"passage: {subject} | {field.replace('_', ' ')} | {value}")
         db.execute("INSERT INTO vela.fact_embedding VALUES (%s,%s::vector)", (event, str(vector)))
     return event
+
+
+class NewFact(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    subject: str = Field(default="user", min_length=1, max_length=60)
+    field: Literal["home_city", "practice_partner", "practice_date", "database_exam",
+                   "feedback_timing", "speaking_goal", "preferred_topic", "used_expression"]
+    value: str = Field(min_length=1, max_length=160)
+
+
+@router.post("", status_code=201)
+def create_fact(body: NewFact, response: Response, idempotency_key: Annotated[UUID | None, Header()] = None):
+    subject = body.subject.lower()
+    if subject != "user" and (body.field != "home_city" or not all(p.isalpha() for p in subject.split(" "))):
+        raise HTTPException(422, {"field": "subject", "reason": "invalid_subject"})
+    try:
+        value = valid_value(body.field, body.value)
+    except HTTPException:
+        raise HTTPException(422, {"field": "value", "reason": "invalid_fact_value"}) from None
+    key = fact_key(subject, body.field, value)
+    with connection() as db:
+        lock_timeline(db)
+        prior = None
+        if idempotency_key is not None:
+            prior = db.execute("""SELECT e.event_id, e.fact_key, e.fact_value FROM vela.fact_creation c
+                                  LEFT JOIN vela.fact_event e USING (event_id) WHERE c.request_id=%s""",
+                               (idempotency_key,)).fetchone()
+        if prior:
+            if prior["event_id"] is None:
+                raise HTTPException(410, "Fact was deleted")
+            if (prior["fact_key"], prior["fact_value"]) != (key, value):
+                raise HTTPException(409, "Creation ID already used")
+            row = current(db, prior["event_id"])
+            response.status_code = 200
+        else:
+            at = db.execute("SELECT clock_timestamp() AS at").fetchone()["at"]
+            if db.execute("SELECT 1 FROM vela.latest_revision(%s,%s)", (key, at)).fetchone():
+                raise HTTPException(409, "Fact already exists. Edit its current version.")
+            event = revise(db, key, value, at, None)
+            if idempotency_key is not None:
+                db.execute("INSERT INTO vela.fact_creation VALUES (%s,%s)", (idempotency_key, event))
+            row = current(db, event)
+    response.headers["Location"] = f'/v1/facts/{row["event_id"]}'
+    response.headers["ETag"] = f'"{row["event_id"]}"'
+    return entry(row)
 
 
 @router.patch("/{ref}")

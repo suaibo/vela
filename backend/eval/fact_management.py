@@ -17,6 +17,26 @@ def exercise(db):
     token = token_urlsafe()
     os.environ.update(VELA_MEMORY_TOKEN=token, VELA_MODELS=str(ROOT / ".bench-env"))
     headers = {"Authorization": "Bearer " + token}
+    with TestClient(app, headers=headers) as first, TestClient(app, headers=headers) as second:
+        body = {"subject": "user", "field": "feedback_timing", "value": "after_chat"}
+        idem = {"Idempotency-Key": str(uuid4())}
+        def create(client):
+            return client.post("/v1/facts", json=body, headers=idem)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(create, (first, second)))
+        assert sorted(r.status_code for r in results) == [200, 201]
+        result = results[0]
+        path = result.headers["Location"]
+        assert first.get(path).json() == second.get(path).json() == result.json()
+        assert result.json()["source"] == "owner" and "source_session" not in result.json()
+        assert first.post("/v1/facts", json=body).status_code == 409
+        assert first.post("/v1/facts", json=dict(body, value="during_chat"), headers=idem).status_code == 409
+        assert first.post("/v1/facts", json=dict(body, field="custom_note")).status_code == 422
+        invalid = first.post("/v1/facts", json=dict(body, value="private fixture"))
+        assert invalid.json()["detail"]["reason"] == "invalid_fact_value" and "private fixture" not in invalid.text
+        assert first.delete(path, headers={"If-Match": result.headers["ETag"]}).status_code == 204
+        assert create(second).status_code == 410 and second.get(path).status_code == 404
+        print("PASS: owner creation, two concurrent clients, validated fields and retry after erasure")
     at = datetime.now(timezone.utc) - timedelta(days=1)
     session = str(uuid4())
     body = {"turns": [{"role": "user", "text": "Mae lives in Lima. Mae is my speaking partner.",
