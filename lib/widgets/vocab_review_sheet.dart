@@ -236,6 +236,7 @@ class _VocabReviewSheetState extends State<_VocabReviewSheet> {
                         ),
                       VelaIconButton(
                         icon: PhosphorIconsRegular.x,
+                        tooltip: '关闭',
                         size: 34,
                         onPressed: () => Navigator.of(context).pop(),
                       ),
@@ -243,27 +244,31 @@ class _VocabReviewSheetState extends State<_VocabReviewSheet> {
                   ),
                   if (!_loading && _queue.isNotEmpty) ...[
                     const SizedBox(height: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(VelaRadius.pill),
-                      child: Container(
-                        height: 5,
-                        color: p.surface2,
-                        alignment: Alignment.centerLeft,
-                        child: FractionallySizedBox(
-                          widthFactor: ((_index / _queue.length).clamp(
-                            0.05,
-                            1.0,
-                          )),
-                          child: AnimatedContainer(
-                            duration: VelaMotion.resolve(
-                              context,
-                              VelaMotion.normal,
-                            ),
-                            curve: Curves.easeOutCubic,
-                            decoration: BoxDecoration(
-                              color: p.cyan,
-                              borderRadius: BorderRadius.circular(
-                                VelaRadius.pill,
+                    Semantics(
+                      label: '复习进度',
+                      value: '${((_index / _queue.length) * 100).round()}%',
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(VelaRadius.pill),
+                        child: Container(
+                          height: 5,
+                          color: p.surface2,
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: ((_index / _queue.length).clamp(
+                              0.05,
+                              1.0,
+                            )),
+                            child: AnimatedContainer(
+                              duration: VelaMotion.resolve(
+                                context,
+                                VelaMotion.normal,
+                              ),
+                              curve: Curves.easeOutCubic,
+                              decoration: BoxDecoration(
+                                color: p.cyan,
+                                borderRadius: BorderRadius.circular(
+                                  VelaRadius.pill,
+                                ),
                               ),
                             ),
                           ),

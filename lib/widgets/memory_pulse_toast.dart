@@ -103,79 +103,84 @@ class _MemoryPulseToastOverlayState extends State<MemoryPulseToastOverlay> {
             },
             child: event == null
                 ? const SizedBox.shrink(key: ValueKey<String>('empty'))
-                : GestureDetector(
-                    key: const ValueKey<String>('memory_pulse_toast_card'),
-                    onTap: _dismissNow,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 420),
-                      child: SpecularGlass(
-                        borderRadius: VelaRadius.pill,
-                        opacity: p.isDark ? 0.90 : 0.94,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 9,
-                        ),
-                        borderColor: _accentForKind(event.kind, p)
-                            .withValues(alpha: 0.5),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(
-                              alpha: p.isDark ? 0.48 : 0.16,
-                            ),
-                            blurRadius: 24,
-                            offset: const Offset(0, 10),
+                : Semantics(
+                    container: true,
+                    liveRegion: true,
+                    label: '${event.title}，${event.subtitle}',
+                    child: GestureDetector(
+                      key: const ValueKey<String>('memory_pulse_toast_card'),
+                      onTap: _dismissNow,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        child: SpecularGlass(
+                          borderRadius: VelaRadius.pill,
+                          opacity: p.isDark ? 0.90 : 0.94,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 9,
                           ),
-                        ],
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: 26,
-                              height: 26,
-                              child: VelaSafeLottie(
-                                assetPath:
-                                    event.kind == MemoryPulseKind.floorMet
-                                        ? VelaAnimations.streakSpark
-                                        : VelaAnimations.memoryPulse,
-                                width: 26,
-                                height: 26,
+                          borderColor: _accentForKind(event.kind, p)
+                              .withValues(alpha: 0.5),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: p.isDark ? 0.48 : 0.16,
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Flexible(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    event.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelLarge
-                                        ?.copyWith(
-                                          fontSize: 12.5,
-                                          color: p.inkPrimary,
-                                        ),
-                                  ),
-                                  const SizedBox(height: 1),
-                                  Text(
-                                    event.subtitle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.copyWith(
-                                          fontSize: 11.5,
-                                          color: p.inkSecondary,
-                                        ),
-                                  ),
-                                ],
-                              ),
+                              blurRadius: 24,
+                              offset: const Offset(0, 10),
                             ),
                           ],
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 26,
+                                height: 26,
+                                child: VelaSafeLottie(
+                                  assetPath:
+                                      event.kind == MemoryPulseKind.floorMet
+                                          ? VelaAnimations.streakSpark
+                                          : VelaAnimations.memoryPulse,
+                                  width: 26,
+                                  height: 26,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Flexible(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      event.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelLarge
+                                          ?.copyWith(
+                                            fontSize: 12.5,
+                                            color: p.inkPrimary,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 1),
+                                    Text(
+                                      event.subtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            fontSize: 11.5,
+                                            color: p.inkSecondary,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

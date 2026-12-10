@@ -397,6 +397,7 @@ class _PersonalFactSheetState extends State<_PersonalFactSheet> {
                       ),
                       VelaIconButton(
                         icon: PhosphorIconsRegular.x,
+                        tooltip: '关闭',
                         size: 34,
                         onPressed: () => Navigator.of(context).pop(),
                       ),

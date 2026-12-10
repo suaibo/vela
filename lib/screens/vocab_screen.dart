@@ -637,19 +637,23 @@ class _FloorGoalCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(VelaRadius.pill),
-            child: Container(
-              height: 7,
-              color: p.surface2,
-              alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: progress.clamp(0.04, 1.0),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 280),
-                  decoration: BoxDecoration(
-                    color: floorMet ? p.jade : p.accent,
-                    borderRadius: BorderRadius.circular(VelaRadius.pill),
+          Semantics(
+            label: '今日保底进度',
+            value: '${(progress * 100).round()}%',
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(VelaRadius.pill),
+              child: Container(
+                height: 7,
+                color: p.surface2,
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: progress.clamp(0.04, 1.0),
+                  child: AnimatedContainer(
+                    duration: VelaMotion.resolve(context, VelaMotion.normal),
+                    decoration: BoxDecoration(
+                      color: floorMet ? p.jade : p.accent,
+                      borderRadius: BorderRadius.circular(VelaRadius.pill),
+                    ),
                   ),
                 ),
               ),
@@ -677,43 +681,54 @@ class _FloorGoalCard extends StatelessWidget {
                               .clamp(24.0, 44.0)
                         : 10.0);
 
+              final statusZh = day.fullFlowMet
+                  ? '深度达标'
+                  : (day.floorMet ? '保底达成' : '休息');
+
               return Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      height: 56,
-                      child: Align(
-                        alignment: Alignment.bottomCenter,
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 240),
-                          width: isDesktop ? 28 : 18,
-                          height: barHeight,
-                          decoration: BoxDecoration(
-                            color: barColor,
-                            borderRadius: BorderRadius.circular(
-                              VelaRadius.pill,
+                child: Semantics(
+                  label: '${isToday ? '今天' : weekday}，$statusZh，已说 ${day.spokenSeconds} 秒',
+                  excludeSemantics: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        height: 56,
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: AnimatedContainer(
+                            duration: VelaMotion.resolve(
+                              context,
+                              VelaMotion.normal,
                             ),
-                            border: isToday
-                                ? Border.all(
-                                    color: p.cyan,
-                                    width: 1.4,
-                                  )
-                                : null,
+                            width: isDesktop ? 28 : 18,
+                            height: barHeight,
+                            decoration: BoxDecoration(
+                              color: barColor,
+                              borderRadius: BorderRadius.circular(
+                                VelaRadius.pill,
+                              ),
+                              border: isToday
+                                  ? Border.all(
+                                      color: p.cyan,
+                                      width: 1.4,
+                                    )
+                                  : null,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      isToday ? 'NOW' : weekday,
-                      style: VelaTheme.mono(
-                        color: isToday ? p.cyan : p.inkMuted,
-                        fontSize: 9.5,
-                        fontWeight: isToday ? FontWeight.w600 : FontWeight.w500,
+                      const SizedBox(height: 8),
+                      Text(
+                        isToday ? 'NOW' : weekday,
+                        style: VelaTheme.mono(
+                          color: isToday ? p.cyan : p.inkMuted,
+                          fontSize: 9.5,
+                          fontWeight: isToday ? FontWeight.w600 : FontWeight.w500,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             }).toList(),
@@ -788,7 +803,7 @@ class _VocabCard extends StatelessWidget {
     };
     final hasExample = item.exampleEn.trim().isNotEmpty;
 
-    final card = VelaSurfaceCard(
+    return VelaSurfaceCard(
       padding: const EdgeInsets.all(18),
       borderRadius: VelaRadius.card,
       borderColor: item.activeToday
@@ -801,29 +816,59 @@ class _VocabCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.word,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    if (item.phonetic.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        item.phonetic,
-                        style: VelaTheme.mono(
-                          color: p.inkMuted,
-                          fontSize: 11.5,
+                child: onOpenDetail != null
+                    ? TactilePress(
+                        onTap: onOpenDetail,
+                        semanticLabel: '查看 ${item.word} 原句与练习记录',
+                        borderRadius: BorderRadius.circular(10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.word,
+                              style: Theme.of(context).textTheme.headlineSmall,
+                            ),
+                            if (item.phonetic.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                item.phonetic,
+                                style: VelaTheme.mono(
+                                  color: p.inkMuted,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.word,
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
+                          if (item.phonetic.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              item.phonetic,
+                              style: VelaTheme.mono(
+                                color: p.inkMuted,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ],
-                  ],
-                ),
               ),
-              Switch.adaptive(
-                value: item.activeToday,
-                onChanged: (_) => onToggleActive(),
+              MergeSemantics(
+                child: Semantics(
+                  label: '${item.word} 加入今日对话',
+                  child: Switch.adaptive(
+                    value: item.activeToday,
+                    onChanged: (_) => onToggleActive(),
+                  ),
+                ),
               ),
             ],
           ),
@@ -902,16 +947,25 @@ class _VocabCard extends StatelessWidget {
               const SizedBox(width: 8),
               if (onOpenDetail != null)
                 Padding(
-                  padding: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.only(right: 4),
                   child: TactilePress(
                     key: ValueKey<String>('vocab_detail_${item.word}'),
                     onTap: onOpenDetail,
-                    child: Text(
-                      '原句与记录',
-                      style: VelaTheme.mono(
-                        color: p.cyan,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
+                    semanticLabel: '查看 ${item.word} 原句与记录',
+                    excludeChildSemantics: true,
+                    borderRadius: BorderRadius.circular(VelaRadius.pill),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 10,
+                      ),
+                      child: Text(
+                        '原句与记录',
+                        style: VelaTheme.mono(
+                          color: p.cyan,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
@@ -931,12 +985,17 @@ class _VocabCard extends StatelessWidget {
               TactilePress(
                 onTap: onDelete,
                 semanticLabel: 'Delete vocab',
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
-                    PhosphorIconsRegular.trash,
-                    size: 16,
-                    color: p.inkMuted,
+                excludeChildSemantics: true,
+                borderRadius: BorderRadius.circular(VelaRadius.pill),
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Center(
+                    child: Icon(
+                      PhosphorIconsRegular.trash,
+                      size: 16,
+                      color: p.inkMuted,
+                    ),
                   ),
                 ),
               ),
@@ -945,8 +1004,6 @@ class _VocabCard extends StatelessWidget {
         ],
       ),
     );
-    if (onOpenDetail == null) return card;
-    return TactilePress(onTap: onOpenDetail, child: card);
   }
 }
 

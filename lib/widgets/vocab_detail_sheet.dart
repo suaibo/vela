@@ -359,6 +359,7 @@ class _VocabDetailSheetState extends State<_VocabDetailSheet> {
                       const SizedBox(width: 6),
                       VelaIconButton(
                         icon: PhosphorIconsRegular.x,
+                        tooltip: '关闭',
                         size: 34,
                         onPressed: () => Navigator.of(context).pop(),
                       ),
@@ -611,38 +612,58 @@ class _VocabDetailSheetState extends State<_VocabDetailSheet> {
                               const SizedBox(height: 8),
                               Row(
                                 children: [
-                                  Text(
-                                    '$timeStr · 会话 $shortSession',
-                                    style: VelaTheme.mono(
-                                      color: p.inkMuted,
-                                      fontSize: 10,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  TactilePress(
-                                    key: ValueKey<String>('edit_example_${ex.id}'),
-                                    onTap: () => _editExample(ex),
-                                    semanticLabel: 'Edit example',
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(4),
-                                      child: Icon(
-                                        PhosphorIconsRegular.pencilSimple,
-                                        size: 15,
-                                        color: p.inkSecondary,
+                                  Expanded(
+                                    child: Text(
+                                      '$timeStr · 会话 $shortSession',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: VelaTheme.mono(
+                                        color: p.inkMuted,
+                                        fontSize: 10,
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
                                   TactilePress(
-                                    key: ValueKey<String>('delete_example_${ex.id}'),
+                                    key: ValueKey<String>(
+                                      'edit_example_${ex.id}',
+                                    ),
+                                    onTap: () => _editExample(ex),
+                                    semanticLabel: 'Edit example',
+                                    excludeChildSemantics: true,
+                                    borderRadius: BorderRadius.circular(
+                                      VelaRadius.pill,
+                                    ),
+                                    child: SizedBox(
+                                      width: 44,
+                                      height: 44,
+                                      child: Center(
+                                        child: Icon(
+                                          PhosphorIconsRegular.pencilSimple,
+                                          size: 16,
+                                          color: p.inkSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  TactilePress(
+                                    key: ValueKey<String>(
+                                      'delete_example_${ex.id}',
+                                    ),
                                     onTap: () => _deleteExample(ex),
                                     semanticLabel: 'Delete example',
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(4),
-                                      child: Icon(
-                                        PhosphorIconsRegular.trash,
-                                        size: 15,
-                                        color: p.inkMuted,
+                                    excludeChildSemantics: true,
+                                    borderRadius: BorderRadius.circular(
+                                      VelaRadius.pill,
+                                    ),
+                                    child: SizedBox(
+                                      width: 44,
+                                      height: 44,
+                                      child: Center(
+                                        child: Icon(
+                                          PhosphorIconsRegular.trash,
+                                          size: 16,
+                                          color: p.inkMuted,
+                                        ),
                                       ),
                                     ),
                                   ),

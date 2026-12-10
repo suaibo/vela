@@ -16,6 +16,9 @@ class TactilePress extends StatefulWidget {
     this.pressedScale = 0.96,
     this.haptic = true,
     this.semanticLabel,
+    this.selected,
+    this.toggled,
+    this.excludeChildSemantics = false,
     this.borderRadius,
   });
 
@@ -25,6 +28,9 @@ class TactilePress extends StatefulWidget {
   final double pressedScale;
   final bool haptic;
   final String? semanticLabel;
+  final bool? selected;
+  final bool? toggled;
+  final bool excludeChildSemantics;
   final BorderRadius? borderRadius;
 
   @override
@@ -116,15 +122,15 @@ class _TactilePressState extends State<TactilePress> {
       ),
     );
 
-    if (widget.semanticLabel != null) {
-      return Semantics(
-        button: true,
-        enabled: _enabled,
-        label: widget.semanticLabel,
-        child: core,
-      );
-    }
-    return core;
+    return Semantics(
+      button: true,
+      enabled: _enabled,
+      selected: widget.selected,
+      toggled: widget.toggled,
+      label: widget.semanticLabel,
+      excludeSemantics: widget.excludeChildSemantics,
+      child: core,
+    );
   }
 }
 
@@ -175,7 +181,7 @@ class VelaButton extends StatelessWidget {
         fg = enabled ? p.inkSecondary : p.inkMuted;
         border = p.borderSubtle;
       case VelaButtonVariant.danger:
-        bg = enabled ? p.vermilion : p.vermilion.withValues(alpha: 0.45);
+        bg = enabled ? p.dangerFill : p.dangerFill.withValues(alpha: 0.45);
         fg = const Color(0xFFFFFFFF);
         border = Colors.transparent;
     }
@@ -235,6 +241,7 @@ class VelaButton extends StatelessWidget {
     return TactilePress(
       onTap: enabled ? onPressed : null,
       semanticLabel: label,
+      excludeChildSemantics: true,
       borderRadius: BorderRadius.circular(VelaRadius.pill),
       child: content,
     );
@@ -271,9 +278,15 @@ class VelaIconButton extends StatelessWidget {
     final fg = active ? tint : p.inkPrimary;
 
     final targetSize = size < 44 ? 44.0 : size;
+    final hasBadge = badgeCount != null && badgeCount! > 0;
+    final semanticName = tooltip == null
+        ? null
+        : (hasBadge ? '$tooltip（$badgeCount 条）' : tooltip);
     final button = TactilePress(
       onTap: onPressed,
-      semanticLabel: tooltip,
+      semanticLabel: semanticName,
+      toggled: active,
+      excludeChildSemantics: semanticName != null,
       borderRadius: BorderRadius.circular(VelaRadius.pill),
       child: SizedBox(
         width: targetSize,
@@ -293,7 +306,7 @@ class VelaIconButton extends StatelessWidget {
                 alignment: Alignment.center,
                 child: Icon(icon, size: size * 0.45, color: fg),
               ),
-              if (badgeCount != null && badgeCount! > 0)
+              if (hasBadge)
                 Positioned(
                   right: -2,
                   top: -2,
@@ -301,7 +314,7 @@ class VelaIconButton extends StatelessWidget {
                     constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
                     padding: const EdgeInsets.symmetric(horizontal: 5),
                     decoration: BoxDecoration(
-                      color: p.vermilion,
+                      color: p.dangerFill,
                       borderRadius: BorderRadius.circular(VelaRadius.pill),
                       border: Border.all(color: p.canvas, width: 1.5),
                     ),
@@ -323,7 +336,11 @@ class VelaIconButton extends StatelessWidget {
     );
 
     if (tooltip != null) {
-      return Tooltip(message: tooltip!, child: button);
+      return Tooltip(
+        message: tooltip!,
+        excludeFromSemantics: true,
+        child: button,
+      );
     }
     return button;
   }

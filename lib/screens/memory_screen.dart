@@ -159,6 +159,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                     suffixIcon: _searchQuery.isEmpty
                         ? null
                         : IconButton(
+                            tooltip: '清空搜索',
                             onPressed: () {
                               _searchController.clear();
                               setState(() => _searchQuery = '');
@@ -271,10 +272,9 @@ class _MemoryScreenState extends State<MemoryScreen> {
                   ],
                 ] else ...[
                   // 3. Horizontal Category Filter Capsules
-                  SizedBox(
-                    height: 36,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
                       children: [
                         _FilterPill(
                           label: 'All · ${c.memories.length}',
@@ -729,25 +729,34 @@ class _MemoryCard extends StatelessWidget {
               TactilePress(
                 onTap: onEdit,
                 semanticLabel: 'Edit memory',
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Icon(
-                    PhosphorIconsRegular.pencilSimple,
-                    size: 16,
-                    color: p.inkSecondary,
+                excludeChildSemantics: true,
+                borderRadius: BorderRadius.circular(VelaRadius.pill),
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Center(
+                    child: Icon(
+                      PhosphorIconsRegular.pencilSimple,
+                      size: 16,
+                      color: p.inkSecondary,
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(width: 4),
               TactilePress(
                 onTap: onDelete,
                 semanticLabel: 'Delete memory',
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Icon(
-                    PhosphorIconsRegular.trash,
-                    size: 16,
-                    color: p.inkMuted,
+                excludeChildSemantics: true,
+                borderRadius: BorderRadius.circular(VelaRadius.pill),
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Center(
+                    child: Icon(
+                      PhosphorIconsRegular.trash,
+                      size: 16,
+                      color: p.inkMuted,
+                    ),
                   ),
                 ),
               ),
@@ -783,31 +792,26 @@ class _EpisodeTimelineCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 3.5,
-                ),
-                decoration: BoxDecoration(
-                  color: p.accentSoft,
-                  borderRadius: BorderRadius.circular(VelaRadius.pill),
-                ),
-                child: Text(
-                  episode.moodTag.toUpperCase(),
-                  style: VelaTheme.mono(
-                    color: p.cyan,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
+              Flexible(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 3.5,
                   ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  episode.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
+                  decoration: BoxDecoration(
+                    color: p.accentSoft,
+                    borderRadius: BorderRadius.circular(VelaRadius.pill),
+                  ),
+                  child: Text(
+                    episode.moodTag.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: VelaTheme.mono(
+                      color: p.cyan,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -819,6 +823,13 @@ class _EpisodeTimelineCard extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            episode.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
           Text(
@@ -1007,6 +1018,7 @@ class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
                       ),
                       VelaIconButton(
                         icon: PhosphorIconsRegular.x,
+                        tooltip: '关闭',
                         size: 34,
                         onPressed: () => Navigator.of(context).pop(),
                       ),

@@ -328,7 +328,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     Text(
                                       '个人记忆服务',
@@ -336,7 +339,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                                           .textTheme
                                           .titleMedium,
                                     ),
-                                    const SizedBox(width: 8),
                                     Container(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 8,
@@ -408,24 +410,26 @@ class _SettingsScreenState extends State<SettingsScreen>
                     vertical: 14,
                   ),
                   borderRadius: VelaRadius.module,
-                  child: Row(
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 10,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '本地存储',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              c.storageBackendLabel,
-                              style: Theme.of(context).textTheme.titleSmall
-                                  ?.copyWith(color: p.inkPrimary),
-                            ),
-                          ],
-                        ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '本地存储',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            c.storageBackendLabel,
+                            style: Theme.of(context).textTheme.titleSmall
+                                ?.copyWith(color: p.inkPrimary),
+                          ),
+                        ],
                       ),
                       VelaButton(
                         label: 'Reset Demo Data',
@@ -464,15 +468,26 @@ class _SettingsScreenState extends State<SettingsScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Icon(PhosphorIconsRegular.broadcast, size: 18, color: p.accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Gemini Live',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    PhosphorIconsRegular.broadcast,
+                    size: 18,
+                    color: p.accent,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Gemini Live',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ],
               ),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -532,6 +547,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               labelText: 'Gemini API Key',
               hintText: 'AIzaSy...',
               suffixIcon: IconButton(
+                tooltip: _obscureApiKey ? '显示 API Key' : '隐藏 API Key',
                 onPressed: () =>
                     setState(() => _obscureApiKey = !_obscureApiKey),
                 icon: Icon(
@@ -903,12 +919,17 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
             ],
           ),
-          Slider(
-            value: s.warmthLevel,
-            min: 0.0,
-            max: 1.0,
-            divisions: 10,
-            onChanged: (v) => c.updateSettings(s.copyWith(warmthLevel: v)),
+          Semantics(
+            label: '亲和度',
+            child: Slider(
+              value: s.warmthLevel,
+              min: 0.0,
+              max: 1.0,
+              divisions: 10,
+              label: '${(s.warmthLevel * 100).round()}%',
+              semanticFormatterCallback: (v) => '${(v * 100).round()}%',
+              onChanged: (v) => c.updateSettings(s.copyWith(warmthLevel: v)),
+            ),
           ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

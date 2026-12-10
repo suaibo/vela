@@ -150,53 +150,55 @@ class VelaSafeLottie extends StatelessWidget {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final effectiveAnimate = animate && !reduceMotion;
     final effectiveRepeat = repeat && !reduceMotion;
-    return RepaintBoundary(
-      child: Lottie.asset(
-        assetPath,
-        width: width,
-        height: height,
-        fit: fit,
-        repeat: effectiveRepeat,
-        animate: effectiveAnimate,
-        controller: controller,
-        onLoaded: onLoaded,
-        frameBuilder: (context, child, composition) {
-          if (composition == null) {
+    return ExcludeSemantics(
+      child: RepaintBoundary(
+        child: Lottie.asset(
+          assetPath,
+          width: width,
+          height: height,
+          fit: fit,
+          repeat: effectiveRepeat,
+          animate: effectiveAnimate,
+          controller: controller,
+          onLoaded: onLoaded,
+          frameBuilder: (context, child, composition) {
+            if (composition == null) {
+              return SizedBox(
+                width: width,
+                height: height,
+                child: Center(
+                  child: Container(
+                    width: (width ?? 48) * 0.48,
+                    height: (height ?? 48) * 0.48,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: p.accent.withValues(alpha: 0.25),
+                        width: 1.2,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+            return child;
+          },
+          errorBuilder: (context, error, stackTrace) {
             return SizedBox(
               width: width,
               height: height,
               child: Center(
-                child: Container(
-                  width: (width ?? 48) * 0.48,
-                  height: (height ?? 48) * 0.48,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: p.accent.withValues(alpha: 0.25),
-                      width: 1.2,
-                    ),
+                child: CustomPaint(
+                  size: Size.square(math.min(width ?? 64, height ?? 64) * 0.7),
+                  painter: _FallbackOrbitPainter(
+                    accent: p.accent,
+                    cyan: p.cyan,
                   ),
                 ),
               ),
             );
-          }
-          return child;
-        },
-        errorBuilder: (context, error, stackTrace) {
-          return SizedBox(
-            width: width,
-            height: height,
-            child: Center(
-              child: CustomPaint(
-                size: Size.square(math.min(width ?? 64, height ?? 64) * 0.7),
-                painter: _FallbackOrbitPainter(
-                  accent: p.accent,
-                  cyan: p.cyan,
-                ),
-              ),
-            ),
-          );
-        },
+          },
+        ),
       ),
     );
   }
@@ -298,10 +300,20 @@ class _VelaLottieOrbState extends State<VelaLottieOrb>
       OrbState.reconnecting => p.vermilion,
     };
 
+    final stateSemantic = switch (widget.state) {
+      OrbState.idle => '语音球待机，点击开始对话',
+      OrbState.connecting => '正在建立语音连接',
+      OrbState.listening => '正在倾听，点击切换静音',
+      OrbState.thinking => '正在思考回复',
+      OrbState.speaking => '搭子正在说话，点击可打断或静音',
+      OrbState.reconnecting => '连接波动，正在重连',
+    };
+
     return TactilePress(
       onTap: widget.onTap,
       pressedScale: 0.96,
-      semanticLabel: 'Vela Voice Orb',
+      semanticLabel: stateSemantic,
+      excludeChildSemantics: true,
       borderRadius: BorderRadius.circular(VelaRadius.pill),
       child: SizedBox(
         width: widget.size,

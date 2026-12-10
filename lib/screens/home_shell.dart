@@ -89,69 +89,86 @@ class _HomeShellState extends State<HomeShell> {
 
     return Scaffold(
       backgroundColor: p.canvas,
-      body: Stack(
-        children: [
-          if (isDesktop)
-            Row(
-              children: [
-                _DesktopEditorialSidebar(
-                  controller: widget.controller,
-                  destinations: _destinations,
-                  selectedIndex: _selectedIndex,
-                  onSelect: _selectTab,
-                ),
-                Expanded(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 980),
-                      child: stage,
+      body: FocusTraversalGroup(
+        policy: OrderedTraversalPolicy(),
+        child: Stack(
+          children: [
+            if (isDesktop)
+              Row(
+                children: [
+                  FocusTraversalOrder(
+                    order: const NumericFocusOrder(1.0),
+                    child: _DesktopEditorialSidebar(
+                      controller: widget.controller,
+                      destinations: _destinations,
+                      selectedIndex: _selectedIndex,
+                      onSelect: _selectTab,
                     ),
                   ),
+                  Expanded(
+                    child: FocusTraversalOrder(
+                      order: const NumericFocusOrder(2.0),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 980),
+                          child: stage,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            else
+              Positioned.fill(
+                child: FocusTraversalOrder(
+                  order: const NumericFocusOrder(1.0),
+                  child: stage,
                 ),
-              ],
-            )
-          else
-            Positioned.fill(child: stage),
+              ),
 
-          // Mobile Floating Frosted Pill Navigation Bar
-          if (!isDesktop)
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: 0,
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 420),
-                      child: ListenableBuilder(
-                        listenable: widget.controller,
-                        builder: (context, _) {
-                          final pendingCount =
-                              widget.controller.usesPersonalService
-                                  ? widget.controller.pendingBorrowed.length
-                                  : 0;
-                          return _MobileFloatingNavCapsule(
-                            destinations: _destinations,
-                            selectedIndex: _selectedIndex,
-                            onSelect: _selectTab,
-                            vocabBadgeCount: pendingCount,
-                          );
-                        },
+            // Mobile Floating Frosted Pill Navigation Bar
+            if (!isDesktop)
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: 0,
+                child: FocusTraversalOrder(
+                  order: const NumericFocusOrder(2.0),
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          child: ListenableBuilder(
+                            listenable: widget.controller,
+                            builder: (context, _) {
+                              final pendingCount =
+                                  widget.controller.usesPersonalService
+                                      ? widget.controller.pendingBorrowed.length
+                                      : 0;
+                              return _MobileFloatingNavCapsule(
+                                destinations: _destinations,
+                                selectedIndex: _selectedIndex,
+                                onSelect: _selectTab,
+                                vocabBadgeCount: pendingCount,
+                              );
+                            },
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
 
-          // Top-Level Floating Memory / Vocab / Streak Pulse Toast
-          Positioned.fill(
-            child: MemoryPulseToastOverlay(controller: widget.controller),
-          ),
-        ],
+            // Top-Level Floating Memory / Vocab / Streak Pulse Toast
+            Positioned.fill(
+              child: MemoryPulseToastOverlay(controller: widget.controller),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -197,7 +214,9 @@ class _MobileFloatingNavCapsule extends StatelessWidget {
               key: ValueKey<String>('nav_tab_${dest.label.toLowerCase()}'),
               onTap: () => onSelect(i),
               pressedScale: 0.95,
+              selected: selected,
               semanticLabel: showDot ? '${dest.label}（$vocabBadgeCount 条待收表达）' : dest.label,
+              excludeChildSemantics: true,
               borderRadius: BorderRadius.circular(VelaRadius.pill),
               child: AnimatedSize(
                 duration: VelaMotion.resolve(context, VelaMotion.normal),
@@ -238,7 +257,7 @@ class _MobileFloatingNavCapsule extends StatelessWidget {
                                 width: 8,
                                 height: 8,
                                 decoration: BoxDecoration(
-                                  color: selected ? Colors.white : p.vermilion,
+                                  color: selected ? Colors.white : p.dangerFill,
                                   shape: BoxShape.circle,
                                   border: Border.all(
                                     color: selected ? p.accent : p.surface1,
@@ -374,9 +393,11 @@ class _DesktopEditorialSidebar extends StatelessWidget {
                           'nav_tab_${dest.label.toLowerCase()}',
                         ),
                         onTap: () => onSelect(i),
+                        selected: selected,
                         semanticLabel: badgeCount > 0
                             ? '${dest.label}（$badgeCount 条待收表达）'
                             : dest.label,
+                        excludeChildSemantics: true,
                         borderRadius: BorderRadius.circular(14),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -428,7 +449,7 @@ class _DesktopEditorialSidebar extends StatelessWidget {
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: p.vermilion,
+                                    color: p.dangerFill,
                                     borderRadius: BorderRadius.circular(
                                       VelaRadius.pill,
                                     ),

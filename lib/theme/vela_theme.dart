@@ -87,9 +87,9 @@ class VelaPalette extends ThemeExtension<VelaPalette> {
     inkMuted: Color(0xFF5D647A),
     accent: Color(0xFF1F57F5),
     accentSoft: Color(0x1A1F57F5),
-    cyan: Color(0xFF0CA6B8),
-    jade: Color(0xFF129A68),
-    vermilion: Color(0xFFE55336),
+    cyan: Color(0xFF007585),
+    jade: Color(0xFF0A7850),
+    vermilion: Color(0xFFC4361C),
   );
 
   final bool isDark;
@@ -107,6 +107,10 @@ class VelaPalette extends ThemeExtension<VelaPalette> {
   final Color cyan;
   final Color jade;
   final Color vermilion;
+
+  /// High-contrast destructive / unread badge fill guaranteeing >= 4.8:1 with white text.
+  Color get dangerFill =>
+      isDark ? const Color(0xFFC9381E) : const Color(0xFFC4361C);
 
   @override
   VelaPalette copyWith({

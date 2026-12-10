@@ -94,6 +94,30 @@ void main() {
             reason: '${entry.key} inkMuted contrast failed',
           );
         }
+        expect(
+          _contrastRatio(Colors.white, p.dangerFill),
+          greaterThanOrEqualTo(4.5),
+          reason: '${entry.key} white-on-dangerFill contrast failed',
+        );
+        if (!p.isDark) {
+          for (final surface in [p.surface1, p.surface2]) {
+            expect(
+              _contrastRatio(p.cyan, surface),
+              greaterThanOrEqualTo(4.5),
+              reason: 'Porcelain Light cyan contrast failed',
+            );
+            expect(
+              _contrastRatio(p.jade, surface),
+              greaterThanOrEqualTo(4.5),
+              reason: 'Porcelain Light jade contrast failed',
+            );
+            expect(
+              _contrastRatio(p.vermilion, surface),
+              greaterThanOrEqualTo(4.5),
+              reason: 'Porcelain Light vermilion contrast failed',
+            );
+          }
+        }
       });
     }
   });
@@ -369,6 +393,62 @@ void main() {
           find.byKey(const ValueKey<String>('review_empty_ae_orbit')),
           findsOneWidget,
         );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        controller.dispose();
+        await tester.pump();
+      },
+    );
+
+    testWidgets(
+      'All 4 tabs satisfy labeledTapTargetGuideline and render cleanly at 1.5x text scale',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final controller = VelaController(
+          storage: InMemoryVelaStorage(),
+          audioEngine: VelaAudioEngine(player: _SilentPlayer()),
+        );
+        await controller.initialize();
+
+        final handle = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(
+            MediaQuery(
+              data: const MediaQueryData(
+                size: Size(390, 844),
+                textScaler: TextScaler.linear(1.5),
+              ),
+              child: VelaApp(controller: controller),
+            ),
+          );
+          for (var i = 0; i < 6; i++) {
+            await tester.pump(const Duration(milliseconds: 60));
+          }
+          expect(tester.takeException(), isNull);
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+          for (final key in const [
+            'nav_tab_memory',
+            'nav_tab_vocab',
+            'nav_tab_studio',
+          ]) {
+            await tester.tap(find.byKey(ValueKey<String>(key)));
+            for (var i = 0; i < 5; i++) {
+              await tester.pump(const Duration(milliseconds: 60));
+            }
+            final err = tester.takeException();
+            expect(err, isNull, reason: 'tab=$key failed: $err');
+            await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          }
+        } finally {
+          handle.dispose();
+        }
 
         await tester.pumpWidget(const SizedBox.shrink());
         controller.dispose();

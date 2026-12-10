@@ -1328,40 +1328,44 @@ class _ErrorBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.vela;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: p.vermilion.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(VelaRadius.module),
-        border: Border.all(color: p.vermilion.withValues(alpha: 0.45)),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            PhosphorIconsRegular.warningCircle,
-            size: 17,
-            color: p.vermilion,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: p.inkPrimary,
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: p.vermilion.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(VelaRadius.module),
+          border: Border.all(color: p.vermilion.withValues(alpha: 0.45)),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              PhosphorIconsRegular.warningCircle,
+              size: 17,
+              color: p.vermilion,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: p.inkPrimary,
+                ),
               ),
             ),
-          ),
-          if (actionLabel != null && onAction != null) ...[
-            const SizedBox(width: 8),
-            VelaButton(
-              label: actionLabel!,
-              icon: PhosphorIconsRegular.arrowsClockwise,
-              variant: VelaButtonVariant.secondary,
-              compact: true,
-              onPressed: onAction,
-            ),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(width: 8),
+              VelaButton(
+                label: actionLabel!,
+                icon: PhosphorIconsRegular.arrowsClockwise,
+                variant: VelaButtonVariant.secondary,
+                compact: true,
+                onPressed: onAction,
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

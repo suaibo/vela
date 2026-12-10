@@ -228,6 +228,7 @@ class _SessionReflectionSheetState extends State<_SessionReflectionSheet> {
                           ),
                           VelaIconButton(
                             icon: PhosphorIconsRegular.x,
+                            tooltip: '关闭',
                             size: 34,
                             onPressed: () => Navigator.of(context).pop(),
                           ),
