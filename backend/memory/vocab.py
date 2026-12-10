@@ -41,13 +41,16 @@ def catalog(q: Annotated[str, Query(max_length=100)] = "",
             "next_offset": offset + limit if offset + limit < len(matches) else None}
 
 
+SelfStatus = Literal["queued", "spokenInChat", "naturalized"]
+
+
 class Target(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     meaning_zh: str = Field(default="", max_length=240)
     phonetic: str = Field(default="", max_length=100)
     example_en: str = Field(default="", max_length=300)
     selected: bool = True
-    self_status: Literal["queued", "spokenInChat", "naturalized"] = "queued"
+    self_status: SelfStatus = "queued"
 
 
 def term_key(word):
@@ -95,10 +98,16 @@ def delete_target(word: str):
 
 @router.get("/targets")
 def targets(limit: Annotated[int, Query(ge=1, le=100)] = 50,
-            after: Annotated[str, Query(max_length=100)] = ""):
+            after: Annotated[str, Query(max_length=100)] = "",
+            q: Annotated[str, Query(max_length=100)] = "", selected: bool | None = None,
+            self_status: SelfStatus | None = None):
+    needle = q.strip().lower().replace("’", "'")
     with connection() as db:
-        rows = db.execute("SELECT * FROM vela.vocab_progress WHERE term > %s ORDER BY term LIMIT %s",
-                          (after, limit + 1)).fetchall()
+        rows = db.execute("""SELECT * FROM vela.vocab_progress WHERE term > %s
+            AND (strpos(term,%s) > 0 OR strpos(lower(meaning_zh),%s) > 0)
+            AND (%s::boolean IS NULL OR selected = %s) AND (%s::text IS NULL OR self_status = %s)
+            ORDER BY term LIMIT %s""", (after, needle, needle, selected, selected,
+                                         self_status, self_status, limit + 1)).fetchall()
     return {"items": [target_item(r) for r in rows[:limit]],
             "next": rows[limit - 1]["term"] if len(rows) > limit else None}
 

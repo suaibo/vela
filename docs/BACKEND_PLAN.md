@@ -27,6 +27,8 @@
 
 #### Antigravity 联调交接
 
+个人词单 `GET /v1/vocab/targets` 接受可组合的 `q`（英文词条或中文释义子串）、`selected`（true/false）和 `self_status`（queued/spokenInChat/naturalized）。首屏请求一页，后续沿用相同筛选条件把 `next` 传到 `after`；切换筛选时从第一页开始。
+
 记忆页手动新增用 `POST /v1/facts`，请求示例 `{"subject":"user","field":"feedback_timing","value":"after_chat"}`。field 的八个选项为 home_city、practice_partner、practice_date、database_exam、feedback_timing、speaking_goal、preferred_topic、used_expression；subject 默认 user，home_city 也可指定人名。每次新增生成一个 UUID 作为 `Idempotency-Key` 并在重试时复用。201 返回事实、Location 和 ETag，重试返回 200 和当前版本。409 时重读现有事实再编辑，410 表示此前创建的事实已删除，422 包含字段和原因。
 
 以下路径以个人服务根地址为起点。通话控制器已负责开场、挂断和回执重试，页面直接订阅它的状态。词汇与事实页面需要补齐以下读取和编辑动作。可用同一组 [38 个 HTTP 样例](V1_API_EXAMPLES.json) 开发。

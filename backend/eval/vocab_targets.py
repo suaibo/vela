@@ -33,6 +33,19 @@ def check(db):
         first_page = second.get(path, params={"limit": 2}).json()
         last_page = second.get(path, params={"limit": 2, "after": first_page["next"]}).json()
         assert {r["term"] for r in first_page["items"] + last_page["items"]} == {"address","adapt","sustain","sleep on it"}
+        for word, chosen in (("book", False), ("put off", True)):
+            first.put(path + "/" + word, json={"selected": chosen, "meaning_zh": "推迟" if chosen else "书",
+                                               "self_status": "spokenInChat"}).raise_for_status()
+        for query in ("Put", "推迟"):
+            filtered = second.get(path, params={"q": query, "selected": True, "self_status": "spokenInChat"}).json()
+            assert [r["term"] for r in filtered["items"]] == ["put off"] and filtered["next"] is None
+        assert second.get(path, params={"q": "%"}).json()["items"] == []
+        for i, term in enumerate(("adapt", "address")):
+            page = second.get(path, params={"q": "ad", "limit": 1, "after": "" if i == 0 else "adapt"}).json()
+            assert [r["term"] for r in page["items"]] == [term]
+            assert page["next"] == (term if i == 0 else None)
+        assert second.get(path, params={"self_status":"invalid"}).status_code == 422
+        assert [r["term"] for r in second.get(path, params={"selected":False}).json()["items"]] == ["book"]
         for _ in range(2):
             assert first.delete(path + "/adapt").status_code == 200
         assert "adapt" not in {r["term"] for r in second.get(path).json()["items"]}
