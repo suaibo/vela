@@ -523,21 +523,17 @@ class _VocabReviewSheetState extends State<_VocabReviewSheet> {
                                 ..._currentExamples.map((ex) {
                                   return Padding(
                                     padding: const EdgeInsets.only(bottom: 6),
-                                    child: Text(
-                                      '“${ex.sentence}”',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(color: p.inkSecondary),
+                                    child: _HighlightedReviewSentence(
+                                      sentence: '“${ex.sentence}”',
+                                      targetTerm: current.vocab.word,
                                     ),
                                   );
                                 }),
                               ] else if (current.vocab.exampleEn.isNotEmpty) ...[
                                 const SizedBox(height: 10),
-                                Text(
-                                  current.vocab.exampleEn,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(color: p.inkSecondary),
+                                _HighlightedReviewSentence(
+                                  sentence: current.vocab.exampleEn,
+                                  targetTerm: current.vocab.word,
                                 ),
                               ],
                             ],
@@ -585,5 +581,63 @@ class _VocabReviewSheetState extends State<_VocabReviewSheet> {
         ),
       ),
     );
+  }
+}
+
+/// Renders a review context sentence with inline highlighted occurrences of
+/// [targetTerm] (Headway flashcard pattern), keeping plain-text semantics intact.
+class _HighlightedReviewSentence extends StatelessWidget {
+  const _HighlightedReviewSentence({
+    required this.sentence,
+    required this.targetTerm,
+  });
+
+  final String sentence;
+  final String targetTerm;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.vela;
+    final baseStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: p.inkSecondary,
+      height: 1.5,
+    );
+    final term = targetTerm.trim();
+    if (term.isEmpty) {
+      return Text(sentence, style: baseStyle);
+    }
+
+    final pattern = RegExp(
+      RegExp.escape(term),
+      caseSensitive: false,
+    );
+    final matches = pattern.allMatches(sentence).toList();
+    if (matches.isEmpty) {
+      return Text(sentence, style: baseStyle);
+    }
+
+    final spans = <InlineSpan>[];
+    var cursor = 0;
+    for (final m in matches) {
+      if (m.start > cursor) {
+        spans.add(TextSpan(text: sentence.substring(cursor, m.start)));
+      }
+      spans.add(
+        TextSpan(
+          text: sentence.substring(m.start, m.end),
+          style: baseStyle?.copyWith(
+            color: p.inkPrimary,
+            fontWeight: FontWeight.w700,
+            backgroundColor: p.cyan.withValues(alpha: p.isDark ? 0.22 : 0.18),
+          ),
+        ),
+      );
+      cursor = m.end;
+    }
+    if (cursor < sentence.length) {
+      spans.add(TextSpan(text: sentence.substring(cursor)));
+    }
+
+    return Text.rich(TextSpan(style: baseStyle, children: spans));
   }
 }

@@ -355,6 +355,26 @@ void main() {
       expect(find.text('重新连接'), findsNothing);
       expect(find.text('Good evening!'), findsOneWidget);
 
+      // Blind listening toggle obscures assistant captions until tapped to reveal (Speak/Pi pattern).
+      await tester.tap(find.byKey(const ValueKey<String>('caption_blind_toggle')));
+      await pumpFrames(tester);
+      expect(find.text('Good evening!'), findsNothing);
+      expect(find.byKey(const ValueKey<String>('caption_blind_reveal')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey<String>('caption_blind_reveal')));
+      await pumpFrames(tester);
+      expect(find.text('Good evening!'), findsOneWidget);
+
+      // Muting mic displays inline muted reminder pill above caption card (Claude pattern).
+      controller.toggleMute();
+      await pumpFrames(tester);
+      expect(find.byKey(const ValueKey<String>('talk_mic_muted_banner')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey<String>('talk_mic_muted_banner')));
+      await pumpFrames(tester);
+      expect(controller.isMicMuted, isFalse);
+      expect(find.byKey(const ValueKey<String>('talk_mic_muted_banner')), findsNothing);
+
       await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();
       await tester.pump(const Duration(seconds: 2));

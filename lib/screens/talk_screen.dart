@@ -33,6 +33,7 @@ class _TalkScreenState extends State<TalkScreen> {
   final TextEditingController _composerController = TextEditingController();
   final ScrollController _transcriptScroll = ScrollController();
   bool _showTranscript = false;
+  bool _hideAssistantCaptions = false;
   int _lastTurnCount = 0;
 
   @override
@@ -259,6 +260,59 @@ class _TalkScreenState extends State<TalkScreen> {
                             ),
                             SizedBox(height: isDesktop ? 16 : 12),
 
+                            // Inline muted-mic reminder above caption card (Claude voice pattern)
+                            if (c.isSessionActive && c.isMicMuted) ...[
+                              Center(
+                                child: TactilePress(
+                                  key: const ValueKey<String>(
+                                    'talk_mic_muted_banner',
+                                  ),
+                                  onTap: c.toggleMute,
+                                  semanticLabel: '麦克风已静音，点击恢复拾音',
+                                  borderRadius: BorderRadius.circular(
+                                    VelaRadius.pill,
+                                  ),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: p.vermilion.withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(
+                                        VelaRadius.pill,
+                                      ),
+                                      border: Border.all(
+                                        color: p.vermilion.withValues(
+                                          alpha: 0.45,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          PhosphorIconsRegular.microphoneSlash,
+                                          size: 14,
+                                          color: p.vermilion,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          '麦克风已静音 · 点此恢复',
+                                          style: VelaTheme.mono(
+                                            color: p.vermilion,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                            ],
+
                             // 3. Live Caption & Acoustic Ribbon Card (no premature truncation!)
                             _LiveCaptionCard(
                               turn: latestTurn,
@@ -266,6 +320,11 @@ class _TalkScreenState extends State<TalkScreen> {
                               orbState: c.orbState,
                               turnCount: c.currentTranscript.length,
                               transcriptExpanded: _showTranscript,
+                              blindListening: _hideAssistantCaptions,
+                              onToggleBlindListening: () => setState(
+                                () => _hideAssistantCaptions =
+                                    !_hideAssistantCaptions,
+                              ),
                               onToggleTranscript: () => setState(
                                 () => _showTranscript = !_showTranscript,
                               ),
@@ -314,72 +373,88 @@ class _TalkScreenState extends State<TalkScreen> {
                                     padding: EdgeInsets.only(
                                       bottom: isDesktop ? 14 : 12,
                                     ),
-                                    child: SizedBox(
+                                    child: SingleChildScrollView(
                                       key: const ValueKey<String>(
                                         'talk_scenario_strip',
                                       ),
-                                      height: 36,
-                                      child: ListView.separated(
-                                        scrollDirection: Axis.horizontal,
-                                        itemCount: DemoScenario.values.length,
-                                        separatorBuilder: (_, _) =>
-                                            const SizedBox(width: 8),
-                                        itemBuilder: (context, index) {
-                                          final scenario =
-                                              DemoScenario.values[index];
-                                          final selected =
-                                              c.activeDemoScenario == scenario;
-                                          return TactilePress(
-                                            onTap: () => c.selectDemoScenario(
-                                              scenario,
-                                            ),
-                                            borderRadius: BorderRadius.circular(
-                                              VelaRadius.pill,
-                                            ),
-                                            child: Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 13,
-                                                    vertical: 7,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color: selected
-                                                    ? p.accentSoft
-                                                    : p.surface1,
+                                      scrollDirection: Axis.horizontal,
+                                      child: Row(
+                                        children: List<Widget>.generate(
+                                          DemoScenario.values.length,
+                                          (index) {
+                                            final scenario =
+                                                DemoScenario.values[index];
+                                            final selected =
+                                                c.activeDemoScenario ==
+                                                scenario;
+                                            return Padding(
+                                              padding: EdgeInsets.only(
+                                                right:
+                                                    index <
+                                                            DemoScenario
+                                                                    .values
+                                                                    .length -
+                                                                1
+                                                        ? 8
+                                                        : 0,
+                                              ),
+                                              child: TactilePress(
+                                                onTap: () => c
+                                                    .selectDemoScenario(
+                                                      scenario,
+                                                    ),
                                                 borderRadius:
                                                     BorderRadius.circular(
                                                       VelaRadius.pill,
                                                     ),
-                                                border: Border.all(
-                                                  color: selected
-                                                      ? p.accent.withValues(
-                                                          alpha: 0.65,
-                                                        )
-                                                      : p.borderSubtle,
+                                                child: Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 13,
+                                                        vertical: 8,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: selected
+                                                        ? p.accentSoft
+                                                        : p.surface1,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          VelaRadius.pill,
+                                                        ),
+                                                    border: Border.all(
+                                                      color: selected
+                                                          ? p.accent.withValues(
+                                                              alpha: 0.65,
+                                                            )
+                                                          : p.borderSubtle,
+                                                    ),
+                                                  ),
+                                                  alignment: Alignment.center,
+                                                  child: Text(
+                                                    scenario.titleEn,
+                                                    maxLines: 1,
+                                                    softWrap: false,
+                                                    overflow:
+                                                        TextOverflow.visible,
+                                                    style: TextStyle(
+                                                      fontFamily:
+                                                          VelaFonts.sans,
+                                                      fontFamilyFallback:
+                                                          VelaFonts.cjkFallback,
+                                                      fontSize: 12.5,
+                                                      fontWeight: selected
+                                                          ? FontWeight.w600
+                                                          : FontWeight.w500,
+                                                      color: selected
+                                                          ? p.inkPrimary
+                                                          : p.inkSecondary,
+                                                    ),
+                                                  ),
                                                 ),
                                               ),
-                                              alignment: Alignment.center,
-                                              child: Text(
-                                                scenario.titleEn,
-                                                maxLines: 1,
-                                                softWrap: false,
-                                                overflow: TextOverflow.visible,
-                                                style: TextStyle(
-                                                  fontFamily: VelaFonts.sans,
-                                                  fontFamilyFallback:
-                                                      VelaFonts.cjkFallback,
-                                                  fontSize: 12.5,
-                                                  fontWeight: selected
-                                                      ? FontWeight.w600
-                                                      : FontWeight.w500,
-                                                  color: selected
-                                                      ? p.inkPrimary
-                                                      : p.inkSecondary,
-                                                ),
-                                              ),
-                                            ),
-                                          );
-                                        },
+                                            );
+                                          },
+                                        ),
                                       ),
                                     ),
                                   )
@@ -683,6 +758,8 @@ class _LiveCaptionCard extends StatelessWidget {
     required this.orbState,
     required this.turnCount,
     required this.transcriptExpanded,
+    required this.blindListening,
+    required this.onToggleBlindListening,
     required this.onToggleTranscript,
     this.onReplayVoice,
   });
@@ -692,6 +769,8 @@ class _LiveCaptionCard extends StatelessWidget {
   final OrbState orbState;
   final int turnCount;
   final bool transcriptExpanded;
+  final bool blindListening;
+  final VoidCallback onToggleBlindListening;
   final VoidCallback onToggleTranscript;
   final VoidCallback? onReplayVoice;
 
@@ -759,6 +838,31 @@ class _LiveCaptionCard extends StatelessWidget {
                         ),
                 ),
                 const Spacer(),
+                if (turn != null && !turn!.isUser) ...[
+                  Tooltip(
+                    message: blindListening ? '显示字幕' : '盲听隐藏字幕',
+                    child: TactilePress(
+                      key: const ValueKey<String>('caption_blind_toggle'),
+                      onTap: onToggleBlindListening,
+                      semanticLabel: blindListening ? '显示字幕' : '盲听隐藏字幕',
+                      borderRadius: BorderRadius.circular(VelaRadius.pill),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
+                        ),
+                        child: Icon(
+                          blindListening
+                              ? PhosphorIconsRegular.eyeSlash
+                              : PhosphorIconsRegular.eye,
+                          size: 16,
+                          color: blindListening ? p.accent : p.inkSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                ],
                 if (onReplayVoice != null) ...[
                   Tooltip(
                     message: '重听',
@@ -831,6 +935,43 @@ class _LiveCaptionCard extends StatelessWidget {
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: p.inkSecondary,
                 height: 1.5,
+              ),
+            )
+          else if (!turn!.isUser && blindListening)
+            TactilePress(
+              key: const ValueKey<String>('caption_blind_reveal'),
+              onTap: onToggleBlindListening,
+              semanticLabel: '已隐藏搭子字幕，点击查看原句',
+              borderRadius: BorderRadius.circular(VelaRadius.module),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: p.surface2,
+                  borderRadius: BorderRadius.circular(VelaRadius.module),
+                  border: Border.all(color: p.borderSubtle),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      PhosphorIconsRegular.ear,
+                      size: 16,
+                      color: p.cyan,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '盲听模式已开启 · 点此查看这句原文',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: p.inkSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             )
           else if (!turn!.isUser)
@@ -1066,48 +1207,52 @@ class _QuickStarterRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.vela;
-    return SizedBox(
-      height: 36,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: prompts.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: List<Widget>.generate(prompts.length, (index) {
           final prompt = prompts[index];
-          return TactilePress(
-            key: ValueKey<String>('quick_starter_$index'),
-            onTap: () => onPick(prompt),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-              decoration: BoxDecoration(
-                color: p.surface2,
-                borderRadius: BorderRadius.circular(VelaRadius.pill),
-                border: Border.all(color: p.borderSubtle),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    PhosphorIconsRegular.chatTeardropText,
-                    size: 13,
-                    color: p.cyan,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    prompt,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: p.inkPrimary,
-                      fontWeight: FontWeight.w500,
+          return Padding(
+            padding: EdgeInsets.only(right: index < prompts.length - 1 ? 8 : 0),
+            child: TactilePress(
+              key: ValueKey<String>('quick_starter_$index'),
+              onTap: () => onPick(prompt),
+              borderRadius: BorderRadius.circular(VelaRadius.pill),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: p.surface2,
+                  borderRadius: BorderRadius.circular(VelaRadius.pill),
+                  border: Border.all(color: p.borderSubtle),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      PhosphorIconsRegular.chatTeardropText,
+                      size: 13,
+                      color: p.cyan,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    Text(
+                      prompt,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.visible,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: p.inkPrimary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
-        },
+        }),
       ),
     );
   }
