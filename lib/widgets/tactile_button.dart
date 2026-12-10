@@ -6,7 +6,7 @@ import '../models/vela_models.dart';
 import '../theme/vela_theme.dart';
 
 /// Physical spring press wrapper (`scale 0.96`, 120ms) providing crisp tactile
-/// response across mobile touch and desktop pointer interactions.
+/// response across mobile touch, desktop hover, and keyboard focus navigation.
 class TactilePress extends StatefulWidget {
   const TactilePress({
     super.key,
@@ -16,6 +16,7 @@ class TactilePress extends StatefulWidget {
     this.pressedScale = 0.96,
     this.haptic = true,
     this.semanticLabel,
+    this.borderRadius,
   });
 
   final Widget child;
@@ -24,6 +25,7 @@ class TactilePress extends StatefulWidget {
   final double pressedScale;
   final bool haptic;
   final String? semanticLabel;
+  final BorderRadius? borderRadius;
 
   @override
   State<TactilePress> createState() => _TactilePressState();
@@ -31,6 +33,8 @@ class TactilePress extends StatefulWidget {
 
 class _TactilePressState extends State<TactilePress> {
   bool _pressed = false;
+  bool _hovered = false;
+  bool _focused = false;
 
   bool get _enabled => widget.onTap != null || widget.onLongPress != null;
 
@@ -39,29 +43,75 @@ class _TactilePressState extends State<TactilePress> {
     setState(() => _pressed = value);
   }
 
+  void _triggerTap() {
+    if (widget.onTap == null) return;
+    if (widget.haptic) {
+      HapticFeedback.selectionClick();
+    }
+    widget.onTap!();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final core = MouseRegion(
-      cursor: _enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+    final p = context.vela;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final duration = VelaMotion.resolve(context, VelaMotion.fast);
+    final radius = widget.borderRadius ?? BorderRadius.circular(VelaRadius.module);
+
+    final decorated = AnimatedContainer(
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      foregroundDecoration: (_focused && _enabled)
+          ? BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(
+                color: p.cyan.withValues(alpha: 0.9),
+                width: 2,
+              ),
+            )
+          : (_hovered && _enabled)
+              ? BoxDecoration(
+                  borderRadius: radius,
+                  color: (p.isDark ? Colors.white : p.inkPrimary)
+                      .withValues(alpha: p.isDark ? 0.045 : 0.035),
+                )
+              : null,
+      child: widget.child,
+    );
+
+    final core = FocusableActionDetector(
+      enabled: _enabled,
+      mouseCursor: _enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      onShowHoverHighlight: (hovered) {
+        if (_hovered != hovered) setState(() => _hovered = hovered);
+      },
+      onShowFocusHighlight: (focused) {
+        if (_focused != focused) setState(() => _focused = focused);
+      },
+      shortcuts: const <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      },
+      actions: <Type, Action<Intent>>{
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            _triggerTap();
+            return null;
+          },
+        ),
+      },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: _enabled ? (_) => _setPressed(true) : null,
         onTapUp: _enabled ? (_) => _setPressed(false) : null,
         onTapCancel: _enabled ? () => _setPressed(false) : null,
-        onTap: widget.onTap == null
-            ? null
-            : () {
-                if (widget.haptic) {
-                  HapticFeedback.selectionClick();
-                }
-                widget.onTap!();
-              },
+        onTap: widget.onTap == null ? null : _triggerTap,
         onLongPress: widget.onLongPress,
         child: AnimatedScale(
-          scale: _pressed ? widget.pressedScale : 1.0,
-          duration: const Duration(milliseconds: 120),
+          scale: (_pressed && !reduceMotion) ? widget.pressedScale : 1.0,
+          duration: duration,
           curve: Curves.easeOutCubic,
-          child: widget.child,
+          child: decorated,
         ),
       ),
     );
@@ -69,6 +119,7 @@ class _TactilePressState extends State<TactilePress> {
     if (widget.semanticLabel != null) {
       return Semantics(
         button: true,
+        enabled: _enabled,
         label: widget.semanticLabel,
         child: core,
       );
@@ -184,6 +235,7 @@ class VelaButton extends StatelessWidget {
     return TactilePress(
       onTap: enabled ? onPressed : null,
       semanticLabel: label,
+      borderRadius: BorderRadius.circular(VelaRadius.pill),
       child: content,
     );
   }
@@ -218,47 +270,55 @@ class VelaIconButton extends StatelessWidget {
     final border = active ? tint.withValues(alpha: 0.5) : p.borderSubtle;
     final fg = active ? tint : p.inkPrimary;
 
+    final targetSize = size < 44 ? 44.0 : size;
     final button = TactilePress(
       onTap: onPressed,
       semanticLabel: tooltip,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              color: bg,
-              shape: BoxShape.circle,
-              border: Border.all(color: border, width: 1),
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, size: size * 0.45, color: fg),
-          ),
-          if (badgeCount != null && badgeCount! > 0)
-            Positioned(
-              right: -2,
-              top: -2,
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
-                padding: const EdgeInsets.symmetric(horizontal: 5),
+      borderRadius: BorderRadius.circular(VelaRadius.pill),
+      child: SizedBox(
+        width: targetSize,
+        height: targetSize,
+        child: Center(
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: size,
+                height: size,
                 decoration: BoxDecoration(
-                  color: p.vermilion,
-                  borderRadius: BorderRadius.circular(VelaRadius.pill),
-                  border: Border.all(color: p.canvas, width: 1.5),
+                  color: bg,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: border, width: 1),
                 ),
                 alignment: Alignment.center,
-                child: Text(
-                  badgeCount! > 99 ? '99+' : '$badgeCount',
-                  style: VelaTheme.mono(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
+                child: Icon(icon, size: size * 0.45, color: fg),
+              ),
+              if (badgeCount != null && badgeCount! > 0)
+                Positioned(
+                  right: -2,
+                  top: -2,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    decoration: BoxDecoration(
+                      color: p.vermilion,
+                      borderRadius: BorderRadius.circular(VelaRadius.pill),
+                      border: Border.all(color: p.canvas, width: 1.5),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      badgeCount! > 99 ? '99+' : '$badgeCount',
+                      style: VelaTheme.mono(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-        ],
+            ],
+          ),
+        ),
       ),
     );
 

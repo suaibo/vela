@@ -472,7 +472,7 @@ class _TalkScreenState extends State<TalkScreen> {
             ),
           ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 4),
         VelaIconButton(
           key: const ValueKey<String>('talk_speaker_toggle'),
           icon: c.isSpeakerMuted
@@ -484,7 +484,7 @@ class _TalkScreenState extends State<TalkScreen> {
           activeColor: p.vermilion,
           onPressed: c.toggleSpeakerMute,
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 2),
         VelaIconButton(
           icon: PhosphorIconsRegular.listBullets,
           tooltip: '对话记录',
@@ -492,7 +492,7 @@ class _TalkScreenState extends State<TalkScreen> {
           active: _showTranscript,
           onPressed: () => setState(() => _showTranscript = !_showTranscript),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 2),
         VelaIconButton(
           icon: PhosphorIconsRegular.sparkle,
           tooltip: '地道表达',
@@ -501,7 +501,7 @@ class _TalkScreenState extends State<TalkScreen> {
           badgeCount: c.polishCards.length,
           onPressed: () => showNativePolishDrawer(context, controller: c),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 2),
         VelaIconButton(
           icon: PhosphorIconsRegular.terminalWindow,
           tooltip: 'System Instruction',

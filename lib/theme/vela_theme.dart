@@ -8,6 +8,17 @@ abstract final class VelaRadius {
   static const double pill = 999.0;
 }
 
+/// Shared motion duration tokens aligned with context and reduced-motion rules.
+abstract final class VelaMotion {
+  static const Duration fast = Duration(milliseconds: 120);
+  static const Duration normal = Duration(milliseconds: 220);
+  static const Duration gentle = Duration(milliseconds: 320);
+
+  static Duration resolve(BuildContext context, Duration standard) {
+    return MediaQuery.disableAnimationsOf(context) ? Duration.zero : standard;
+  }
+}
+
 /// Bundled local font families (zero external network font requests),
 /// reinforced with a clean CJK system fallback chain for crisp Chinese rendering.
 abstract final class VelaFonts {
@@ -53,8 +64,8 @@ class VelaPalette extends ThemeExtension<VelaPalette> {
     borderSubtle: Color(0x14FFFFFF),
     borderHighlight: Color(0x24FFFFFF),
     inkPrimary: Color(0xFFF5F6FA),
-    inkSecondary: Color(0xFF989EB3),
-    inkMuted: Color(0xFF60667C),
+    inkSecondary: Color(0xFFA6ACC2),
+    inkMuted: Color(0xFF868DA8),
     accent: Color(0xFF2E6BFF),
     accentSoft: Color(0x222E6BFF),
     cyan: Color(0xFF5CE1E6),
@@ -72,8 +83,8 @@ class VelaPalette extends ThemeExtension<VelaPalette> {
     borderSubtle: Color(0x14090A0F),
     borderHighlight: Color(0x26090A0F),
     inkPrimary: Color(0xFF0C0E14),
-    inkSecondary: Color(0xFF4D5468),
-    inkMuted: Color(0xFF7B8299),
+    inkSecondary: Color(0xFF454C61),
+    inkMuted: Color(0xFF5D647A),
     accent: Color(0xFF1F57F5),
     accentSoft: Color(0x1A1F57F5),
     cyan: Color(0xFF0CA6B8),

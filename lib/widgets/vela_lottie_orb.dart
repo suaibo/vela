@@ -135,14 +135,17 @@ class VelaSafeLottie extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.vela;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final effectiveAnimate = animate && !reduceMotion;
+    final effectiveRepeat = repeat && !reduceMotion;
     return RepaintBoundary(
       child: Lottie.asset(
         assetPath,
         width: width,
         height: height,
         fit: fit,
-        repeat: repeat,
-        animate: animate,
+        repeat: effectiveRepeat,
+        animate: effectiveAnimate,
         controller: controller,
         onLoaded: onLoaded,
         frameBuilder: (context, child, composition) {
