@@ -86,6 +86,7 @@ class VelaController extends ChangeNotifier {
 
   StreamSubscription<GeminiLiveEvent>? _liveSub;
   StreamSubscription<Uint8List>? _micSub;
+  int _micRequest = 0;
   StreamSubscription<double>? _ampSub;
   StreamSubscription<DemoStreamChunk>? _demoStreamSub;
   Timer? _elapsedTimer;
@@ -347,7 +348,8 @@ class VelaController extends ChangeNotifier {
       _activeDemoScenario = scenario;
     }
     if (_isSessionActive || _closingSession != null || _changingService) return;
-    _sessionId = _uuid.v4();
+    final session = _sessionId = _uuid.v4();
+    bool current() => !_isDisposed && _isSessionActive && _sessionId == session && _closingSession == null;
     _useBackend = _memoryBackend.enabled && !isDemoMode;
     _sessionVocab = activeTodayVocab.where((v) => !v.id.startsWith('seed_')).take(3).toList();
 
@@ -387,21 +389,21 @@ class VelaController extends ChangeNotifier {
 
     // Live Gemini WebSocket Mode
     if (_useBackend) {
-      final session = _sessionId;
       try {
         final plan = await _memoryBackend.vocabularyPlan();
         await _reconcilePendingReceipts();
-        if (!_isSessionActive || _sessionId != session) return;
+        if (!current()) return;
         _sessionVocab = plan;
       } catch (_) {
         // A stopped personal service can still leave the current call usable.
-        if (!_isSessionActive || _sessionId != session) return;
+        if (!current()) return;
       }
     }
     _connectionBanner = 'Connecting to ${_settings.normalizedHost}...';
     _safeNotify();
 
     await _liveSub?.cancel();
+    if (!current()) return;
     _liveSub = _liveService.events.listen(_handleLiveEvent);
 
     await _liveService.connect(
@@ -416,7 +418,7 @@ class VelaController extends ChangeNotifier {
           : null,
     );
 
-    if (voiceEnabled && !_isTextInputMode) {
+    if (current() && voiceEnabled && !_isTextInputMode) {
       await _attachMicrophoneToLive();
     }
   }
@@ -522,8 +524,13 @@ class VelaController extends ChangeNotifier {
   }
 
   Future<void> _attachMicrophoneToLive() async {
+    final request = ++_micRequest;
+    bool current() => request == _micRequest && !_isDisposed && _isSessionActive &&
+        _closingSession == null && !_isTextInputMode;
     await _micSub?.cancel();
+    if (!current()) return;
     final started = await _audioEngine.startMicrophone();
+    if (!current()) return;
     if (!started) {
       _connectionBanner = '麦克风未授权，已切换至文字输入通道（可随时重新开启）';
       _isTextInputMode = true;
@@ -531,7 +538,7 @@ class VelaController extends ChangeNotifier {
       return;
     }
     _micSub = _audioEngine.micPcmStream.listen((pcm16k) {
-      if (_isSessionActive && !_isMicMuted && !isDemoMode) {
+      if (current() && !_isMicMuted && !isDemoMode) {
         _liveService.sendAudioChunk(pcm16k);
       }
     });
@@ -1024,6 +1031,7 @@ class VelaController extends ChangeNotifier {
   Future<void> setTextInputMode(bool enabled) async {
     _isTextInputMode = enabled;
     if (enabled) {
+      _micRequest++;
       await _audioEngine.stopMicrophone();
     } else if (_isSessionActive && !isDemoMode) {
       await _attachMicrophoneToLive();
@@ -1040,6 +1048,8 @@ class VelaController extends ChangeNotifier {
 
   Future<SessionReflectionBundle?> _finishSession() async {
     if (!_isSessionActive) return null;
+    _micRequest++;
+    final microphoneStopped = _audioEngine.stopMicrophone();
     _advanceVoiceTurn();
 
     _elapsedTimer?.cancel();
@@ -1053,7 +1063,7 @@ class VelaController extends ChangeNotifier {
     await _liveSub?.cancel();
     _liveSub = null;
 
-    await _audioEngine.stopMicrophone();
+    await microphoneStopped;
     await _audioEngine.interruptPlayback();
     await _liveService.disconnect();
     if (_useBackend) _sessionResumptionHandle = null;

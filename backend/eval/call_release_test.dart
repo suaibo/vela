@@ -35,16 +35,22 @@ class SilentPlayer implements VelaPcmPlayer {
 class DeferredRecorder implements AudioRecorder {
   final requested = Completer<void>();
   final permission = Completer<bool>();
+  final nativeRequested = Completer<void>();
+  Completer<void>? nativeGate;
+  int starts = 0;
   final samples = StreamController<Uint8List>.broadcast();
   bool active = false;
   @override
   Future<bool> hasPermission({bool request = true}) {
-    requested.complete();
+    if (!requested.isCompleted) requested.complete();
     return permission.future;
   }
 
   @override
   Future<Stream<Uint8List>> startStream(RecordConfig config) async {
+    starts++;
+    if (!nativeRequested.isCompleted) nativeRequested.complete();
+    await nativeGate?.future;
     active = true;
     return samples.stream;
   }
@@ -166,6 +172,24 @@ void main() {
     final active = recorder.active;
     c.dispose();
     expect(active, isFalse, reason: 'A late permission result must not restart capture');
+  });
+  test('microphone stop drains native start before the next call records', () async {
+    final recorder = DeferredRecorder()..nativeGate = Completer<void>();
+    recorder.permission.complete(true);
+    final engine = VelaAudioEngine(player: SilentPlayer(), recorder: recorder);
+    addTearDown(engine.dispose);
+    final oldStart = engine.startMicrophone();
+    await recorder.nativeRequested.future;
+    final stopped = engine.stopMicrophone();
+    final nextStart = engine.startMicrophone();
+    recorder.nativeGate!.complete();
+    expect(await oldStart, isFalse);
+    await stopped;
+    expect(await nextStart, isTrue);
+    expect(recorder.starts, 2);
+    expect(recorder.active, isTrue);
+    await engine.stopMicrophone();
+    expect(recorder.active, isFalse);
   });
   testWidgets('render the close-out sheet for a confirmed server save', (t) async {
     final c = VelaController(
