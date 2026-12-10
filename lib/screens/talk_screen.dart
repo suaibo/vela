@@ -186,7 +186,13 @@ class _TalkScreenState extends State<TalkScreen> {
                           _buildTelemetryHeader(context, c, p),
                           if (c.lastError != null) ...[
                             const SizedBox(height: 8),
-                            _ErrorBanner(message: c.lastError!),
+                            _ErrorBanner(
+                              message: c.lastError!,
+                              actionLabel: c.canReconnectLive ? '重新连接' : null,
+                              onAction: c.canReconnectLive
+                                  ? c.reconnectLiveSession
+                                  : null,
+                            ),
                           ],
                         ],
                       ),
@@ -262,7 +268,8 @@ class _TalkScreenState extends State<TalkScreen> {
                               onToggleTranscript: () => setState(
                                 () => _showTranscript = !_showTranscript,
                               ),
-                              onReplayVoice: latestTurn != null &&
+                              onReplayVoice: c.supportsVoiceReplay &&
+                                      latestTurn != null &&
                                       !latestTurn.isUser &&
                                       latestTurn.text.trim().isNotEmpty
                                   ? () => c.replayMessageVoice(latestTurn.text)
@@ -1090,9 +1097,15 @@ class _ComposerBar extends StatelessWidget {
 }
 
 class _ErrorBanner extends StatelessWidget {
-  const _ErrorBanner({required this.message});
+  const _ErrorBanner({
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+  });
 
   final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -1120,6 +1133,16 @@ class _ErrorBanner extends StatelessWidget {
               ),
             ),
           ),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(width: 8),
+            VelaButton(
+              label: actionLabel!,
+              icon: PhosphorIconsRegular.arrowsClockwise,
+              variant: VelaButtonVariant.secondary,
+              compact: true,
+              onPressed: onAction,
+            ),
+          ],
         ],
       ),
     );

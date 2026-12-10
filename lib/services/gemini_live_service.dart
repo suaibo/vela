@@ -149,6 +149,8 @@ class GeminiLiveService {
   final _pendingTools = <String, Object>{};
   int _reconnectAttempt = 0;
   int _reconnectCount = 0;
+  int _resumptionFailures = 0;
+  bool _attemptedWithResumptionHandle = false;
 
   Stream<GeminiLiveEvent> get events => _eventController.stream;
   GeminiLiveConnectionState get state => _state;
@@ -401,11 +403,28 @@ class GeminiLiveService {
     _reconnectTimer?.cancel();
     _reconnectAttempt = 0;
     _reconnectCount = 0;
+    _resumptionFailures = 0;
+    _attemptedWithResumptionHandle = false;
     _activeSettings = settings;
     _activeSystemInstruction = systemInstruction;
     _resumptionHandle = initialResumptionHandle;
 
     await _openSocket(isReconnect: false);
+  }
+
+  /// Manually retries the Live WebSocket after automatic reconnects hit [GeminiLiveConnectionState.failed].
+  Future<void> reconnect({bool dropResumptionHandle = false}) async {
+    if (_activeSettings == null || _activeSystemInstruction == null) return;
+    _manualDisconnect = false;
+    _reconnectTimer?.cancel();
+    _reconnectAttempt = 0;
+    _resumptionFailures = 0;
+    if (dropResumptionHandle ||
+        (_state == GeminiLiveConnectionState.failed && !_setupComplete)) {
+      _resumptionHandle = null;
+    }
+    _reconnectCount += 1;
+    await _openSocket(isReconnect: true);
   }
 
   Future<void> _openSocket({required bool isReconnect}) async {
@@ -453,15 +472,18 @@ class GeminiLiveService {
         cancelOnError: false,
       );
 
+      final activeHandle = settings.enableSessionResumption
+          ? _resumptionHandle
+          : null;
+      _attemptedWithResumptionHandle =
+          activeHandle != null && activeHandle.trim().isNotEmpty;
       final setupPayload = buildSetupPayload(
         settings: settings,
         systemInstruction: systemInstruction,
         memoryTools: _recall != null,
         workingMemoryTool: _workingContext != null,
         wordingTool: _wordingHint != null,
-        sessionResumptionHandle: settings.enableSessionResumption
-            ? _resumptionHandle
-            : null,
+        sessionResumptionHandle: activeHandle,
       );
       _setupTimer = Timer(connectionTimeout, () {
         if (generation == _socketGeneration) _transportEnded('Live setup timed out');
@@ -492,6 +514,8 @@ class GeminiLiveService {
         _setupTimer?.cancel();
         _setupComplete = true;
         _reconnectAttempt = 0;
+        _resumptionFailures = 0;
+        _attemptedWithResumptionHandle = false;
         _setState(
           GeminiLiveConnectionState.connected,
           detail: _reconnectCount > 0
@@ -502,6 +526,7 @@ class GeminiLiveService {
         _checkpointReady = event.resumable && event.newHandle != null;
         if (_checkpointReady) {
           _resumptionHandle = event.newHandle;
+          _resumptionFailures = 0;
           if (_reconnectingFromGoAway) _handoffWhenReady();
         }
       } else if (event is GeminiLiveGoAwayEvent) {
@@ -579,8 +604,20 @@ class GeminiLiveService {
 
   void _transportEnded(String reason) {
     if (_manualDisconnect) return;
+    final failedBeforeSetup = !_setupComplete;
     _socketGeneration++;
     _setupComplete = false;
+    if (failedBeforeSetup &&
+        _attemptedWithResumptionHandle &&
+        _resumptionHandle != null) {
+      _resumptionFailures += 1;
+      if (_resumptionFailures >= 2) {
+        // Clear a repeatedly rejected/expired handle so subsequent reconnects can open a fresh session.
+        _resumptionHandle = null;
+        _resumptionFailures = 0;
+      }
+    }
+    _attemptedWithResumptionHandle = false;
     unawaited(_closeSocketOnly());
     if (_reconnectingFromGoAway) {
       _handoff();

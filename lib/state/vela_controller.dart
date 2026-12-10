@@ -218,6 +218,12 @@ class VelaController extends ChangeNotifier {
   Stream<MemoryPulseEvent> get pulseEvents => _pulseController.stream;
 
   bool get isDemoMode => _callSettings.isDemoModeEffective;
+  bool get supportsVoiceReplay => _speechSynthesizer.isSupported;
+  bool get canReconnectLive =>
+      _isSessionActive &&
+      !isDemoMode &&
+      _closingSession == null &&
+      _liveService.state == GeminiLiveConnectionState.failed;
   String get storageBackendLabel => _storage.storageBackendLabel;
 
   List<MemoryItem> get pinnedMemories =>
@@ -480,6 +486,25 @@ class VelaController extends ChangeNotifier {
     }
   }
 
+  /// Manually retries the Gemini Live connection without losing the active call.
+  Future<void> reconnectLiveSession() async {
+    if (!canReconnectLive || _isDisposed) return;
+    final session = _sessionId;
+    bool current() =>
+        !_isDisposed &&
+        _isSessionActive &&
+        _closingSession == null &&
+        session == _sessionId;
+    _lastError = null;
+    _orbState = OrbState.reconnecting;
+    _connectionBanner = '正在重新连接 ${_callSettings.normalizedHost}...';
+    _safeNotify();
+    await _liveService.reconnect(dropResumptionHandle: true);
+    if (current() && !_isTextInputMode && _micSub == null) {
+      await _attachMicrophoneToLive();
+    }
+  }
+
   List<TranscriptTurn> get _memoryTurns {
     if (_interruptedTurnIds.isEmpty) return _currentTranscript;
     // Preserve the break in the dialogue so a later short answer cannot attach
@@ -614,6 +639,7 @@ class VelaController extends ChangeNotifier {
           case GeminiLiveConnectionState.connecting:
             _orbState = OrbState.connecting;
           case GeminiLiveConnectionState.connected:
+            _lastError = null;
             _orbState = OrbState.listening;
             if (event.reconnectCount > 0) {
               _emitPulse(
@@ -637,6 +663,7 @@ class VelaController extends ChangeNotifier {
         _safeNotify();
 
       case GeminiLiveSetupCompleteEvent():
+        _lastError = null;
         if (_reconnectCount > 0) {
           _advanceVoiceTurn();
           _finalizeStreamingTurns(interrupted: true);

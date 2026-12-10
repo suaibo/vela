@@ -284,13 +284,110 @@ class _SettingsScreenState extends State<SettingsScreen>
                 _buildConnectionCard(context, c, s, p),
                 const SizedBox(height: 18),
                 if (c.supportsServiceSettings) ...[
-                  ListTile(
-                    title: const Text('个人记忆服务'),
-                    subtitle: Text(c.personalServiceUrl.isEmpty ? '未连接' : c.personalServiceUrl),
-                    trailing: const Icon(Icons.chevron_right),
+                  TactilePress(
                     onTap: () => showDialog<void>(
                       context: context,
                       builder: (_) => _PersonalServiceDialog(controller: c),
+                    ),
+                    child: VelaSurfaceCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 16,
+                      ),
+                      borderRadius: VelaRadius.module,
+                      borderColor: c.personalServiceUrl.isNotEmpty
+                          ? p.jade.withValues(alpha: 0.35)
+                          : p.borderSubtle,
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: c.personalServiceUrl.isNotEmpty
+                                  ? p.jade.withValues(alpha: 0.14)
+                                  : p.surface2,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: c.personalServiceUrl.isNotEmpty
+                                    ? p.jade.withValues(alpha: 0.4)
+                                    : p.borderSubtle,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              PhosphorIconsRegular.cloudCheck,
+                              size: 19,
+                              color: c.personalServiceUrl.isNotEmpty
+                                  ? p.jade
+                                  : p.inkMuted,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      '个人记忆服务',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: c.personalServiceUrl.isNotEmpty
+                                            ? p.jade.withValues(alpha: 0.14)
+                                            : p.surface2,
+                                        borderRadius: BorderRadius.circular(
+                                          VelaRadius.pill,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        c.personalServiceUrl.isNotEmpty
+                                            ? '已连接'
+                                            : '未连接',
+                                        style: VelaTheme.mono(
+                                          color: c.personalServiceUrl.isNotEmpty
+                                              ? p.jade
+                                              : p.inkMuted,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  c.personalServiceUrl.isEmpty
+                                      ? '连接 Windows 主机同步个人记忆、词单与复习'
+                                      : c.personalServiceUrl,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(color: p.inkSecondary),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            PhosphorIconsRegular.caretRight,
+                            size: 18,
+                            color: p.inkMuted,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 18),
