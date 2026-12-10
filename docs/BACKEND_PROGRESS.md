@@ -1,5 +1,7 @@
 # Vela 后端推进记录
 
+**前端联调 · 运维诊断。** 原来三个异常场景留下 0 条应用请求诊断。`backend/eval/private_diagnostics.py` 复测 401、404、503 各产生一条，只含受限 method、路由模板、状态码、耗时；路径实参、查询、令牌和正文均未进入这类日志。正常请求仅在达到 2 秒时记录。4,800 个词条背景下，预热后 25 次详情页三路并发读取（共 75 个本机 HTTP 请求），整页 p50 21.5 ms、p95 26.1 ms、最大 57.2 ms。未测远程网络和多用户负载；单人 V1 暂保留按请求连接。配置仍是本机回环端口或私网 Serve，公网入口限流与告警在实际选定入口后配置。[OWASP 日志指南](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) · [Psycopg 连接池](https://www.psycopg.org/psycopg3/docs/advanced/pool.html)
+
 **前端联调 · 跨设备通话和打卡。** 历史与每日接口原均返回 404。现在手机重复挂断、桌面读取测试中，三通回执各出现一次；同一时间的两通能跨页取全。带实测时间的旧新混合样例在上海日期下计 3 轮、已知 20 秒、1 通缺时长，确认连续两天达标。`backend/eval/cross_device_progress.py`、`receipt_upgrade.py`、`readiness.py`、`archive_restore.py` 通过。跨午夜整通归结束日；页面对接前，现有客户端只会提供轮数和发言时间。
 
 **前端联调 · 原句删除。** 同样是手机修订后电脑持旧 revision 删除，原来返回 204 且原句消失，现返回 409，修订后原句仍可读取；携带最新版本返回 204。`backend/eval/vocab_examples.py` 的删除、编辑和归属全组通过。旧客户端无条件删除保持兼容。

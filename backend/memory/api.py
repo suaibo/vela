@@ -2,7 +2,10 @@
 from datetime import datetime, timezone
 import hashlib
 import hmac
+import json
+import logging
 import os
+from time import monotonic
 from typing import Annotated, Literal
 from urllib.error import URLError
 from uuid import UUID
@@ -43,9 +46,23 @@ app.add_middleware(CORSMiddleware, allow_origin_regex=r"http://(?:localhost|127\
                    expose_headers=["Location", "ETag", "Vela-Submission-SHA256"])
 
 
+request_log = logging.getLogger("vela.request")
+
+
 @app.middleware("http")
 async def private_response(request, call_next):
-    response = await call_next(request)
+    started = monotonic()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+    finally:
+        latency = round((monotonic() - started) * 1000)
+        if status >= 400 or latency >= 2000:
+            route = getattr(request.scope.get("route"), "path", "unmatched")
+            method = request.method if request.method in {"GET","POST","PUT","DELETE","PATCH","OPTIONS","HEAD"} else "OTHER"
+            request_log.warning(json.dumps({"method": method, "route": route,
+                                            "status": status, "latency_ms": latency}))
     response.headers["Cache-Control"] = "no-store"
     return response
 
