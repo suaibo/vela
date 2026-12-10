@@ -107,6 +107,12 @@ class VelaController extends ChangeNotifier {
   bool _isFinalizingSession = false;
 
   List<MemoryItem> _memories = <MemoryItem>[];
+  List<PersonalFact> _personalFacts = <PersonalFact>[];
+  String? _factsNextCursor;
+  bool _factsLoaded = false;
+  bool _isLoadingFacts = false;
+  bool _includeWithdrawnFacts = false;
+  String? _factsError;
   List<VocabItem> _vocab = <VocabItem>[];
   List<VocabItem> _sharedVocab = [];
   bool get _usesSharedVocab => _memoryBackend.enabled && !isDemoMode;
@@ -152,6 +158,13 @@ class VelaController extends ChangeNotifier {
   bool get isFinalizingSession => _isFinalizingSession;
 
   List<MemoryItem> get memories => List<MemoryItem>.unmodifiable(_memories);
+  List<PersonalFact> get personalFacts =>
+      List<PersonalFact>.unmodifiable(_personalFacts);
+  bool get hasLoadedFacts => _factsLoaded;
+  bool get isLoadingFacts => _isLoadingFacts;
+  bool get hasMoreFacts => _factsNextCursor != null;
+  bool get includeWithdrawnFacts => _includeWithdrawnFacts;
+  String? get factsError => _factsError;
   List<VocabItem> get vocab => List<VocabItem>.unmodifiable(_usesSharedVocab ? _sharedVocab : _vocab);
   List<NativePolishCard> get polishCards =>
       List<NativePolishCard>.unmodifiable(_polishCards);
@@ -1192,6 +1205,9 @@ class VelaController extends ChangeNotifier {
           }
           if (savedOnBackend > 0) {
             _emitPulse(kind: MemoryPulseKind.memorySaved, title: '已保存 $savedOnBackend 条记忆', subtitle: '个人记忆库');
+            if (_factsLoaded) {
+              unawaited(refreshPersonalFacts(silent: true));
+            }
           }
           await _refreshSharedVocab();
         } catch (_) {
@@ -1444,6 +1460,154 @@ class VelaController extends ChangeNotifier {
     _safeNotify();
   }
 
+  // --- Personal Service Facts CRUD (/v1/facts) ---
+
+  Future<void> refreshPersonalFacts({
+    bool? includeWithdrawn,
+    bool silent = false,
+  }) async {
+    if (!_usesSharedVocab) return;
+    if (includeWithdrawn != null) {
+      _includeWithdrawnFacts = includeWithdrawn;
+    }
+    final backend = _memoryBackend;
+    final include = _includeWithdrawnFacts;
+    if (!silent) {
+      _isLoadingFacts = true;
+      _factsError = null;
+      _safeNotify();
+    }
+    try {
+      final page = await backend.listFacts(
+        limit: 25,
+        includeWithdrawn: include,
+      );
+      if (backend != _memoryBackend || _isDisposed) return;
+      _personalFacts = page.items;
+      _factsNextCursor = page.next;
+      _factsLoaded = true;
+      _factsError = null;
+    } catch (error) {
+      if (backend != _memoryBackend || _isDisposed) return;
+      if (!silent) {
+        _factsError = MemoryHttpException.describeError(
+          error,
+          fallback: '无法读取个人记忆列表，请检查个人服务连接。',
+        );
+      }
+    } finally {
+      if (backend == _memoryBackend && !silent) {
+        _isLoadingFacts = false;
+      }
+      _safeNotify();
+    }
+  }
+
+  Future<void> loadMorePersonalFacts() async {
+    final cursor = _factsNextCursor;
+    if (!_usesSharedVocab || _isLoadingFacts || cursor == null) return;
+    final backend = _memoryBackend;
+    _isLoadingFacts = true;
+    _factsError = null;
+    _safeNotify();
+    try {
+      final page = await backend.listFacts(
+        limit: 25,
+        after: cursor,
+        includeWithdrawn: _includeWithdrawnFacts,
+      );
+      if (backend != _memoryBackend || _isDisposed) return;
+      final seen = {for (final f in _personalFacts) f.key};
+      final merged = [
+        ..._personalFacts,
+        for (final f in page.items)
+          if (seen.add(f.key)) f,
+      ];
+      _personalFacts = merged;
+      _factsNextCursor = page.next;
+      _factsLoaded = true;
+    } catch (error) {
+      if (backend != _memoryBackend || _isDisposed) return;
+      _factsError = MemoryHttpException.describeError(
+        error,
+        fallback: '加载更多记忆失败，请稍后重试。',
+      );
+    } finally {
+      if (backend == _memoryBackend) {
+        _isLoadingFacts = false;
+      }
+      _safeNotify();
+    }
+  }
+
+  Future<PersonalFact> loadPersonalFactDetail(String ref) {
+    if (!_usesSharedVocab) {
+      return Future<PersonalFact>.error(StateError('当前未连接个人记忆服务。'));
+    }
+    return _memoryBackend.getFact(ref);
+  }
+
+  Future<PersonalFactPage> loadPersonalFactHistory(
+    String ref, {
+    int limit = 25,
+    DateTime? before,
+  }) {
+    if (!_usesSharedVocab) {
+      return Future<PersonalFactPage>.error(StateError('当前未连接个人记忆服务。'));
+    }
+    return _memoryBackend.factHistory(ref, limit: limit, before: before);
+  }
+
+  Future<PersonalFact> patchPersonalFact(
+    String ref, {
+    required String? value,
+    required String ifMatch,
+  }) async {
+    if (!_usesSharedVocab) {
+      throw StateError('当前未连接个人记忆服务。');
+    }
+    final updated = await _memoryBackend.patchFact(
+      ref,
+      value: value,
+      ifMatch: ifMatch,
+    );
+    if (_isDisposed) return updated;
+    if (updated.isWithdrawn && !_includeWithdrawnFacts) {
+      _personalFacts = _personalFacts
+          .where((f) => f.key != updated.key && f.version != ref)
+          .toList();
+    } else {
+      final idx = _personalFacts.indexWhere(
+        (f) => f.key == updated.key || f.version == ref,
+      );
+      if (idx >= 0) {
+        final next = List<PersonalFact>.from(_personalFacts);
+        next[idx] = updated;
+        _personalFacts = next;
+      } else {
+        _personalFacts = [updated, ..._personalFacts];
+      }
+    }
+    _safeNotify();
+    return updated;
+  }
+
+  Future<void> deletePersonalFact(
+    String ref, {
+    required String ifMatch,
+    String? factKey,
+  }) async {
+    if (!_usesSharedVocab) {
+      throw StateError('当前未连接个人记忆服务。');
+    }
+    await _memoryBackend.deleteFact(ref, ifMatch: ifMatch);
+    if (_isDisposed) return;
+    _personalFacts = _personalFacts
+        .where((f) => f.version != ref && (factKey == null || f.key != factKey))
+        .toList();
+    _safeNotify();
+  }
+
   // --- Vocabulary CRUD ---
 
   Future<void> _refreshSharedVocab() async {
@@ -1584,6 +1748,10 @@ class VelaController extends ChangeNotifier {
       _useBackend = false;
       _sessionVocab = const [];
       _sharedVocab = [];
+      _personalFacts = <PersonalFact>[];
+      _factsNextCursor = null;
+      _factsLoaded = false;
+      _factsError = null;
       _safeNotify();
       if (_usesSharedVocab) {
         await _refreshSharedVocab();

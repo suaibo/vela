@@ -91,14 +91,21 @@ class _ActiveContextSheet extends StatelessWidget {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    _TelemetryChip(
-                      label: 'PINNED ${controller.pinnedMemories.length}',
-                      color: p.accent,
-                    ),
-                    _TelemetryChip(
-                      label: 'MEMORIES ${controller.memories.length}',
-                      color: p.cyan,
-                    ),
+                    if (controller.usesPersonalService)
+                      _TelemetryChip(
+                        label: 'CLOUD FACTS ${controller.personalFacts.length}',
+                        color: p.cyan,
+                      )
+                    else ...[
+                      _TelemetryChip(
+                        label: 'PINNED ${controller.pinnedMemories.length}',
+                        color: p.accent,
+                      ),
+                      _TelemetryChip(
+                        label: 'MEMORIES ${controller.memories.length}',
+                        color: p.cyan,
+                      ),
+                    ],
                     _TelemetryChip(
                       label: 'ACTIVE VOCAB ${controller.activeTodayVocab.length}',
                       color: p.jade,
