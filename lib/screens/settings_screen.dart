@@ -527,7 +527,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               const SizedBox(width: 10),
               Expanded(
                 child: _ModeOptionTile(
-                  title: 'Gemini Live API',
+                  title: 'Gemini Live',
                   subtitle: '实时语音',
                   selected: !s.preferDemoMode,
                   onTap: () =>

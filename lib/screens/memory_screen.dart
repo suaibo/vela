@@ -425,120 +425,131 @@ class _MemoryHeroCard extends StatelessWidget {
     return VelaSurfaceCard(
       padding: EdgeInsets.all(isDesktop ? 24 : 18),
       borderColor: p.borderHighlight,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '长期记忆',
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: cloud ? p.accentSoft : p.surface2,
+                            borderRadius: BorderRadius.circular(
+                              VelaRadius.pill,
+                            ),
+                            border: Border.all(
+                              color: cloud
+                                  ? p.cyan.withValues(alpha: 0.45)
+                                  : p.borderSubtle,
+                            ),
+                          ),
+                          child: Text(
+                            storageBadge,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: VelaTheme.mono(
+                              color: cloud ? p.cyan : p.inkSecondary,
+                              fontSize: 10,
+                              fontWeight: cloud
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
                     Text(
-                      '长期记忆',
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: cloud ? p.accentSoft : p.surface2,
-                          borderRadius: BorderRadius.circular(VelaRadius.pill),
-                          border: Border.all(
-                            color: cloud
-                                ? p.cyan.withValues(alpha: 0.45)
-                                : p.borderSubtle,
-                          ),
-                        ),
-                        child: Text(
-                          storageBadge,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: VelaTheme.mono(
-                            color: cloud ? p.cyan : p.inkSecondary,
-                            fontSize: 10,
-                            fontWeight: cloud ? FontWeight.w600 : FontWeight.w500,
-                          ),
-                        ),
-                      ),
+                      cloud
+                          ? '${controller.personalFacts.length} 条云端事实 · 跨端同步'
+                          : '${controller.memories.length} 条记忆 · ${controller.pinnedMemories.length} 条置顶',
+                      style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  cloud
-                      ? '${controller.personalFacts.length} 条云端事实 · 跨端同步'
-                      : '${controller.memories.length} 条记忆 · ${controller.pinnedMemories.length} 条置顶',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    if (cloud)
-                      VelaButton(
-                        label: '刷新云端事实',
-                        icon: PhosphorIconsRegular.arrowsClockwise,
-                        variant: VelaButtonVariant.primary,
-                        compact: true,
-                        loading: controller.isLoadingFacts,
-                        onPressed: onRefreshFacts,
-                      )
-                    else
-                      VelaButton(
-                        label: 'Add Memory',
-                        icon: PhosphorIconsRegular.plus,
-                        variant: VelaButtonVariant.primary,
-                        compact: true,
-                        onPressed: onAddMemory,
-                      ),
-                    VelaButton(
-                      label: 'Inspect Active Prompt',
-                      icon: PhosphorIconsRegular.terminalWindow,
-                      variant: VelaButtonVariant.secondary,
-                      compact: true,
-                      onPressed: onInspectPrompt,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 14),
-          Container(
-            key: const ValueKey<String>('memory_constellation_medallion'),
-            width: isDesktop ? 132 : 88,
-            height: isDesktop ? 132 : 88,
-            decoration: BoxDecoration(
-              color: const Color(0xFF0B0E17),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: p.isDark
-                    ? const Color(0x28FFFFFF)
-                    : const Color(0xFF1D2333),
-                width: 1.2,
               ),
-              boxShadow: p.isDark
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: const Color(0xFF090A0F).withValues(alpha: 0.14),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-            ),
-            alignment: Alignment.center,
-            child: VelaSafeLottie(
-              assetPath: VelaAnimations.memoryPulse,
-              width: isDesktop ? 116 : 78,
-              height: isDesktop ? 116 : 78,
-            ),
+              const SizedBox(width: 14),
+              Container(
+                key: const ValueKey<String>('memory_constellation_medallion'),
+                width: isDesktop ? 116 : 78,
+                height: isDesktop ? 116 : 78,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0B0E17),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: p.isDark
+                        ? const Color(0x28FFFFFF)
+                        : const Color(0xFF1D2333),
+                    width: 1.2,
+                  ),
+                  boxShadow: p.isDark
+                      ? null
+                      : [
+                          BoxShadow(
+                            color: const Color(0xFF090A0F).withValues(
+                              alpha: 0.14,
+                            ),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                ),
+                alignment: Alignment.center,
+                child: VelaSafeLottie(
+                  assetPath: VelaAnimations.memoryPulse,
+                  width: isDesktop ? 100 : 68,
+                  height: isDesktop ? 100 : 68,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              if (cloud)
+                VelaButton(
+                  label: '刷新云端事实',
+                  icon: PhosphorIconsRegular.arrowsClockwise,
+                  variant: VelaButtonVariant.primary,
+                  compact: true,
+                  loading: controller.isLoadingFacts,
+                  onPressed: onRefreshFacts,
+                )
+              else
+                VelaButton(
+                  label: 'Add Memory',
+                  icon: PhosphorIconsRegular.plus,
+                  variant: VelaButtonVariant.primary,
+                  compact: true,
+                  onPressed: onAddMemory,
+                ),
+              VelaButton(
+                label: 'Inspect Active Prompt',
+                icon: PhosphorIconsRegular.terminalWindow,
+                variant: VelaButtonVariant.secondary,
+                compact: true,
+                onPressed: onInspectPrompt,
+              ),
+            ],
           ),
         ],
       ),

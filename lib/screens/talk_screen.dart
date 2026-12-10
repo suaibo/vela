@@ -495,7 +495,12 @@ class _TalkScreenState extends State<TalkScreen> {
     final statusColor = c.isSessionActive
         ? (c.orbState == OrbState.reconnecting ? p.vermilion : p.jade)
         : (c.isDemoMode ? p.cyan : p.accent);
-    final modeText = c.isDemoMode ? 'Studio Demo' : 'Live · Continuous';
+    final compactHeader = MediaQuery.sizeOf(context).width < 430;
+    final modeText = c.isSessionActive && c.orbState == OrbState.reconnecting
+        ? '重连中'
+        : (c.isDemoMode
+              ? (compactHeader ? 'Demo' : 'Studio Demo')
+              : (compactHeader ? 'Live' : 'Live · Continuous'));
 
     return Row(
       children: [
@@ -576,7 +581,7 @@ class _TalkScreenState extends State<TalkScreen> {
             ),
           ),
         ),
-        const SizedBox(width: 4),
+        const SizedBox(width: 2),
         VelaIconButton(
           key: const ValueKey<String>('talk_speaker_toggle'),
           icon: c.isSpeakerMuted
@@ -588,7 +593,6 @@ class _TalkScreenState extends State<TalkScreen> {
           activeColor: p.vermilion,
           onPressed: c.toggleSpeakerMute,
         ),
-        const SizedBox(width: 2),
         VelaIconButton(
           icon: PhosphorIconsRegular.listBullets,
           tooltip: '对话记录',
@@ -596,7 +600,6 @@ class _TalkScreenState extends State<TalkScreen> {
           active: _showTranscript,
           onPressed: () => setState(() => _showTranscript = !_showTranscript),
         ),
-        const SizedBox(width: 2),
         VelaIconButton(
           icon: PhosphorIconsRegular.sparkle,
           tooltip: '地道表达',
@@ -605,7 +608,6 @@ class _TalkScreenState extends State<TalkScreen> {
           badgeCount: c.polishCards.length,
           onPressed: () => showNativePolishDrawer(context, controller: c),
         ),
-        const SizedBox(width: 2),
         VelaIconButton(
           icon: PhosphorIconsRegular.terminalWindow,
           tooltip: 'System Instruction',
