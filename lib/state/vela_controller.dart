@@ -1246,16 +1246,20 @@ class VelaController extends ChangeNotifier {
               unawaited(refreshPersonalFacts(silent: true));
             }
           }
-          await _refreshSharedVocab();
-          try {
-            sessionBorrowed = await _memoryBackend.listPendingBorrowed(
-              sessionId: sessionId,
-            );
-            if (_borrowedLoaded) {
-              unawaited(refreshPendingBorrowed(silent: true));
+          if (_sharedVocab.isNotEmpty || _sessionVocab.isNotEmpty) {
+            await _refreshSharedVocab();
+          }
+          if (transcriptSnapshot.any((turn) => !turn.isUser)) {
+            try {
+              sessionBorrowed = await _memoryBackend.listPendingBorrowed(
+                sessionId: sessionId,
+              );
+              if (_borrowedLoaded) {
+                unawaited(refreshPendingBorrowed(silent: true));
+              }
+            } catch (_) {
+              // Borrowed-phrase lookup is best-effort after the session receipt commits.
             }
-          } catch (_) {
-            // Borrowed-phrase lookup is best-effort after the session receipt commits.
           }
         } catch (_) {
           _lastError = '本次后端记忆未确认保存，请检查个人记忆服务。';
