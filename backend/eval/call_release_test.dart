@@ -1,0 +1,237 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:record/record.dart';
+import 'package:vela/data/vela_storage.dart';
+import 'package:vela/models/vela_models.dart';
+import 'package:vela/services/audio_engine.dart';
+import 'package:vela/services/gemini_live_service.dart';
+import 'package:vela/services/gemini_rest_service.dart';
+import 'package:vela/services/memory_backend.dart';
+import 'package:vela/state/vela_controller.dart';
+import 'package:vela/theme/vela_theme.dart';
+import 'package:vela/widgets/session_reflection_sheet.dart';
+
+class SilentPlayer implements VelaPcmPlayer {
+  @override
+  Future<void> dispose() async {}
+  @override
+  Future<void> enqueuePcm24k(Uint8List data) async {}
+  @override
+  Future<void> flush() async {}
+  @override
+  Future<void> interrupt() async {}
+  @override
+  Future<void> unlock() async {}
+  @override
+  Stream<double> get outputAmplitudeStream => const Stream.empty();
+}
+
+class DeferredRecorder implements AudioRecorder {
+  final requested = Completer<void>();
+  final permission = Completer<bool>();
+  final samples = StreamController<Uint8List>.broadcast();
+  bool active = false;
+  @override
+  Future<bool> hasPermission({bool request = true}) {
+    requested.complete();
+    return permission.future;
+  }
+
+  @override
+  Future<Stream<Uint8List>> startStream(RecordConfig config) async {
+    active = true;
+    return samples.stream;
+  }
+
+  @override
+  Future<bool> isRecording() async => active;
+  @override
+  Future<String?> stop() async {
+    active = false;
+    return null;
+  }
+
+  @override
+  Future<void> dispose() async {
+    await samples.close();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class LocalLive extends GeminiLiveService {
+  @override
+  Future<void> connect({
+    required AppSettings settings,
+    required String systemInstruction,
+    String? initialResumptionHandle,
+    Future<Map<String, dynamic>> Function(String)? recall,
+    FutureOr<Map<String, dynamic>> Function(String)? workingContext,
+    Future<String?> Function()? clarifyName,
+    Future<Map<String, dynamic>> Function()? wordingHint,
+  }) async {}
+}
+
+class InterruptedEpisodeStorage extends InMemoryVelaStorage {
+  bool failFinalWrite = false;
+  @override
+  Future<void> upsertEpisode(ConversationEpisode episode) async {
+    if (failFinalWrite && episode.id.startsWith('ep_') && episode.pendingMemoryDigest.isEmpty) {
+      throw StateError('Simulated local write failure after remote confirmation');
+    }
+    await super.upsertEpisode(episode);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  Future<VelaController> open({
+    AudioRecorder? recorder,
+    VelaStorage? storage,
+    required List<String> saves,
+  }) async {
+    final c = VelaController(
+      storage: storage ?? InMemoryVelaStorage(),
+      liveService: LocalLive(),
+      audioEngine: VelaAudioEngine(player: SilentPlayer(), recorder: recorder),
+      memoryBackend: MemoryBackend(
+        baseUrl: 'http://localhost',
+        token: 'test',
+        client: MockClient((r) async {
+          if (r.method == 'PUT' && r.url.path.startsWith('/v1/sessions/')) {
+            saves.add(r.body);
+            return http.Response('{"saved":1,"limited_turns":0}', 200);
+          }
+          return http.Response('{"items":[],"status":"unknown","next":null}', 200);
+        }),
+      ),
+      restService: GeminiRestService(
+        client: MockClient(
+          (r) async => http.Response(
+            jsonEncode({
+              'candidates': [
+                {
+                  'content': {
+                    'parts': [
+                      {'text': '[]'},
+                    ],
+                  },
+                },
+              ],
+            }),
+            200,
+          ),
+        ),
+      ),
+    );
+    await c.initialize();
+    await c.updateSettings(c.settings.copyWith(apiKey: 'synthetic', preferDemoMode: false));
+    return c;
+  }
+
+  test('compare stable Live vs switching to Demo before hang-up', () async {
+    for (final change in [false, true]) {
+      final saves = <String>[];
+      final c = await open(saves: saves);
+      await c.startSession(voiceEnabled: false, playGreeting: false);
+      await c.sendUserMessage('Juno lives in Cork.');
+      if (change) await c.updateSettings(c.settings.copyWith(preferDemoMode: true));
+      final result = (await c.endSession())!;
+      debugPrint(
+        'changeMode=$change PUTs=${saves.length} receipt=${result.episode.memoriesExtractedCount} localItems=${result.extractedMemories.length} demoEpisode=${result.episode.id.startsWith("demo_")}',
+      );
+      c.dispose();
+      expect(saves.length, 1, reason: 'A call started in Live must be submitted exactly once');
+      expect(result.episode.id.startsWith('demo_'), isFalse);
+    }
+  });
+  test('hang up during the system microphone permission prompt', () async {
+    final recorder = DeferredRecorder();
+    final c = await open(recorder: recorder, saves: []);
+    final starting = c.startSession(playGreeting: false);
+    await recorder.requested.future.timeout(const Duration(seconds: 3));
+    await c.endSession();
+    recorder.permission.complete(true);
+    await starting;
+    debugPrint(
+      'afterHangup: callActive=${c.isSessionActive} nativeRecordingStarted=${recorder.active}',
+    );
+    final active = recorder.active;
+    c.dispose();
+    expect(active, isFalse, reason: 'A late permission result must not restart capture');
+  });
+  testWidgets('render the close-out sheet for a confirmed server save', (t) async {
+    final c = VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: SilentPlayer()),
+    );
+    final bundle = SessionReflectionBundle(
+      episode: ConversationEpisode(
+        id: 'ep_audit',
+        title: 'Call',
+        summary: '',
+        moodTag: '',
+        startedAt: DateTime.utc(2026),
+        durationSeconds: 60,
+        turnCount: 2,
+        memoriesExtractedCount: 1,
+        polishCardsCount: 0,
+      ),
+      extractedMemories: const [],
+      generatedPolishCards: const [],
+      vocabHits: const [],
+      floorNewlyMet: false,
+    );
+    await t.pumpWidget(
+      MaterialApp(
+        theme: VelaTheme.dark(),
+        home: Builder(
+          builder: (ctx) => Scaffold(
+            body: TextButton(
+              onPressed: () => showSessionReflectionSheet(ctx, controller: c, bundle: bundle),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('open'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('MEMORIES'), findsOneWidget);
+    debugPrint(
+      'widget: confirmed=1 displayedPlus0=${find.text("+0").evaluate().length} displayedPlus1=${find.text("+1").evaluate().length}',
+    );
+    final displayedCorrectCount = find.text('+1').evaluate().length;
+    await t.pumpWidget(const SizedBox.shrink());
+    c.dispose();
+    expect(displayedCorrectCount, 1);
+  });
+  test('release finalizing state if the final local episode write fails', () async {
+    final storage = InterruptedEpisodeStorage();
+    final saves = <String>[];
+    final c = await open(storage: storage, saves: saves);
+    addTearDown(c.dispose);
+    await c.startSession(voiceEnabled: false, playGreeting: false);
+    await c.sendUserMessage('Juno lives in Cork.');
+    storage.failFinalWrite = true;
+    try {
+      await c.endSession();
+    } on StateError {
+      // A storage error and the state of the UI are separate observations.
+    }
+    final episode = (await storage.loadEpisodes()).singleWhere((e) => e.id.startsWith('ep_'));
+    expect(saves, hasLength(1));
+    debugPrint(
+      'local write failure: confirmed remote writes=${saves.length} pendingDigest=${episode.pendingMemoryDigest.isNotEmpty} finalizing=${c.isFinalizingSession}',
+    );
+    expect(c.isFinalizingSession, isFalse);
+  });
+}
