@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../models/vela_models.dart';
+import '../services/memory_backend.dart';
 import '../state/vela_controller.dart';
 import '../theme/vela_theme.dart';
 import 'native_polish_drawer.dart';
@@ -27,7 +29,7 @@ Future<void> showSessionReflectionSheet(
   );
 }
 
-class _SessionReflectionSheet extends StatelessWidget {
+class _SessionReflectionSheet extends StatefulWidget {
   const _SessionReflectionSheet({
     required this.controller,
     required this.bundle,
@@ -36,16 +38,92 @@ class _SessionReflectionSheet extends StatelessWidget {
   final VelaController controller;
   final SessionReflectionBundle bundle;
 
+  @override
+  State<_SessionReflectionSheet> createState() =>
+      _SessionReflectionSheetState();
+}
+
+class _SessionReflectionSheetState extends State<_SessionReflectionSheet> {
+  late List<BorrowedPhrase> _borrowed;
+  final Set<String> _busyOfferIds = <String>{};
+  final List<String> _acceptedTerms = <String>[];
+  String? _borrowError;
+
+  @override
+  void initState() {
+    super.initState();
+    _borrowed = List<BorrowedPhrase>.of(widget.bundle.borrowedPhrases);
+  }
+
   String _formatDuration(int seconds) {
     final m = seconds ~/ 60;
     final s = seconds % 60;
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
+  Future<void> _acceptBorrowed(BorrowedPhrase offer) async {
+    if (_busyOfferIds.contains(offer.id)) return;
+    setState(() {
+      _busyOfferIds.add(offer.id);
+      _borrowError = null;
+    });
+    try {
+      final term = await widget.controller.acceptBorrowedPhrase(offer.id);
+      if (!mounted) return;
+      setState(() {
+        _borrowed = _borrowed.where((item) => item.id != offer.id).toList();
+        if (!_acceptedTerms.contains(term)) {
+          _acceptedTerms.add(term);
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _borrowError = MemoryHttpException.describeError(
+          error,
+          fallback: '收入词单失败，请稍后重试。',
+        );
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _busyOfferIds.remove(offer.id));
+      }
+    }
+  }
+
+  Future<void> _dismissBorrowed(BorrowedPhrase offer) async {
+    if (_busyOfferIds.contains(offer.id)) return;
+    setState(() {
+      _busyOfferIds.add(offer.id);
+      _borrowError = null;
+    });
+    try {
+      await widget.controller.dismissBorrowedPhrase(offer.id);
+      if (!mounted) return;
+      setState(() {
+        _borrowed = _borrowed.where((item) => item.id != offer.id).toList();
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _borrowError = MemoryHttpException.describeError(
+          error,
+          fallback: '忽略表达失败，请稍后重试。',
+        );
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _busyOfferIds.remove(offer.id));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.vela;
     final maxH = MediaQuery.sizeOf(context).height * 0.86;
+    final controller = widget.controller;
+    final bundle = widget.bundle;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 24, 12, 12),
@@ -240,6 +318,99 @@ class _SessionReflectionSheet extends StatelessWidget {
                             );
                           }).toList(),
                         ),
+                      ],
+                      if (_borrowed.isNotEmpty || _acceptedTerms.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        Text(
+                          'BORROWED PHRASES · 搭子提供',
+                          style: VelaTheme.mono(
+                            color: p.accent,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        if (_borrowError != null) ...[
+                          Text(
+                            _borrowError!,
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(color: p.vermilion),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        ..._borrowed.map((offer) {
+                          final busy = _busyOfferIds.contains(offer.id);
+                          final showTerm =
+                              offer.term.trim().toLowerCase() !=
+                              offer.fragment.trim().toLowerCase();
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: VelaSurfaceCard(
+                              padding: const EdgeInsets.all(14),
+                              borderRadius: VelaRadius.module,
+                              color: p.surface2,
+                              borderColor: p.accent.withValues(alpha: 0.35),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    offer.fragment,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    showTerm
+                                        ? '搭子提供 · 归入词条 ${offer.term}'
+                                        : '搭子提供 · 仅确认后收入个人词单',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(color: p.inkMuted),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    children: [
+                                      VelaButton(
+                                        label: busy ? '处理中…' : '收入词单',
+                                        icon: PhosphorIconsRegular.plus,
+                                        variant: VelaButtonVariant.primary,
+                                        compact: true,
+                                        onPressed: busy
+                                            ? null
+                                            : () => _acceptBorrowed(offer),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      VelaButton(
+                                        label: '忽略',
+                                        variant: VelaButtonVariant.ghost,
+                                        compact: true,
+                                        onPressed: busy
+                                            ? null
+                                            : () => _dismissBorrowed(offer),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }),
+                        if (_acceptedTerms.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              '已收入词单：${_acceptedTerms.join('、')}',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: p.jade),
+                            ),
+                          ),
                       ],
                       if (bundle.extractedMemories.isNotEmpty) ...[
                         const SizedBox(height: 18),

@@ -12,6 +12,7 @@ import '../widgets/specular_glass.dart';
 import '../widgets/tactile_button.dart';
 import '../widgets/vela_lottie_orb.dart';
 import '../widgets/vocab_detail_sheet.dart';
+import '../widgets/vocab_review_sheet.dart';
 
 /// Page 3 — Vocab & Rhythm (语料与保底).
 /// Houses the Guilt-Free Floor Goal 7-day cadence chart, Today's Active Vocab
@@ -30,6 +31,95 @@ class VocabScreen extends StatefulWidget {
 
 class _VocabScreenState extends State<VocabScreen> {
   bool _onlySavedPolish = true;
+  final Set<String> _busyBorrowedIds = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_handleControllerChanged);
+    _ensurePendingBorrowed();
+  }
+
+  @override
+  void didUpdateWidget(covariant VocabScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_handleControllerChanged);
+      widget.controller.addListener(_handleControllerChanged);
+      _ensurePendingBorrowed();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_handleControllerChanged);
+    super.dispose();
+  }
+
+  void _handleControllerChanged() {
+    _ensurePendingBorrowed();
+  }
+
+  void _ensurePendingBorrowed() {
+    final c = widget.controller;
+    if (c.usesPersonalService && !c.hasLoadedBorrowed && !c.isLoadingBorrowed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final ctrl = widget.controller;
+        if (ctrl.usesPersonalService &&
+            !ctrl.hasLoadedBorrowed &&
+            !ctrl.isLoadingBorrowed) {
+          ctrl.refreshPendingBorrowed(silent: true);
+        }
+      });
+    }
+  }
+
+  Future<void> _acceptBorrowed(BorrowedPhrase offer) async {
+    if (_busyBorrowedIds.contains(offer.id)) return;
+    setState(() => _busyBorrowedIds.add(offer.id));
+    try {
+      final term = await widget.controller.acceptBorrowedPhrase(offer.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已将「$term」收入个人词单')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            MemoryHttpException.describeError(error, fallback: '收入词单失败，请稍后重试。'),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _busyBorrowedIds.remove(offer.id));
+      }
+    }
+  }
+
+  Future<void> _dismissBorrowed(BorrowedPhrase offer) async {
+    if (_busyBorrowedIds.contains(offer.id)) return;
+    setState(() => _busyBorrowedIds.add(offer.id));
+    try {
+      await widget.controller.dismissBorrowedPhrase(offer.id);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            MemoryHttpException.describeError(error, fallback: '忽略表达失败，请稍后重试。'),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _busyBorrowedIds.remove(offer.id));
+      }
+    }
+  }
 
   Future<void> _openAddVocabSheet() {
     return showModalBottomSheet<void>(
@@ -68,52 +158,175 @@ class _VocabScreenState extends State<VocabScreen> {
               children: [
                 // 1. Guilt-Free Floor Goal Hero Module
                 _FloorGoalCard(controller: c, isDesktop: isDesktop),
+                if (c.usesPersonalService && c.pendingBorrowed.isNotEmpty) ...[
+                  const SizedBox(height: 22),
+                  Row(
+                    children: [
+                      Text(
+                        '待收表达',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.accent.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(VelaRadius.pill),
+                          border: Border.all(
+                            color: p.accent.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Text(
+                          '${c.pendingBorrowed.length}',
+                          style: VelaTheme.mono(
+                            color: p.accent,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '通话中由搭子提供，确认后才会加入个人词单',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 12),
+                  ...c.pendingBorrowed.map((offer) {
+                    final busy = _busyBorrowedIds.contains(offer.id);
+                    final showTerm =
+                        offer.term.trim().toLowerCase() !=
+                        offer.fragment.trim().toLowerCase();
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: VelaSurfaceCard(
+                        padding: const EdgeInsets.all(14),
+                        borderRadius: VelaRadius.module,
+                        borderColor: p.accent.withValues(alpha: 0.35),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    offer.fragment,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium,
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    showTerm
+                                        ? '搭子提供 · 归入 ${offer.term}'
+                                        : '搭子提供',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(color: p.inkMuted),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            VelaButton(
+                              label: busy ? '…' : '收入词单',
+                              variant: VelaButtonVariant.primary,
+                              compact: true,
+                              onPressed:
+                                  busy ? null : () => _acceptBorrowed(offer),
+                            ),
+                            const SizedBox(width: 6),
+                            VelaButton(
+                              label: '忽略',
+                              variant: VelaButtonVariant.ghost,
+                              compact: true,
+                              onPressed:
+                                  busy ? null : () => _dismissBorrowed(offer),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                ],
                 const SizedBox(height: 26),
 
                 // 2. Active Vocab Section Header
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 10,
+                  runSpacing: 10,
                   children: [
-                    Text(
-                      '活跃词库',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: p.surface2,
-                        borderRadius: BorderRadius.circular(VelaRadius.pill),
-                        border: Border.all(color: p.borderSubtle),
-                      ),
-                      child: Text(
-                        '${c.activeTodayVocab.length}/${c.vocab.length}',
-                        style: VelaTheme.mono(
-                          color: p.cyan,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '活跃词库',
+                          style: Theme.of(context).textTheme.headlineSmall,
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.surface2,
+                            borderRadius: BorderRadius.circular(
+                              VelaRadius.pill,
+                            ),
+                            border: Border.all(color: p.borderSubtle),
+                          ),
+                          child: Text(
+                            '${c.activeTodayVocab.length}/${c.vocab.length}',
+                            style: VelaTheme.mono(
+                              color: p.cyan,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const Spacer(),
-                    if (c.usesPersonalService) ...[
-                      VelaIconButton(
-                        icon: PhosphorIconsRegular.arrowsClockwise,
-                        tooltip: '刷新个人词单',
-                        size: 34,
-                        onPressed: c.refreshSharedVocab,
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    VelaButton(
-                      label: 'Add Words',
-                      icon: PhosphorIconsRegular.plus,
-                      variant: VelaButtonVariant.primary,
-                      compact: true,
-                      onPressed: _openAddVocabSheet,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (c.usesPersonalService) ...[
+                          VelaIconButton(
+                            icon: PhosphorIconsRegular.arrowsClockwise,
+                            tooltip: '刷新个人词单',
+                            size: 34,
+                            onPressed: () {
+                              c.refreshSharedVocab();
+                              c.refreshPendingBorrowed();
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                          VelaButton(
+                            label: '开始复习',
+                            icon: PhosphorIconsRegular.cards,
+                            variant: VelaButtonVariant.secondary,
+                            compact: true,
+                            onPressed: () =>
+                                showVocabReviewSheet(context, controller: c),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        VelaButton(
+                          label: 'Add Words',
+                          icon: PhosphorIconsRegular.plus,
+                          variant: VelaButtonVariant.primary,
+                          compact: true,
+                          onPressed: _openAddVocabSheet,
+                        ),
+                      ],
                     ),
                   ],
                 ),

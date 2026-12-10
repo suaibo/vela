@@ -27,6 +27,7 @@ class SessionReflectionBundle {
     required this.generatedPolishCards,
     required this.vocabHits,
     required this.floorNewlyMet,
+    this.borrowedPhrases = const <BorrowedPhrase>[],
     this.localSaveIssue,
   });
 
@@ -35,6 +36,7 @@ class SessionReflectionBundle {
   final List<NativePolishCard> generatedPolishCards;
   final List<String> vocabHits;
   final bool floorNewlyMet;
+  final List<BorrowedPhrase> borrowedPhrases;
   final String? localSaveIssue;
 }
 
@@ -115,6 +117,9 @@ class VelaController extends ChangeNotifier {
   String? _factsError;
   List<VocabItem> _vocab = <VocabItem>[];
   List<VocabItem> _sharedVocab = [];
+  List<BorrowedPhrase> _pendingBorrowed = const <BorrowedPhrase>[];
+  bool _borrowedLoaded = false;
+  bool _isLoadingBorrowed = false;
   bool get _usesSharedVocab => _memoryBackend.enabled && !isDemoMode;
   bool get usesPersonalService => _usesSharedVocab;
   List<NativePolishCard> _polishCards = <NativePolishCard>[];
@@ -166,6 +171,10 @@ class VelaController extends ChangeNotifier {
   bool get includeWithdrawnFacts => _includeWithdrawnFacts;
   String? get factsError => _factsError;
   List<VocabItem> get vocab => List<VocabItem>.unmodifiable(_usesSharedVocab ? _sharedVocab : _vocab);
+  List<BorrowedPhrase> get pendingBorrowed =>
+      List<BorrowedPhrase>.unmodifiable(_pendingBorrowed);
+  bool get hasLoadedBorrowed => _borrowedLoaded;
+  bool get isLoadingBorrowed => _isLoadingBorrowed;
   List<NativePolishCard> get polishCards =>
       List<NativePolishCard>.unmodifiable(_polishCards);
   List<ConversationEpisode> get episodes =>
@@ -1172,6 +1181,7 @@ class VelaController extends ChangeNotifier {
     ConversationEpisode? pendingEpisode;
     List<MemoryItem> newMemories = const <MemoryItem>[];
     List<NativePolishCard> newPolishCards = const <NativePolishCard>[];
+    List<BorrowedPhrase> sessionBorrowed = const <BorrowedPhrase>[];
 
     if (isDemoMode) {
       newMemories = _demoEngine.extractDemoMemories(
@@ -1210,6 +1220,16 @@ class VelaController extends ChangeNotifier {
             }
           }
           await _refreshSharedVocab();
+          try {
+            sessionBorrowed = await _memoryBackend.listPendingBorrowed(
+              sessionId: sessionId,
+            );
+            if (_borrowedLoaded) {
+              unawaited(refreshPendingBorrowed(silent: true));
+            }
+          } catch (_) {
+            // Borrowed-phrase lookup is best-effort after the session receipt commits.
+          }
         } catch (_) {
           _lastError = '本次后端记忆未确认保存，请检查个人记忆服务。';
         }
@@ -1295,6 +1315,7 @@ class VelaController extends ChangeNotifier {
       generatedPolishCards: newPolishCards,
       vocabHits: vocabHits,
       floorNewlyMet: floorWasNewlyMet,
+      borrowedPhrases: sessionBorrowed,
       localSaveIssue: localSaveIssue,
     );
 
@@ -1679,6 +1700,77 @@ class VelaController extends ChangeNotifier {
     return _memoryBackend.deleteVocabExample(word, exampleId);
   }
 
+  Future<void> refreshPendingBorrowed({bool silent = false}) async {
+    if (!_usesSharedVocab) return;
+    final backend = _memoryBackend;
+    if (!silent) {
+      _isLoadingBorrowed = true;
+      _safeNotify();
+    }
+    try {
+      final items = await backend.listPendingBorrowed();
+      if (backend != _memoryBackend || _isDisposed) return;
+      _pendingBorrowed = items;
+      _borrowedLoaded = true;
+    } catch (_) {
+      // Non-blocking: vocab list remains usable even if pending offers fail to load.
+    } finally {
+      if (backend == _memoryBackend && !silent) {
+        _isLoadingBorrowed = false;
+      }
+      _safeNotify();
+    }
+  }
+
+  Future<String> acceptBorrowedPhrase(String offerId) async {
+    if (!_usesSharedVocab) {
+      throw StateError('当前未连接个人记忆服务。');
+    }
+    final term = await _memoryBackend.acceptBorrowed(offerId);
+    if (_isDisposed) return term;
+    _pendingBorrowed = _pendingBorrowed
+        .where((item) => item.id != offerId)
+        .toList(growable: false);
+    await _refreshSharedVocab();
+    return term;
+  }
+
+  Future<void> dismissBorrowedPhrase(String offerId) async {
+    if (!_usesSharedVocab) {
+      throw StateError('当前未连接个人记忆服务。');
+    }
+    await _memoryBackend.dismissBorrowed(offerId);
+    if (_isDisposed) return;
+    _pendingBorrowed = _pendingBorrowed
+        .where((item) => item.id != offerId)
+        .toList(growable: false);
+    _safeNotify();
+  }
+
+  Future<List<VocabReviewEntry>> loadVocabReviewQueue({int limit = 12}) {
+    if (!_usesSharedVocab) {
+      return Future<List<VocabReviewEntry>>.error(StateError('当前未连接个人记忆服务。'));
+    }
+    return _memoryBackend.reviewQueue(limit: limit);
+  }
+
+  Future<VocabReviewReceipt> submitVocabReview(
+    String word,
+    String reviewId, {
+    required String rating,
+    String? previousReview,
+  }) {
+    if (!_usesSharedVocab) {
+      return Future<VocabReviewReceipt>.error(StateError('当前未连接个人记忆服务。'));
+    }
+    return _memoryBackend.submitReview(
+      word,
+      reviewId,
+      rating: rating,
+      previousReview: previousReview,
+    );
+  }
+
   Future<void> _refreshSharedVocab() async {
     final backend = _memoryBackend;
     try {
@@ -1817,6 +1909,8 @@ class VelaController extends ChangeNotifier {
       _useBackend = false;
       _sessionVocab = const [];
       _sharedVocab = [];
+      _pendingBorrowed = const <BorrowedPhrase>[];
+      _borrowedLoaded = false;
       _personalFacts = <PersonalFact>[];
       _factsNextCursor = null;
       _factsLoaded = false;
