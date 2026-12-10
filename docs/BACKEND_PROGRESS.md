@@ -4,6 +4,8 @@
 
 ### 2026-12-10 四项发布缺陷复测
 
+**本机发布验收 58/58 组通过，耗时 1,174 秒。** 使用本机 PostgreSQL、模型和临时部署栈。Flutter 静态分析通过，常规测试 100 条通过、9 条依赖专项环境；新版通话收尾与相邻回归共 11 条通过。六组中英语音协议回放、38 组前端 HTTP 样例和个人服务的安装、启停、备份恢复及令牌轮换通过。240 条中英发言的目标事实写对 26/26；装入 4,802 个目标词后，同一类长聊保存耗时 5.85 秒，仍保留隔天体检的原句。复跑使用 `backend/eval/suite.py --pg-container <临时评测库容器> --with-voice-replay --with-personal-stack`。真机系统录音指示、Windows/Android 跨端页面和真实 Google 项目的一小时续聊待验。
+
 1. **挂断与采集。** 挂断立即使旧授权失效，原生启动与停止串行执行，下一通独立申请采集。同一个系统授权用例里，挂断后模拟录音器的活动状态从 true 变为 false。补测原生启动已经发出、挂断紧接下一通，旧启动作废，下一通仍能录音。专项 2/2。设备系统麦克风指示仍需在 Android 真机核对。[Android 录音生命周期](https://developer.android.com/media/platform/mediarecorder) · [record 接口](https://pub.dev/documentation/record/latest/record/AudioRecorder-class.html)
 
 2. **通话归属。** 模式、模型与连接设置沿用开场快照直到挂断处理结束。以同一句 “Juno lives in Cork.” 复测，Live 中途切 Demo 后，个人服务提交由 0 次变为 1 次，本地误存由 1 条变为 0 条，与保持 Live 的对照一致。反向从 Demo 切 Live 时，本通个人服务提交 0 次，下一通 Live 提交 1 次。双向专项 2/2。[Gemini Live 会话配置](https://ai.google.dev/api/live#BidiGenerateContentSetup)
@@ -17,6 +19,10 @@
 - **更换连接后的续接。** 在个人记忆服务关闭、Gemini 允许恢复时，用本地模拟对端签发标识，切换地址、切换账号并重启应用。修复前，三次连接全部携带原标识；修复后，仅原地址、原账号、原模型和传输配置相同时才能复用。旧版无来源标识在升级后首次连接时忽略，随后接收新标识。同一通因网络中断而重连仍由 Live 传输层处理。用例检查传给连接层的参数，未向外部对端发送请求。[Gemini 会话管理](https://ai.google.dev/gemini-api/docs/live-session)
 
 - **挂断时长。** 同一通 Live 用本机对端连续发三条短消息，独立计时 1 秒。修复前回顾卡记 54 秒，每日练习又记了 55 秒。改用单调计时器，开场启动，按下挂断时停止，每日进度只累计尚未入账的秒数。复测分别为 1 秒、1 秒，用户轮数仍为 3。历史记录无准确起止证据，保留原数值。[Dart Stopwatch](https://api.dart.dev/dart-core/Stopwatch-class.html)
+
+**本轮只记录的低影响边界。** 在观察器用合成发言另测两种漏收。“I put my twice-rescheduled dental appointment off until Friday.” 的多层修饰超出了现有分离宾语范围；“短信写着：明天开会。说回我这边 I kept putting it off.” 缺少明确的引语结束标记，后半句仍被当作朗读。两例都没有生成本人原句，对照 “I put the annual checkup off until Friday.” 正常归为本人先用。这些是少一张原句卡的边界，发生频率尚无真实使用数据。保留样例，待有更多真实措辞再扩充。
+
+Android 已按候选 `c29640d` 重新生成 [release APK](../build/app/outputs/flutter-apk/app-release.apk)，构建输出为 53.8 MB，SHA-256 为 `eb5bf23649335c9af145cf00e12a1ae3c2e5b4092b1a613334443041eb0c4956`。当前走离线签名流程，apksigner 检查为未签名，正式安装前由持有人签名。原句、借半句与个人事实的前端验收入口见 [Antigravity 联调交接](BACKEND_PLAN.md#antigravity-联调交接)。
 
 ### 2026-12-10 核心功能效果复查
 

@@ -4,7 +4,7 @@
 
 ## 单人生产 V1 的收尾范围
 
-**12 月 10 日复查补充。** 前端接口和联调样例可继续使用。生产签收前还要修复迟到授权在挂断后启动采集、通话中改模式导致保存错走演示分支、挂断回执显示及本地写入失败后的收尾状态，以及把朗读或其他词义记成本人主动使用目标义项。下表工时估算原本只含环境接入与验收，这批已复现的问题需要另外修复和复验。[样例、实测结果与复跑命令](BACKEND_PROGRESS.md#2026-12-10-核心功能效果复查)
+**12 月 10 日复查结论。** 四项发布缺陷已逐项修复并按原场景复测。挂断和切换模式的行为已在客户端控制器验证；词汇原句通过 PostgreSQL 读回；回执已经覆盖本地写失败后重开。前端可接原句、借半句与个人事实，在 Android、Windows 和目标主机上做最后的跨端签收。[前后对照](BACKEND_PROGRESS.md#2026-12-10-四项发布缺陷复测)
 
 首版交给一位真实使用者。Windows 与 Android 从同一台指定主机读写个人数据；服务可按需启停。完成的判断看发布包、目标主机、两端的真实行为和恢复结果。采用 Google SRE 按实际服务裁剪发布检查的做法，结合 FastAPI 的 HTTPS、进程启停和启动前步骤。以下四项为本版收尾清单。[Google SRE 发布检查](https://sre.google/sre-book/reliable-product-launches/) · [FastAPI 部署要点](https://fastapi.tiangolo.com/deployment/concepts/)
 
@@ -13,7 +13,7 @@
 | 1. 冻结前端接口并给出对接样例 | 已从全新的临时数据库经真实 HTTP 生成 38 组请求与响应，涵盖当前全部 27 个方法和路径组合。前端可并行用其接页面。正式联调时仍需用两端发布包验证。 | 本轮已交付 |
 | 2. 打通个人生产部署和两端接入 | 已在干净发布目录通过官方全量下载、离线安装和正常启动。令牌在线及离线轮换均已实测，旧令牌读写均被拒。选定日常主机和手机可用的受保护 HTTPS 入口，核对两端凭据交付、存储和清理。 | 1～2 个工程日 |
 | 3. 实际接管恢复库和定位故障 | [恢复库接管与退回](BACKEND_PROGRESS.md#在正常启动入口接管恢复库)与[停模型、停数据库](BACKEND_PROGRESS.md#挂断保存遇到服务故障)均已实测，核对两库数据、回执、重试及日志。剩下在目标主机确定异盘备份位置、访问权限和可接受的恢复点，实际从该副本还原。 | 本机演练已通过；目标环境约半天 |
-| 4. 锁定候选版本并签收 | 本机候选 `63c869b` 全套 56/56 组通过，含发布栈启停、迁移与恢复、语音协议回放及 Flutter HTTP。联调后在选定主机上用 Windows 与 Android 各完成一次实际调用，跨端读写同一词条和记忆。用已确认费用的项目先短聊，再实际聊约一小时，中间短暂停顿或重连，核对续接、挂断回执、双方原句和未确认更名。 | 本机回归完成；联调及真机签收约 1～2 个工程日 |
+| 4. 锁定候选版本并签收 | 当前功能候选 `c29640d` 的本机验收已扩为 58 组并全部通过。联调后在选定主机上用 Windows 与 Android 各完成一次实际调用，跨端读写同一词条和记忆。在已确认费用的项目先短聊，再实际聊约一小时，中间短暂停顿或重连，核对续接、挂断回执、双方原句和未确认更名。 | 本机回归完成，联调及真机签收约 1～2 个工程日 |
 
 **当前估算。** 复用现有主机、本人两台设备、沿用现有 Gemini 直连方式时，**正式联调前余约 1～2 个工程日，联调及真机签收另计 1～2 个工程日**。第 2 项约半天至一天，用于私网 HTTPS、设备配置交付及前端凭据约定。第 3 项约半天，用于异盘副本、权限、恢复与目标机重启。此前 2～3 天的估算含本机故障和全量回归，现已完成。等待设备、主机和项目额度的时间另计，实测发现阻断项则修复后复验。如果改为由后端代管 Google 密钥，还涉及 Live 临时令牌和 REST 回退两条调用链，此项单独评估。
 
@@ -24,6 +24,20 @@
 **发布前需本人提供的条件。** 确定首个实际运行主机（建议先复用 Windows 主机，GCP 仅在确定费用后启用），提供可参加联调的 Android 设备，确认实际 Gemini API 项目的模型可用性、免费层与剩余额度。当前测试进程没有 Google API 密钥，ADB 未列出连接设备。主机的 HTTPS 接入与凭据轮换方案需在目标环境复核。Windows 与 Android 已接入个人服务令牌和 Gemini 配置的系统保护存储，普通设置导出省略密钥。旧版配置在首次成功读取时迁移。还需用两端正式发布包验收。若选择由服务端持有 Google 密钥，Live 的短期令牌适用于实时链路，REST 回退还需单独处理。[设备迁移实测](BACKEND_PROGRESS.md#单人生产-v1-收尾) · [Google Live 短期令牌](https://ai.google.dev/gemini-api/docs/ephemeral-tokens)
 
 ### 给前端的 V1 接口样例
+
+#### Antigravity 联调交接
+
+以下路径以个人服务根地址为起点。通话控制器已负责开场、挂断和回执重试，页面直接订阅它的状态。词汇与事实页面需要补齐以下读取和编辑动作。可用同一组 [38 个 HTTP 样例](V1_API_EXAMPLES.json) 开发。
+
+| 页面 | 方法与路径 | 页面验收 |
+| --- | --- | --- |
+| 词汇选择 | `GET /v1/vocab/catalog?q=…`，`GET /v1/vocab/targets`，`PUT` 或 `DELETE /v1/vocab/targets/{word}` | 词库按 `next_offset` 翻页，个人词单按 `next` 传 `after`。编辑时保留词条完整字段，`selected` 控制后续通话，`meaning_zh` 可填“推迟”。 |
+| 原句记录 | `GET /v1/vocab/targets/{word}/examples`、`GET /v1/vocab/targets/{word}/practice`，`PATCH` 或 `DELETE /v1/vocab/targets/{word}/examples/{id}` | 原句使用 `sentence`、`spoken_at`、`session_id`、`role` 和 `kind`。报名例应见搭子的提问和本人的跟说；隔天体检应见本人原句。编辑带 `revision`，409 时刷新；删除成功为 204。原句按 `next_offset` 翻页。 |
+| 借半句 | 明确求助后 `POST /v1/vocab/wording`；回顾用 `GET /v1/vocab/borrowed?session_id={uuid}`；`PUT /v1/vocab/borrowed/{id}/accept` 或 `DELETE /v1/vocab/borrowed/{id}`；已收入来源用 `GET /v1/vocab/targets/{word}/borrowed` | 搭子给的表达由本人选择收入；收入后可回查来源。词汇复习用 `GET /v1/vocab/review` 和 `PUT /v1/vocab/targets/{word}/reviews/{review_id}`，同一次评分重试复用 UUID 和 `previous_review`。 |
+| 个人记忆 | `GET /v1/facts`、`GET /v1/facts/{ref}`、`GET /v1/facts/{ref}/history`、`PATCH` 或 `DELETE /v1/facts/{ref}` | 用返回的 `version` 作为 ref。编辑、撤回和删除传最近读出的 `ETag` 到 `If-Match`。412 时重读后让用户复核；删除成功为 204。 |
+| 通话与挂断 | `GET /v1/ready`、`GET /v1/vocab/plan`、`POST /v1/recall`、`POST /v1/clarification`；`PUT /v1/sessions/{uuid}`、`GET /v1/sessions/{uuid}/receipt`、`POST /v1/sessions/receipts` | 设置更改在下一通生效。回顾使用 `ConversationEpisode.memoryCountLabel` 和 `memoryReceiptDetail`，本机写入问题来自 `SessionReflectionBundle.localSaveIssue`。勿从本地提取列表长度推断服务端条数。 |
+
+原句分类：`assistant_use` 表示搭子在语境中用过；只有 `assistant_first == true` 才能标“搭子先用”。`user_followup` 是接着搭子的提示说，`user_after_cue` 是本通稍后用出，`user_first` 是本通本人先用。要显示“过几天自己用出”，需要结合另一场较早的搭子用例和时间；`user_order_unknown` 应展示“先后未确定”。保留借词来源，避免将一次跟说显示成已掌握。
 
 **现在即可并行接页面。** 后端提供事实、词条原句、借词和回执的接口及真实样例。Flutter 已能连接个人服务、读取共享目标词和提交会话。记忆页当前展示本机数据，词汇页还需接入原句与借词列表。前端接好后用两个设备核对同一条事实、词条、来源和回执。页面可提前开发，最终产品签收须使用同一服务与正式设备包。
 
