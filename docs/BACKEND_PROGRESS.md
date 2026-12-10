@@ -8,6 +8,8 @@
 
 2. **通话归属。** 模式、模型与连接设置沿用开场快照直到挂断处理结束。以同一句 “Juno lives in Cork.” 复测，Live 中途切 Demo 后，个人服务提交由 0 次变为 1 次，本地误存由 1 条变为 0 条，与保持 Live 的对照一致。反向从 Demo 切 Live 时，本通个人服务提交 0 次，下一通 Live 提交 1 次。双向专项 2/2。[Gemini Live 会话配置](https://ai.google.dev/api/live#BidiGenerateContentSetup)
 
+3. **目标词原句。** 将目标义项带入观察器，排除带出处的中英朗读，支持限定修饰语加事件宾语。经正式保存处理器和 PostgreSQL 读回，原七条从 3/7 到 7/7。教材、Mia 的消息和表示反感的被动句均未记成本人使用“推迟”，follow-up appointment 得到完整原句。另测跨句朗读、回到本人叙述、搭子转述、事件被延期及选择“反感”义项，7/7。已有原句及先后归属 9/9、跟踪起点与顺序不明 8/8。七条专项已加入发布验收。开放表达仍有遗漏，结果适用于新增观察；历史原句保留用户编辑及删除的权利。[Cambridge 词义与语序](https://dictionary.cambridge.org/dictionary/english/put-off) · [冻结样例及补充边界](../backend/eval/vocab_usage_holdout.py)
+
 ### 2026-12-10 核心功能效果复查
 
 检查版本为 `7ccd694`。这次从用户能观察到的结果评分，包括挂断后录音器是否还会启动、个人服务实际收到几次提交、回顾卡显示什么，以及目标词原句的说话人和词义。通话控制器和 Flutter 界面使用可控的语音对端、录音器与回执。词汇与记忆用例经过正式 API 处理器、独立 PostgreSQL 库及本机模型，客户端集成另走实际 HTTP。真实设备和 Google 项目的长聊体验仍待签收。[Flutter 测试层次](https://docs.flutter.dev/testing/overview)

@@ -51,5 +51,25 @@ def exercise(db):
     assert not failures, failures
 
 
+def transfer():
+    from memory.vocab_practice import observe
+    from memory.api import Turn
+    cases = [
+        ("user", "推迟", "短信上写着：It was hard. I kept putting it off.", False),
+        ("user", "推迟", "短信上写着：It was hard. As for me, I put it off until Friday.", True),
+        ("user", "推迟", "The message reads: “Hello.” I put the annual checkup off.", True),
+        ("assistant", "推迟", "The message reads: I kept putting it off.", False),
+        ("assistant", "推迟", "I was put off by the price.", False),
+        ("user", "推迟", "My exam was put off by a week.", True),
+        ("user", "使人反感", "I was put off by the price.", True),
+    ]
+    for role, meaning, text, expected in cases:
+        _, examples = observe([Turn(role=role, text=text, at=datetime.now(timezone.utc))],
+                              "put off", meaning=meaning)
+        assert bool(examples) == expected, (text, examples)
+    print(f"Reading boundaries and selected sense: {len(cases)}/{len(cases)}")
+
+
 if __name__ == "__main__":
+    transfer()
     run(exercise)

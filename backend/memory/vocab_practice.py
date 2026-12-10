@@ -38,6 +38,21 @@ REPORTED = re.compile(
 )
 QUOTING = re.compile(r"\b(?:said|says)\s*[:,，]\s*|\b(?:exact words were|was quoted as saying)\b"
                      r"|原话是|原话说|当时说|对我说", re.I)
+READING = re.compile(r"\b(?:message|text|email|book|example|sentence)\b[^.!?：:\n]{0,60}\b(?:reads?|says?)\s*[:：]"
+                     r"|(?:例句|原句|课文|短信|消息)(?:上|里)?(?:写着|写道|是)?\s*[:：]", re.I)
+OWN_VOICE = re.compile(r"(?:[.!?。！？;；]\s*)(?=(?:as for me\b|in my (?:own )?case\b|说回我自己|至于我自己))", re.I)
+DELAY_GLOSS = re.compile(r"推迟|推延|延[迟期后]|拖延|暂缓|\b(?:delay|postpone)\b", re.I)
+DISLIKE_GLOSS = re.compile(r"反感|厌恶|劝退|却步|倒胃口|失去兴趣|\b(?:deter|discourage|dislike)\b", re.I)
+PERSON_PASSIVE = re.compile(r"\b(?:i|we|you|they|he|she)\s+(?:(?:have|has|had)\s+been|"
+                            r"was|were|is|are|am|got|felt)\s+(?:(?:really|quite|rather|so|very)\s+)?$", re.I)
+
+
+def contextual_hit(sentence, visible, hit, delay_only):
+    before = visible[:hit.start()]
+    if any(sentence[m.start():hit.start()] == before[m.start():] for m in QUOTING.finditer(before)):
+        return False
+    return not (delay_only and PERSON_PASSIVE.search(before) and
+                re.match(r"\s+by\b", visible[hit.end():]))
 
 
 def question_target(sentence, hit):
@@ -64,9 +79,23 @@ def outside_quotes(text, keep_term=None):
     return "".join(parts)
 
 
+def outside_readings(text, keep_term=None):
+    visible = outside_quotes(text, keep_term)
+    # Unmarked read-aloud can span several sentences. Explicit closing quotes
+    # already have exact boundaries, so keep the speaker's next words visible.
+    for cue in reversed(list(READING.finditer(visible))):
+        rest = text[cue.end():].lstrip()
+        if rest.startswith(('"', "'", "“", "‘", "「", "『", "«")):
+            continue
+        back = OWN_VOICE.search(visible, cue.end())
+        stop = back.end() if back else len(text)
+        visible = visible[:cue.end()] + " " * (stop - cue.end()) + visible[stop:]
+    return visible
+
+
 def learner_question(text, term_match):
     # A quoted word can name the target. An entire quoted question belongs to the quoted speaker.
-    unquoted = outside_quotes(text, keep_term=term_match)
+    unquoted = outside_readings(text, keep_term=term_match)
     for clause in QUESTION_CLAUSES.split(unquoted):
         for hit in term_match.finditer(clause):
             if question_target(clause, hit) and not REPORTED.search(clause[:hit.start()]):
@@ -74,7 +103,7 @@ def learner_question(text, term_match):
     return False
 
 
-def assistant_observation(sentence, visible, term_match):
+def assistant_observation(sentence, visible, term_match, delay_only):
     contextual = teaching = first_contextual = False
     for index, hit in enumerate(term_match.finditer(sentence)):
         before, after = visible[:hit.start()], visible[hit.end():]
@@ -89,9 +118,7 @@ def assistant_observation(sentence, visible, term_match):
         elif not label and not GLOSS_REPLY.match(sentence) and len(WORDS.findall(sentence)) >= len(WORDS.findall(hit[0])) + 2:
             # A reporting cue covers unmarked speech. A delimited quotation
             # between "he said" and this hit has already ended.
-            reported = any(sentence[m.start():hit.start()] == before[m.start():]
-                           for m in QUOTING.finditer(before))
-            if not reported and term_match.match(visible, hit.start()):
+            if term_match.match(visible, hit.start()) and contextual_hit(sentence, visible, hit, delay_only):
                 contextual = True
                 first_contextual |= index == 0
     return contextual, teaching, first_contextual
@@ -127,8 +154,9 @@ class PracticeFlags(NamedTuple):
     assistant_teaching: bool
 
 
-def observe(turns, term, *, complete_call=True):
+def observe(turns, term, *, complete_call=True, meaning=""):
     match = term_pattern(term)
+    delay_only = term == "put off" and DELAY_GLOSS.search(meaning) and not DISLIKE_GLOSS.search(meaning)
     heard = asked = repeated = used = contextual = teaching = False
     previous_named_question = False
     last_model_sentences = set()
@@ -145,7 +173,7 @@ def observe(turns, term, *, complete_call=True):
         text = turn.text.lower().replace("’", "'")
         spans = list(SENTENCES.finditer(turn.text))
         sentences = [s[0].strip() for s in spans]
-        visible = outside_quotes(turn.text)
+        visible = outside_readings(turn.text)
         topic = topic_for(turn.text)
         def remember(kind, sentence, assistant_first=None):
             if len(sentence) <= 240 and kind not in examples:
@@ -158,7 +186,7 @@ def observe(turns, term, *, complete_call=True):
             for span, original in zip(spans, sentences):
                 sentence = span[0].lower()
                 in_context, explained, first_contextual = assistant_observation(
-                    sentence, visible[span.start():span.end()].lower(), match)
+                    sentence, visible[span.start():span.end()].lower(), match, delay_only)
                 contextual |= in_context
                 teaching |= explained
                 if in_context:
@@ -186,13 +214,8 @@ def observe(turns, term, *, complete_call=True):
         uncertain_order = tied or (not complete_call and not heard)
         for span, original in zip(spans, sentences):
             sentence = original.lower()
-            own = visible[span.start():span.end()].strip().lower()
-            hit = match.search(own)
-            if not hit:
-                continue
-            # Only the learner's own wording supports an original-sentence card.
-            # An attribution can precede the subject and auxiliary of the quote.
-            if QUOTING.search(own[:hit.start()]):
+            own = visible[span.start():span.end()].lower()
+            if not any(contextual_hit(span[0].lower(), own, hit, delay_only) for hit in match.finditer(own)):
                 continue
             tokens = WORDS.findall(sentence)
             normalized = " ".join(tokens)
@@ -220,17 +243,18 @@ def observe(turns, term, *, complete_call=True):
 def record_practice(db, session_id, turns, terms):
     ordered = sorted(turns, key=lambda turn: turn.at)
     keys = {t.strip().casefold().replace("’", "'") for t in terms}
-    tracked = db.execute("""SELECT term, created_at FROM vela.vocab_target
+    tracked = db.execute("""SELECT term, created_at, meaning_zh FROM vela.vocab_target
                           WHERE created_at <= %s ORDER BY term FOR KEY SHARE""", (ordered[-1].at,)).fetchall()
     if not tracked:
         return
     user_tokens = {token for turn in ordered if turn.role == "user" for token in WORDS.findall(turn.text.lower().replace("’", "'"))}
     excerpts = []
-    for term, created in tracked:
+    for term, created, meaning in tracked:
         planned = term in keys
         if not planned and head_forms(term).isdisjoint(user_tokens):
             continue
-        flags, examples = observe([t for t in ordered if t.at >= created], term, complete_call=ordered[0].at >= created)
+        flags, examples = observe([t for t in ordered if t.at >= created], term,
+                                  complete_call=ordered[0].at >= created, meaning=meaning)
         if not planned and not flags.asked_meaning and not any(e.role == "user" for e in examples):
             continue
         db.execute("""INSERT INTO vela.vocab_practice

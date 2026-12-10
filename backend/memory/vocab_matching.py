@@ -32,6 +32,8 @@ def term_pattern(term):
         forms, nouns = SEPARABLE[term]
         particle = term.split()[1]
         noun = "(?:" + "|".join(nouns) + ")"
+        if term == "put off":
+            noun = r"(?:(?:follow[- ]up|annual|medical|next|weekly|final)\s+){0,2}" + noun
         obj = r"(?:it|them|(?:the|my|our|that|this)\s+" + noun + ")"
         adjacent = particle + (r"(?!\s+to\b)" if term == "look up" else "")
         body = r"(?:" + "|".join(forms) + r")\s+(?:" + adjacent + "|" + obj + r"\s+" + particle + ")"
