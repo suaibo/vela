@@ -1,5 +1,7 @@
 # Vela 后端推进记录
 
+**12 月 11 日 · 词库首屏。** [SliverList.builder](https://api.flutter.dev/flutter/widgets/SliverList/SliverList.builder.html) 按可视区和缓存区构建，沿用原来的行内容、卡片边框、切换和留白。`flutter test --no-pub -j 1 test/vocab_viewport_test.dart test/vocab_evidence_ui_test.dart test/vocab_borrow_review_ui_test.dart test/talk_v2_ui_test.dart` 在 390×844、300 个词的同一合成词单上，首屏已挂载词条从 300 行降到 10 行，词单 getter 的全量复制从 604 次降到 1 次。滚到底可点开第 300 条，包含 put off 原句、借半句和四页导航。这里测量 Flutter 构建量，不代表网络下载或真机耗时。
+
 **12 月 11 日 · 暂停离屏动画。** [TickerMode](https://api.flutter.dev/flutter/widgets/TickerMode-class.html) 隔离四页时钟，Flutter 页面和生命周期信号与 WebView 的文档可见性共同控制 [动画帧取消](https://developer.mozilla.org/en-US/docs/Web/API/Window/cancelAnimationFrame)。保留场景、主题和导航状态。`node test/stage_visibility_test.mjs` 运行页面实际调度脚本，模拟调度器和渲染器，隐藏时 120 次机会从渲染 120 帧变为 0，回前台渲染 10/10，重复恢复无多重循环。`flutter test --no-pub -j 1 test/talk_v2_ui_test.dart` 核对切到记忆页后舞台 TickerMode 关闭。未测手机 GPU 和耗电。
 
 **12 月 11 日 · 音量与界面更新。** 依据 [Flutter 局部监听](https://api.flutter.dev/flutter/widgets/ValueListenableBuilder-class.html)，音量走独立 ValueNotifier，舞台直接取值并沿用原生 WebView 限频，静态后备画面不再无效重绘。根组件只响应明暗和初始化变化。`flutter test --no-pub -j 1 test/talk_v2_ui_test.dart test/widget_test.dart` 用 60 个不同音量逐帧检查，控制器全局广播与 MaterialApp 实例替换均从 60 降至 0，舞台取值 60/60 正确。包含主题、四页切换与通话交互。计数来自 Flutter 测试，不能推算真机帧率。

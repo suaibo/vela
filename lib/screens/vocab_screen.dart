@@ -18,10 +18,7 @@ import '../widgets/vocab_review_sheet.dart';
 /// Serene top tide cadence strip, single grouped hairline word sheet,
 /// unboxed before/after polish diff, and borrowed phrases from Vela.
 class VocabScreen extends StatefulWidget {
-  const VocabScreen({
-    super.key,
-    required this.controller,
-  });
+  const VocabScreen({super.key, required this.controller});
 
   final VelaController controller;
 
@@ -99,18 +96,15 @@ class _VocabScreenState extends State<VocabScreen> {
     try {
       final term = await widget.controller.acceptBorrowedPhrase(offer.id);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已将「$term」收入个人词单')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('已将「$term」收入个人词单')));
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            MemoryHttpException.describeError(
-              error,
-              fallback: '收入词单失败，请稍后重试。',
-            ),
+            MemoryHttpException.describeError(error, fallback: '收入词单失败，请稍后重试。'),
           ),
         ),
       );
@@ -131,10 +125,7 @@ class _VocabScreenState extends State<VocabScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            MemoryHttpException.describeError(
-              error,
-              fallback: '忽略表达失败，请稍后重试。',
-            ),
+            MemoryHttpException.describeError(error, fallback: '忽略表达失败，请稍后重试。'),
           ),
         ),
       );
@@ -180,7 +171,9 @@ class _VocabScreenState extends State<VocabScreen> {
                           height: 4,
                           decoration: BoxDecoration(
                             color: p.borderHighlight,
-                            borderRadius: BorderRadius.circular(VelaRadius.pill),
+                            borderRadius: BorderRadius.circular(
+                              VelaRadius.pill,
+                            ),
                           ),
                         ),
                       ),
@@ -214,9 +207,9 @@ class _VocabScreenState extends State<VocabScreen> {
                       const SizedBox(height: 6),
                       Text(
                         item.meaningZh.isEmpty ? '自定义表达' : item.meaningZh,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: p.inkSecondary,
-                        ),
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodyLarge?.copyWith(color: p.inkSecondary),
                       ),
                       if (item.exampleEn.isNotEmpty) ...[
                         const SizedBox(height: 14),
@@ -229,11 +222,12 @@ class _VocabScreenState extends State<VocabScreen> {
                           ),
                           child: Text(
                             '“${item.exampleEn}”',
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: p.inkPrimary,
-                              fontStyle: FontStyle.italic,
-                              height: 1.5,
-                            ),
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                                  color: p.inkPrimary,
+                                  fontStyle: FontStyle.italic,
+                                  height: 1.5,
+                                ),
                           ),
                         ),
                       ],
@@ -319,7 +313,9 @@ class _VocabScreenState extends State<VocabScreen> {
                           height: 4,
                           decoration: BoxDecoration(
                             color: p.borderHighlight,
-                            borderRadius: BorderRadius.circular(VelaRadius.pill),
+                            borderRadius: BorderRadius.circular(
+                              VelaRadius.pill,
+                            ),
                           ),
                         ),
                       ),
@@ -342,10 +338,14 @@ class _VocabScreenState extends State<VocabScreen> {
                           children: List<Widget>.generate(last7.length, (i) {
                             final d = last7[i];
                             final isToday = i == last7.length - 1;
-                            final barH = (8.0 +
-                                    (d.spokenSeconds / 900.0).clamp(0.0, 1.0) *
-                                        48.0)
-                                .roundToDouble();
+                            final barH =
+                                (8.0 +
+                                        (d.spokenSeconds / 900.0).clamp(
+                                              0.0,
+                                              1.0,
+                                            ) *
+                                            48.0)
+                                    .roundToDouble();
                             return Expanded(
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.end,
@@ -357,8 +357,8 @@ class _VocabScreenState extends State<VocabScreen> {
                                       color: d.floorMet
                                           ? p.markerInk
                                           : (d.spokenSeconds > 0
-                                              ? p.inkPrimary
-                                              : p.borderHighlight),
+                                                ? p.inkPrimary
+                                                : p.borderHighlight),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                   ),
@@ -372,7 +372,9 @@ class _VocabScreenState extends State<VocabScreen> {
                                       fontWeight: isToday
                                           ? FontWeight.w600
                                           : FontWeight.w400,
-                                      color: isToday ? p.inkPrimary : p.inkMuted,
+                                      color: isToday
+                                          ? p.inkPrimary
+                                          : p.inkMuted,
                                     ),
                                   ),
                                 ],
@@ -412,281 +414,290 @@ class _VocabScreenState extends State<VocabScreen> {
         final today = c.todayProgress;
         final streak = c.currentStreakDays;
         final last7 = _lastSevenDays(c);
-        final pendingCount =
-            c.usesPersonalService ? c.pendingBorrowed.length : 0;
+        final pendingCount = c.usesPersonalService
+            ? c.pendingBorrowed.length
+            : 0;
 
-        return SafeArea(
-          bottom: false,
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              isDesktop ? 32 : 20,
-              isDesktop ? 26 : 12,
-              isDesktop ? 32 : 20,
-              isDesktop ? 44 : 112,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 1. Clean Editorial Header
-                Row(
-                  children: [
-                    Expanded(
+        final words = c.vocab;
+        final header = Padding(
+          padding: EdgeInsets.only(top: isDesktop ? 26 : 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 1. Clean Editorial Header
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '词库',
+                      style: TextStyle(
+                        fontFamily: VelaFonts.sans,
+                        fontFamilyFallback: VelaFonts.cjkFallback,
+                        fontSize: 28,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.7,
+                        color: p.inkPrimary,
+                      ),
+                    ),
+                  ),
+                  if (c.usesPersonalService) ...[
+                    VelaIconButton(
+                      icon: PhosphorIconsRegular.arrowsClockwise,
+                      tooltip: '刷新个人词单',
+                      size: 34,
+                      onPressed: () {
+                        c.refreshSharedVocab();
+                        c.refreshPendingBorrowed();
+                      },
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  TactilePress(
+                    key: const ValueKey<String>('vocab_review_btn'),
+                    onTap: () {
+                      if (c.usesPersonalService) {
+                        showVocabReviewSheet(context, controller: c);
+                      } else if (words.isNotEmpty) {
+                        _openWordDetail(c, words.first);
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(VelaRadius.pill),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 13,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: p.surface2,
+                        borderRadius: BorderRadius.circular(VelaRadius.pill),
+                        border: Border.all(color: p.borderSubtle),
+                      ),
                       child: Text(
-                        '词库',
+                        '复习',
                         style: TextStyle(
                           fontFamily: VelaFonts.sans,
                           fontFamilyFallback: VelaFonts.cjkFallback,
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.7,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
                           color: p.inkPrimary,
                         ),
                       ),
                     ),
-                    if (c.usesPersonalService) ...[
-                      VelaIconButton(
-                        icon: PhosphorIconsRegular.arrowsClockwise,
-                        tooltip: '刷新个人词单',
-                        size: 34,
-                        onPressed: () {
-                          c.refreshSharedVocab();
-                          c.refreshPendingBorrowed();
-                        },
+                  ),
+                  const SizedBox(width: 8),
+                  TactilePress(
+                    key: const ValueKey<String>('vocab_add_btn'),
+                    onTap: () => showAddVocabSheet(context, controller: c),
+                    borderRadius: BorderRadius.circular(VelaRadius.pill),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 13,
+                        vertical: 7,
                       ),
-                      const SizedBox(width: 6),
-                    ],
-                    TactilePress(
-                      key: const ValueKey<String>('vocab_review_btn'),
-                      onTap: () {
-                        if (c.usesPersonalService) {
-                          showVocabReviewSheet(context, controller: c);
-                        } else if (c.vocab.isNotEmpty) {
-                          _openWordDetail(c, c.vocab.first);
-                        }
-                      },
-                      borderRadius: BorderRadius.circular(VelaRadius.pill),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 13,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: p.surface2,
-                          borderRadius: BorderRadius.circular(VelaRadius.pill),
-                          border: Border.all(color: p.borderSubtle),
-                        ),
-                        child: Text(
-                          '复习',
-                          style: TextStyle(
-                            fontFamily: VelaFonts.sans,
-                            fontFamilyFallback: VelaFonts.cjkFallback,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: p.inkPrimary,
-                          ),
+                      decoration: BoxDecoration(
+                        color: p.ctaBackground,
+                        borderRadius: BorderRadius.circular(VelaRadius.pill),
+                      ),
+                      child: Text(
+                        '+ 加词',
+                        style: TextStyle(
+                          fontFamily: VelaFonts.sans,
+                          fontFamilyFallback: VelaFonts.cjkFallback,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: p.ctaForeground,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    TactilePress(
-                      key: const ValueKey<String>('vocab_add_btn'),
-                      onTap: () => showAddVocabSheet(context, controller: c),
-                      borderRadius: BorderRadius.circular(VelaRadius.pill),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 13,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: p.ctaBackground,
-                          borderRadius: BorderRadius.circular(VelaRadius.pill),
-                        ),
-                        child: Text(
-                          '+ 加词',
-                          style: TextStyle(
-                            fontFamily: VelaFonts.sans,
-                            fontFamilyFallback: VelaFonts.cjkFallback,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: p.ctaForeground,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
 
-                // 2. Serene Unboxed Tide Cadence Strip (Atoms-inspired)
-                TactilePress(
-                  key: const ValueKey<String>('vocab_tide_strip'),
-                  onTap: () => _openTideDetailSheet(c),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        top: BorderSide(color: p.borderSubtle),
-                        bottom: BorderSide(color: p.borderSubtle),
-                      ),
+              // 2. Serene Unboxed Tide Cadence Strip (Atoms-inspired)
+              TactilePress(
+                key: const ValueKey<String>('vocab_tide_strip'),
+                onTap: () => _openTideDetailSheet(c),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(color: p.borderSubtle),
+                      bottom: BorderSide(color: p.borderSubtle),
                     ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.baseline,
-                                textBaseline: TextBaseline.alphabetic,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Text(
+                                  '$streak',
+                                  style: TextStyle(
+                                    fontFamily: VelaFonts.sans,
+                                    fontSize: 30,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -1.0,
+                                    height: 1.0,
+                                    color: p.inkPrimary,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  '天连续',
+                                  style: TextStyle(
+                                    fontFamily: VelaFonts.sans,
+                                    fontFamilyFallback: VelaFonts.cjkFallback,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    color: p.inkSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              '今日 ${_formatSpoken(today.spokenSeconds)}',
+                              style: VelaTheme.mono(
+                                color: today.floorMet
+                                    ? p.markerInk
+                                    : p.inkMuted,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (last7.isNotEmpty)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: List<Widget>.generate(last7.length, (i) {
+                            final d = last7[i];
+                            final isToday = i == last7.length - 1;
+                            final barH = d.spokenSeconds > 0
+                                ? math.max(
+                                    8.0,
+                                    (d.spokenSeconds / 600.0).clamp(0.0, 1.0) *
+                                        30.0,
+                                  )
+                                : 5.0;
+                            return Padding(
+                              padding: EdgeInsets.only(left: i == 0 ? 0 : 8),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(
-                                    '$streak',
-                                    style: TextStyle(
-                                      fontFamily: VelaFonts.sans,
-                                      fontSize: 30,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: -1.0,
-                                      height: 1.0,
-                                      color: p.inkPrimary,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
+                                  Container(
+                                    width: 5,
+                                    height: barH,
+                                    decoration: BoxDecoration(
+                                      color: d.floorMet
+                                          ? p.markerInk
+                                          : (d.spokenSeconds > 0
+                                                ? p.inkSecondary
+                                                : p.borderHighlight),
+                                      borderRadius: BorderRadius.circular(3),
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
+                                  const SizedBox(height: 5),
                                   Text(
-                                    '天连续',
+                                    _chineseDayChar(d.dateKey, isToday),
                                     style: TextStyle(
                                       fontFamily: VelaFonts.sans,
                                       fontFamilyFallback: VelaFonts.cjkFallback,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                      color: p.inkSecondary,
+                                      fontSize: 10,
+                                      fontWeight: isToday
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                      color: isToday
+                                          ? p.inkPrimary
+                                          : p.inkMuted,
                                     ),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 5),
-                              Text(
-                                '今日 ${_formatSpoken(today.spokenSeconds)}',
-                                style: VelaTheme.mono(
-                                  color: today.floorMet
-                                      ? p.markerInk
-                                      : p.inkMuted,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
+                            );
+                          }),
                         ),
-                        if (last7.isNotEmpty)
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: List<Widget>.generate(last7.length, (i) {
-                              final d = last7[i];
-                              final isToday = i == last7.length - 1;
-                              final barH = d.spokenSeconds > 0
-                                  ? math.max(
-                                      8.0,
-                                      (d.spokenSeconds / 600.0).clamp(0.0, 1.0) *
-                                          30.0,
-                                    )
-                                  : 5.0;
-                              return Padding(
-                                padding: EdgeInsets.only(left: i == 0 ? 0 : 8),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 5,
-                                      height: barH,
-                                      decoration: BoxDecoration(
-                                        color: d.floorMet
-                                            ? p.markerInk
-                                            : (d.spokenSeconds > 0
-                                                ? p.inkSecondary
-                                                : p.borderHighlight),
-                                        borderRadius: BorderRadius.circular(3),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 5),
-                                    Text(
-                                      _chineseDayChar(d.dateKey, isToday),
-                                      style: TextStyle(
-                                        fontFamily: VelaFonts.sans,
-                                        fontFamilyFallback:
-                                            VelaFonts.cjkFallback,
-                                        fontSize: 10,
-                                        fontWeight: isToday
-                                            ? FontWeight.w600
-                                            : FontWeight.w400,
-                                        color:
-                                            isToday ? p.inkPrimary : p.inkMuted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }),
-                          ),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 16),
+              ),
+              const SizedBox(height: 16),
 
-                // 3. Editorial Underline Sub-Tabs (horizontally scrollable for 1.5x+ font scale)
-                Container(
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(color: p.borderSubtle, width: 1),
-                    ),
-                  ),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _VocabSubTabBtn(
-                          key: const ValueKey<String>('vocab_subtab_lexicon'),
-                          label: '今日词单',
-                          count: '${c.activeTodayVocab.length}/${c.vocab.length}',
-                          selected: _subTab == _VocabSubTab.lexicon,
-                          onTap: () =>
-                              setState(() => _subTab = _VocabSubTab.lexicon),
-                        ),
-                        const SizedBox(width: 20),
-                        _VocabSubTabBtn(
-                          key: const ValueKey<String>('vocab_subtab_polish'),
-                          label: '地道表达',
-                          count: '${c.polishCards.length}',
-                          selected: _subTab == _VocabSubTab.polish,
-                          onTap: () =>
-                              setState(() => _subTab = _VocabSubTab.polish),
-                        ),
-                        const SizedBox(width: 20),
-                        _VocabSubTabBtn(
-                          key: const ValueKey<String>('vocab_subtab_borrowed'),
-                          label: '待收表达',
-                          showDot: pendingCount > 0,
-                          selected: _subTab == _VocabSubTab.borrowed,
-                          onTap: () =>
-                              setState(() => _subTab = _VocabSubTab.borrowed),
-                        ),
-                      ],
-                    ),
+              // 3. Editorial Underline Sub-Tabs (horizontally scrollable for 1.5x+ font scale)
+              Container(
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(color: p.borderSubtle, width: 1),
                   ),
                 ),
-                const SizedBox(height: 16),
-
-                // 4. Active Sub-View
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _VocabSubTabBtn(
+                        key: const ValueKey<String>('vocab_subtab_lexicon'),
+                        label: '今日词单',
+                        count:
+                            '${words.where((word) => word.activeToday).length}/${words.length}',
+                        selected: _subTab == _VocabSubTab.lexicon,
+                        onTap: () =>
+                            setState(() => _subTab = _VocabSubTab.lexicon),
+                      ),
+                      const SizedBox(width: 20),
+                      _VocabSubTabBtn(
+                        key: const ValueKey<String>('vocab_subtab_polish'),
+                        label: '地道表达',
+                        count: '${c.polishCards.length}',
+                        selected: _subTab == _VocabSubTab.polish,
+                        onTap: () =>
+                            setState(() => _subTab = _VocabSubTab.polish),
+                      ),
+                      const SizedBox(width: 20),
+                      _VocabSubTabBtn(
+                        key: const ValueKey<String>('vocab_subtab_borrowed'),
+                        label: '待收表达',
+                        showDot: pendingCount > 0,
+                        selected: _subTab == _VocabSubTab.borrowed,
+                        onTap: () =>
+                            setState(() => _subTab = _VocabSubTab.borrowed),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+          ),
+        );
+        return SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: isDesktop ? 32 : 20),
+            child: CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(child: header),
                 if (_subTab == _VocabSubTab.lexicon)
-                  _buildLexiconSheet(context, c, p)
-                else if (_subTab == _VocabSubTab.polish)
-                  _buildPolishList(context, c, p)
+                  _buildLexiconSheet(context, c, p, words)
                 else
-                  _buildBorrowedList(context, c, p),
+                  SliverToBoxAdapter(
+                    child: _subTab == _VocabSubTab.polish
+                        ? _buildPolishList(context, c, p)
+                        : _buildBorrowedList(context, c, p),
+                  ),
+                SliverToBoxAdapter(
+                  child: SizedBox(height: isDesktop ? 44 : 112),
+                ),
               ],
             ),
           ),
@@ -699,39 +710,43 @@ class _VocabScreenState extends State<VocabScreen> {
     BuildContext context,
     VelaController c,
     VelaPalette p,
+    List<VocabItem> words,
   ) {
-    if (c.vocab.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 36),
-        child: Column(
-          children: [
-            const VelaHarborEmptyMark(size: 76),
-            const SizedBox(height: 12),
-            Text(
-              '点击右上角「+ 加词」添加目标词汇',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ],
+    if (words.isEmpty) {
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 36),
+          child: Column(
+            children: [
+              const VelaHarborEmptyMark(size: 76),
+              const SizedBox(height: 12),
+              Text(
+                '点击右上角「+ 加词」添加目标词汇',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+          ),
         ),
       );
     }
 
-    return Container(
+    return DecoratedSliver(
       decoration: BoxDecoration(
         color: p.surface1,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: p.borderSubtle),
       ),
-      child: Column(
-        children: List<Widget>.generate(c.vocab.length, (i) {
-          final item = c.vocab[i];
-          final isLast = i == c.vocab.length - 1;
+      sliver: SliverList.builder(
+        itemCount: words.length,
+        itemBuilder: (context, i) {
+          final item = words[i];
+          final isLast = i == words.length - 1;
           final hitCount = item.spokenCount;
           final evidenceText = hitCount > 0
               ? '已用出 $hitCount 次'
               : (item.assistantSessions > 0
-                  ? '搭子已带出 ${item.assistantSessions} 场'
-                  : '未用出');
+                    ? '搭子已带出 ${item.assistantSessions} 场'
+                    : '未用出');
 
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
@@ -785,9 +800,8 @@ class _VocabScreenState extends State<VocabScreen> {
                             item.meaningZh,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: p.inkSecondary,
-                            ),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: p.inkSecondary),
                           ),
                         ],
                         const SizedBox(height: 4),
@@ -820,8 +834,9 @@ class _VocabScreenState extends State<VocabScreen> {
                       color: item.activeToday ? p.markerBg : p.surface2,
                       borderRadius: BorderRadius.circular(VelaRadius.pill),
                       border: Border.all(
-                        color:
-                            item.activeToday ? p.markerBorder : p.borderSubtle,
+                        color: item.activeToday
+                            ? p.markerBorder
+                            : p.borderSubtle,
                       ),
                     ),
                     child: Text(
@@ -839,7 +854,7 @@ class _VocabScreenState extends State<VocabScreen> {
               ],
             ),
           );
-        }),
+        },
       ),
     );
   }
@@ -864,11 +879,13 @@ class _VocabScreenState extends State<VocabScreen> {
             ),
             const Spacer(),
             TactilePress(
-              onTap: () =>
-                  setState(() => _onlySavedPolish = !_onlySavedPolish),
+              onTap: () => setState(() => _onlySavedPolish = !_onlySavedPolish),
               borderRadius: BorderRadius.circular(VelaRadius.pill),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: _onlySavedPolish ? p.markerBg : p.surface2,
                   borderRadius: BorderRadius.circular(VelaRadius.pill),
@@ -1037,7 +1054,9 @@ class _VocabScreenState extends State<VocabScreen> {
     VelaController c,
     VelaPalette p,
   ) {
-    final offers = c.usesPersonalService ? c.pendingBorrowed : const <BorrowedPhrase>[];
+    final offers = c.usesPersonalService
+        ? c.pendingBorrowed
+        : const <BorrowedPhrase>[];
     if (offers.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 34),
@@ -1045,17 +1064,14 @@ class _VocabScreenState extends State<VocabScreen> {
           children: [
             const VelaHarborEmptyMark(size: 72),
             const SizedBox(height: 12),
-            Text(
-              '待收表达已全部整理完毕',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            Text('待收表达已全部整理完毕', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(
               '通话中搭子自然递出的实用半句会出现在这里，由你决定是否收入词单。',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                height: 1.5,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(height: 1.5),
             ),
           ],
         ),
