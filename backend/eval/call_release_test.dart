@@ -10,6 +10,7 @@ import 'package:record/record.dart';
 import 'package:vela/data/vela_storage.dart';
 import 'package:vela/models/vela_models.dart';
 import 'package:vela/screens/memory_screen.dart';
+import 'package:vela/screens/talk_screen.dart';
 import 'package:vela/services/audio_engine.dart';
 import 'package:vela/services/gemini_live_service.dart';
 import 'package:vela/services/gemini_rest_service.dart';
@@ -114,6 +115,7 @@ void main() {
     AudioRecorder? recorder,
     VelaStorage? storage,
     Map<String, dynamic>? committedReceipt,
+    Future<void>? saveGate,
     required List<String> saves,
   }) async {
     final c = VelaController(
@@ -129,6 +131,7 @@ void main() {
           }
           if (r.method == 'PUT' && r.url.path.startsWith('/v1/sessions/')) {
             saves.add(r.body);
+            if (saveGate != null) await saveGate;
             return http.Response('{"saved":1,"limited_turns":0}', 200);
           }
           return http.Response('{"items":[],"status":"unknown","next":null}', 200);
@@ -188,6 +191,43 @@ void main() {
     }
     expect(resumed.initialHandles, [null, null, 'fixture-handle']);
   });
+  testWidgets('slow hangup never offers a start or a composer until the receipt arrives', (t) async {
+    late Completer<void> gate;
+    final saves = <String>[];
+    late VelaController c;
+    late Future<SessionReflectionBundle?> done;
+    await t.runAsync(() async {
+      gate = Completer<void>();
+      c = await open(saves: saves, saveGate: gate.future);
+      await c.startSession(voiceEnabled: false, playGreeting: false);
+      await c.sendUserMessage('Mae lives in Lima.');
+      done = c.endSession();
+      for (int i = 0; i < 100 && saves.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    });
+    addTearDown(c.dispose);
+    expect(saves, hasLength(1));
+    expect(c.isFinalizingSession, isTrue);
+    await t.pumpWidget(MaterialApp(theme: VelaTheme.dark(), home: Scaffold(body: TalkScreen(controller: c))));
+    await t.pump(const Duration(seconds: 8));
+    expect(saves, hasLength(1));
+    expect(find.byKey(const ValueKey('talk_primary_cta')), findsNothing);
+    expect(find.text('通话已结束，正在整理回顾…'), findsOneWidget);
+    c.setTextInputMode(true);
+    await t.pump();
+    expect(find.byType(EditableText), findsNothing);
+    c.setTextInputMode(false);
+    await t.runAsync(() async {
+      gate.complete();
+      expect((await done)!.episode.memoriesExtractedCount, 1);
+    });
+    await t.pump();
+    expect(find.byKey(const ValueKey('talk_primary_cta')), findsOneWidget);
+    expect(saves, hasLength(1));
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
   test('short Live turns count elapsed time once in daily progress and history', () async {
     final saves = <String>[];
     final c = await open(saves: saves);

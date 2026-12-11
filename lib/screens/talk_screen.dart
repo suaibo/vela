@@ -171,6 +171,7 @@ class _TalkScreenState extends State<TalkScreen> {
 
   Future<void> _handleSailTap() async {
     final c = widget.controller;
+    if (c.isFinalizingSession) return;
     if (!c.isSessionActive) {
       await c.startSession();
     } else if (c.orbState == OrbState.speaking) {
@@ -181,6 +182,7 @@ class _TalkScreenState extends State<TalkScreen> {
   }
 
   Future<void> _handleSend([String? preset]) async {
+    if (widget.controller.isFinalizingSession) return;
     final text = (preset ?? _composerController.text).trim();
     if (text.isEmpty) return;
     if (preset == null) {
@@ -356,10 +358,10 @@ class _TalkScreenState extends State<TalkScreen> {
             ? c.currentTranscript[c.currentTranscript.length - 2]
             : null;
 
-        final showScenarioStrip = !isActive || c.isTextInputMode;
-        final showComposer = isActive
-            ? (c.isDemoMode || c.isTextInputMode)
-            : c.isTextInputMode;
+        final saving = c.isFinalizingSession;
+        final showScenarioStrip = !saving && (!isActive || c.isTextInputMode);
+        final showComposer =
+            !saving && (c.isTextInputMode || (isActive && c.isDemoMode));
 
         // Combine turn's highlighted vocab with activeTodayVocab so words glow in sea-glass marker
         final activeWordNames = c.activeTodayVocab
@@ -427,8 +429,10 @@ class _TalkScreenState extends State<TalkScreen> {
                             isDesktop: isDesktop,
                             wordInfusedToken: _wordInfusedToken,
                             statusLabel: isActive ? _rulerStatusLabel(c) : null,
-                            onTap: _handleSailTap,
-                            semanticLabel: isActive
+                            onTap: saving ? null : _handleSailTap,
+                            semanticLabel: saving
+                                ? '通话已结束'
+                                : isActive
                                 ? 'Vela 帆船主视觉，${_rulerStatusLabel(c)}'
                                 : 'Vela 帆船主视觉，轻触开始说话',
                           ),
@@ -512,7 +516,7 @@ class _TalkScreenState extends State<TalkScreen> {
                                 ),
 
                                 // IDLE Editorial Opening & Today's Words Index
-                                if (!isActive)
+                                if (!isActive && !saving)
                                   _buildIdleEditorialBlock(context, c, p),
 
                                 // ACTIVE Unboxed Editorial Live Transcript
@@ -1226,6 +1230,26 @@ class _TalkScreenState extends State<TalkScreen> {
     bool isActive,
   ) {
     final isWide = MediaQuery.sizeOf(context).width >= 520;
+
+    if (c.isFinalizingSession) {
+      return Semantics(
+        liveRegion: true,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 2, color: p.markerInk),
+              ),
+              const SizedBox(width: 12),
+              const Flexible(child: Text('通话已结束，正在整理回顾…')),
+            ],
+          ),
+        ),
+      );
+    }
 
     if (!isActive) {
       return Row(

@@ -1,5 +1,7 @@
 # Vela 后端推进记录
 
+**12 月 11 日 · 等待回执时的对话页。** 4,802 词长聊样例在本机写入耗时 7.57 秒。用实际控制器挂断并阻塞模拟 HTTP，再推进界面 8 秒，旧版有 1 个可拨打入口，控制器却不接受新通话。按 [Flutter 不定时进度](https://api.flutter.dev/flutter/material/CircularProgressIndicator-class.html) 和 [无障碍提示](https://api.flutter.dev/flutter/semantics/SemanticsProperties/liveRegion.html) 显示整理状态，关闭帆船点按与发送，保留草稿和导航。回执到达前无拨打和输入控件，完成后恢复，只有一次 PUT。`flutter test --no-pub -j 1 backend/eval/call_release_test.dart test/talk_v2_ui_test.dart test/talk_reliability_ui_test.dart` 18/18。这项处理不缩短后端写入时间。
+
 **12 月 11 日 · 跨设备通话和保底。** 原航行轨迹没有共享入口。新增按需打开的跨设备通话与保底，采用 [游标分页](https://google.aip.dev/158) 和按需列表，原样传回时间与会话 ID。按北京时间统计，采用本机设置的分钟数或 3 轮，未计时且不足以判定时显示待核实，本机记录保持独立。`flutter test --no-pub -j 1 test/shared_logbook_test.dart test/personal_facts_ui_test.dart backend/eval/call_release_test.dart` 13/13。`python -B backend/eval/client_smoke.py` 14/14，新增实际 Flutter → HTTP → PostgreSQL 写完按同一会话 ID 读取用时、轮数、记忆数和七天进度的断言。没有双真机验收，系统时区与上海不同的用户需注意日期口径。
 
 **12 月 11 日 · 云端事实加号。** 旧页点加号误入本机编辑器。已按 [幂等重试](https://docs.stripe.com/api/idempotent_requests) 复用 POST /v1/facts 和现有八类约束，同一弹窗内同内容复用 UUID，改内容换 UUID。明确 409/410/422，版本冲突时重读列表。`flutter test --no-pub -j 1 test/personal_facts_ui_test.dart` 基线 0 个云端新增入口，现通过模拟 503 → 200 后的同键重试，Dublin 显示在云端，核心记忆本地条数不变，原有编辑和永久删除流程通过。服务端真实创建和已删除重放保护另由 fact_management 验证，不支持自由笔记。
