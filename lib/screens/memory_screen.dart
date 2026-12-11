@@ -250,309 +250,323 @@ class _MemoryScreenState extends State<MemoryScreen> {
             : (c.storageBackendLabel.contains('SQLite') ? '本地同步' : '本地存储');
         final storageSub = c.usesPersonalService ? 'Personal' : 'SQLite';
 
-        return SafeArea(
-          bottom: false,
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              isDesktop ? 32 : 20,
-              isDesktop ? 26 : 12,
-              isDesktop ? 32 : 20,
-              isDesktop ? 44 : 112,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        final header = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 1. Clean Editorial Header (zero eyebrow / dot clutter)
+            Row(
               children: [
-                // 1. Clean Editorial Header (zero eyebrow / dot clutter)
-                Row(
+                Expanded(
+                  child: Text(
+                    '记忆',
+                    style: TextStyle(
+                      fontFamily: VelaFonts.sans,
+                      fontFamilyFallback: VelaFonts.cjkFallback,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.7,
+                      color: p.inkPrimary,
+                    ),
+                  ),
+                ),
+                VelaIconButton(
+                  key: const ValueKey<String>('memory_search_toggle'),
+                  icon: PhosphorIconsRegular.magnifyingGlass,
+                  tooltip: '搜索记忆',
+                  size: 36,
+                  active: _searchOpen,
+                  activeColor: p.inkPrimary,
+                  onPressed: () {
+                    setState(() {
+                      _searchOpen = !_searchOpen;
+                      if (!_searchOpen) {
+                        _searchController.clear();
+                        _searchQuery = '';
+                      }
+                    });
+                  },
+                ),
+                const SizedBox(width: 4),
+                VelaIconButton(
+                  key: const ValueKey<String>('memory_inspect_prompt_btn'),
+                  icon: PhosphorIconsRegular.terminalWindow,
+                  tooltip: '检视注入 Prompt',
+                  size: 36,
+                  onPressed: () =>
+                      showActiveContextSheet(context, controller: c),
+                ),
+                const SizedBox(width: 6),
+                TactilePress(
+                  key: const ValueKey<String>('memory_add_btn'),
+                  onTap: () async {
+                    if (!addCloud) {
+                      _openMemoryEditor();
+                      return;
+                    }
+                    final saved = await showDialog<bool>(
+                      context: context,
+                      barrierDismissible: false,
+                      builder: (_) => CreateFactDialog(controller: c),
+                    );
+                    if (saved == true && mounted) {
+                      _searchController.clear();
+                      setState(() => _searchQuery = '');
+                    }
+                  },
+                  semanticLabel: addCloud ? '新增云端事实' : '新增本机记忆',
+                  borderRadius: BorderRadius.circular(VelaRadius.pill),
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: p.ctaBackground,
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(
+                      PhosphorIconsRegular.plus,
+                      size: 17,
+                      color: p.ctaForeground,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            // On-demand whisper search bar
+            AnimatedSize(
+              duration: VelaMotion.resolve(context, VelaMotion.normal),
+              curve: Curves.easeOutCubic,
+              child: _searchOpen
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (v) => setState(() => _searchQuery = v),
+                        decoration: InputDecoration(
+                          hintText: '搜索记忆锚点、对话记录或云端事实…',
+                          prefixIcon: Icon(
+                            PhosphorIconsRegular.magnifyingGlass,
+                            size: 17,
+                            color: p.inkMuted,
+                          ),
+                          suffixIcon: _searchQuery.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: '清空搜索',
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                  icon: Icon(
+                                    PhosphorIconsRegular.x,
+                                    size: 16,
+                                    color: p.inkMuted,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            const SizedBox(height: 16),
+
+            // 2. Quiet Unboxed Voyage Telemetry Strip
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: p.borderSubtle),
+                  bottom: BorderSide(color: p.borderSubtle),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _TelemetryStat(
+                      value: '${c.pinnedMemories.length}',
+                      label: '核心锚点',
+                    ),
+                  ),
+                  Container(width: 1, height: 26, color: p.borderSubtle),
+                  Expanded(
+                    child: _TelemetryStat(
+                      value: '${c.episodes.length}',
+                      label: '场本机通话',
+                    ),
+                  ),
+                  Container(width: 1, height: 26, color: p.borderSubtle),
+                  Expanded(
+                    child: _TelemetryStat(
+                      value: storageLabel,
+                      label: storageSub,
+                      accent: true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // 3. Editorial Underline Sub-Tabs (horizontally scrollable for 1.5x+ font scale)
+            Container(
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: p.borderSubtle, width: 1),
+                ),
+              ),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        '记忆',
-                        style: TextStyle(
-                          fontFamily: VelaFonts.sans,
-                          fontFamilyFallback: VelaFonts.cjkFallback,
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.7,
-                          color: p.inkPrimary,
-                        ),
-                      ),
+                    _EditorialSubTab(
+                      key: const ValueKey<String>('mem_subtab_anchors'),
+                      label: '核心记忆',
+                      selected: _subTab == _MemorySubTab.anchors,
+                      onTap: () =>
+                          setState(() => _subTab = _MemorySubTab.anchors),
                     ),
-                    VelaIconButton(
-                      key: const ValueKey<String>('memory_search_toggle'),
-                      icon: PhosphorIconsRegular.magnifyingGlass,
-                      tooltip: '搜索记忆',
-                      size: 36,
-                      active: _searchOpen,
-                      activeColor: p.inkPrimary,
-                      onPressed: () {
-                        setState(() {
-                          _searchOpen = !_searchOpen;
-                          if (!_searchOpen) {
-                            _searchController.clear();
-                            _searchQuery = '';
-                          }
-                        });
+                    const SizedBox(width: 22),
+                    _EditorialSubTab(
+                      key: const ValueKey<String>('mem_subtab_logbook'),
+                      label: '航行轨迹',
+                      selected: _subTab == _MemorySubTab.logbook,
+                      onTap: () =>
+                          setState(() => _subTab = _MemorySubTab.logbook),
+                    ),
+                    const SizedBox(width: 22),
+                    _EditorialSubTab(
+                      key: const ValueKey<String>('mem_subtab_facts'),
+                      label: '云端事实',
+                      selected: _subTab == _MemorySubTab.facts,
+                      onTap: () {
+                        setState(() => _subTab = _MemorySubTab.facts);
+                        _ensurePersonalFacts();
                       },
-                    ),
-                    const SizedBox(width: 4),
-                    VelaIconButton(
-                      key: const ValueKey<String>('memory_inspect_prompt_btn'),
-                      icon: PhosphorIconsRegular.terminalWindow,
-                      tooltip: '检视注入 Prompt',
-                      size: 36,
-                      onPressed: () =>
-                          showActiveContextSheet(context, controller: c),
-                    ),
-                    const SizedBox(width: 6),
-                    TactilePress(
-                      key: const ValueKey<String>('memory_add_btn'),
-                      onTap: () async {
-                        if (!addCloud) {
-                          _openMemoryEditor();
-                          return;
-                        }
-                        final saved = await showDialog<bool>(
-                          context: context,
-                          barrierDismissible: false,
-                          builder: (_) => CreateFactDialog(controller: c),
-                        );
-                        if (saved == true && mounted) {
-                          _searchController.clear();
-                          setState(() => _searchQuery = '');
-                        }
-                      },
-                      semanticLabel: addCloud ? '新增云端事实' : '新增本机记忆',
-                      borderRadius: BorderRadius.circular(VelaRadius.pill),
-                      child: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: p.ctaBackground,
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          PhosphorIconsRegular.plus,
-                          size: 17,
-                          color: p.ctaForeground,
-                        ),
-                      ),
                     ),
                   ],
                 ),
+              ),
+            ),
+            const SizedBox(height: 18),
+          ],
+        );
 
-                // On-demand whisper search bar
-                AnimatedSize(
-                  duration: VelaMotion.resolve(context, VelaMotion.normal),
-                  curve: Curves.easeOutCubic,
-                  child: _searchOpen
-                      ? Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: TextField(
-                            controller: _searchController,
-                            onChanged: (v) => setState(() => _searchQuery = v),
-                            decoration: InputDecoration(
-                              hintText: '搜索记忆锚点、对话记录或云端事实…',
-                              prefixIcon: Icon(
-                                PhosphorIconsRegular.magnifyingGlass,
-                                size: 17,
-                                color: p.inkMuted,
+        return SafeArea(
+          bottom: false,
+          child: CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  isDesktop ? 32 : 20,
+                  isDesktop ? 26 : 12,
+                  isDesktop ? 32 : 20,
+                  isDesktop ? 44 : 112,
+                ),
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    SliverToBoxAdapter(child: header),
+                    if (_subTab == _MemorySubTab.anchors)
+                      ..._buildAnchorSlivers(c)
+                    else if (_subTab == _MemorySubTab.logbook) ...[
+                      if (c.usesPersonalService)
+                        SliverToBoxAdapter(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: () => showModalBottomSheet<void>(
+                                context: context,
+                                isScrollControlled: true,
+                                useSafeArea: true,
+                                backgroundColor: p.surface1,
+                                builder: (_) =>
+                                    SharedLogbookSheet(controller: c),
                               ),
-                              suffixIcon: _searchQuery.isEmpty
-                                  ? null
-                                  : IconButton(
-                                      tooltip: '清空搜索',
-                                      onPressed: () {
-                                        _searchController.clear();
-                                        setState(() => _searchQuery = '');
-                                      },
-                                      icon: Icon(
-                                        PhosphorIconsRegular.x,
-                                        size: 16,
-                                        color: p.inkMuted,
-                                      ),
-                                    ),
+                              icon: const Icon(
+                                PhosphorIconsRegular.cloud,
+                                size: 18,
+                              ),
+                              label: const Text('跨设备通话与保底'),
                             ),
                           ),
-                        )
-                      : const SizedBox.shrink(),
+                        ),
+                      _buildLogbookView(context, c, p),
+                    ] else
+                      SliverToBoxAdapter(
+                        child: _buildCloudFactsView(context, c, p),
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 16),
-
-                // 2. Quiet Unboxed Voyage Telemetry Strip
-                Container(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      top: BorderSide(color: p.borderSubtle),
-                      bottom: BorderSide(color: p.borderSubtle),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _TelemetryStat(
-                          value: '${c.pinnedMemories.length}',
-                          label: '核心锚点',
-                        ),
-                      ),
-                      Container(width: 1, height: 26, color: p.borderSubtle),
-                      Expanded(
-                        child: _TelemetryStat(
-                          value: '${c.episodes.length}',
-                          label: '场本机通话',
-                        ),
-                      ),
-                      Container(width: 1, height: 26, color: p.borderSubtle),
-                      Expanded(
-                        child: _TelemetryStat(
-                          value: storageLabel,
-                          label: storageSub,
-                          accent: true,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // 3. Editorial Underline Sub-Tabs (horizontally scrollable for 1.5x+ font scale)
-                Container(
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(color: p.borderSubtle, width: 1),
-                    ),
-                  ),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _EditorialSubTab(
-                          key: const ValueKey<String>('mem_subtab_anchors'),
-                          label: '核心记忆',
-                          selected: _subTab == _MemorySubTab.anchors,
-                          onTap: () =>
-                              setState(() => _subTab = _MemorySubTab.anchors),
-                        ),
-                        const SizedBox(width: 22),
-                        _EditorialSubTab(
-                          key: const ValueKey<String>('mem_subtab_logbook'),
-                          label: '航行轨迹',
-                          selected: _subTab == _MemorySubTab.logbook,
-                          onTap: () =>
-                              setState(() => _subTab = _MemorySubTab.logbook),
-                        ),
-                        const SizedBox(width: 22),
-                        _EditorialSubTab(
-                          key: const ValueKey<String>('mem_subtab_facts'),
-                          label: '云端事实',
-                          selected: _subTab == _MemorySubTab.facts,
-                          onTap: () {
-                            setState(() => _subTab = _MemorySubTab.facts);
-                            _ensurePersonalFacts();
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-
-                // 4. Active Sub-View
-                if (_subTab == _MemorySubTab.anchors)
-                  _buildAnchorsView(context, c, p)
-                else if (_subTab == _MemorySubTab.logbook) ...[
-                  if (c.usesPersonalService)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () => showModalBottomSheet<void>(
-                          context: context,
-                          isScrollControlled: true,
-                          useSafeArea: true,
-                          backgroundColor: p.surface1,
-                          builder: (_) => SharedLogbookSheet(controller: c),
-                        ),
-                        icon: const Icon(PhosphorIconsRegular.cloud, size: 18),
-                        label: const Text('跨设备通话与保底'),
-                      ),
-                    ),
-                  _buildLogbookView(context, c, p),
-                ]
-                else
-                  _buildCloudFactsView(context, c, p),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },
     );
   }
 
-  Widget _buildAnchorsView(
-    BuildContext context,
-    VelaController c,
-    VelaPalette p,
-  ) {
+  List<Widget> _buildAnchorSlivers(VelaController c) {
     final filtered = _filteredMemories(c.memories);
     final pinned = filtered.where((m) => m.pinned).toList();
     final others = filtered.where((m) => !m.pinned).toList();
 
     if (filtered.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 36),
-        child: Column(
-          children: [
-            const VelaHarborEmptyMark(size: 76),
-            const SizedBox(height: 12),
-            Text(
-              _searchQuery.isNotEmpty ? '没有找到匹配的记忆条目' : '还没有记下任何长期记忆',
-              style: Theme.of(context).textTheme.bodyMedium,
+      return [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 36),
+            child: Column(
+              children: [
+                const VelaHarborEmptyMark(size: 76),
+                const SizedBox(height: 12),
+                Text(
+                  _searchQuery.isNotEmpty ? '没有找到匹配的记忆条目' : '还没有记下任何长期记忆',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 14),
+                VelaButton(
+                  label: _searchQuery.isNotEmpty ? '清空搜索' : '新增第一条记忆',
+                  variant: VelaButtonVariant.secondary,
+                  compact: true,
+                  onPressed: _searchQuery.isNotEmpty
+                      ? () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        }
+                      : () => _openMemoryEditor(),
+                ),
+              ],
             ),
-            const SizedBox(height: 14),
-            VelaButton(
-              label: _searchQuery.isNotEmpty ? '清空搜索' : '新增第一条记忆',
-              variant: VelaButtonVariant.secondary,
-              compact: true,
-              onPressed: _searchQuery.isNotEmpty
-                  ? () {
-                      _searchController.clear();
-                      setState(() => _searchQuery = '');
-                    }
-                  : () => _openMemoryEditor(),
-            ),
-          ],
+          ),
         ),
-      );
+      ];
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (pinned.isNotEmpty) ...[
-          _SectionCountHead(title: '置顶记忆', count: pinned.length),
-          const SizedBox(height: 4),
-          ...pinned.map(
-            (m) => _MemoryProseRow(
-              item: m,
-              onTap: () => _openMemoryDetailSheet(m),
-            ),
-          ),
-        ],
-        if (pinned.isNotEmpty && others.isNotEmpty) const SizedBox(height: 22),
-        if (others.isNotEmpty) ...[
-          _SectionCountHead(title: '背景沉淀', count: others.length),
-          const SizedBox(height: 4),
-          ...others.map(
-            (m) => _MemoryProseRow(
-              item: m,
-              onTap: () => _openMemoryDetailSheet(m),
-            ),
-          ),
-        ],
-      ],
-    );
+    List<Widget> section(String title, List<MemoryItem> items) => [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: _SectionCountHead(title: title, count: items.length),
+        ),
+      ),
+      SliverList.builder(
+        itemCount: items.length,
+        itemBuilder: (context, index) {
+          final item = items[index];
+          return _MemoryProseRow(
+            item: item,
+            onTap: () => _openMemoryDetailSheet(item),
+          );
+        },
+      ),
+    ];
+
+    return [
+      if (pinned.isNotEmpty) ...section('置顶记忆', pinned),
+      if (pinned.isNotEmpty && others.isNotEmpty)
+        const SliverToBoxAdapter(child: SizedBox(height: 22)),
+      if (others.isNotEmpty) ...section('背景沉淀', others),
+    ];
   }
 
   Widget _buildLogbookView(
@@ -562,30 +576,29 @@ class _MemoryScreenState extends State<MemoryScreen> {
   ) {
     final episodes = _filteredEpisodes(c.episodes);
     if (episodes.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 36),
-        child: Column(
-          children: [
-            const VelaHarborEmptyMark(size: 76),
-            const SizedBox(height: 12),
-            Text(
-              _searchQuery.isNotEmpty ? '没有找到匹配的对话记录' : '对话结束后会自动沉淀在这里',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ],
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 36),
+          child: Column(
+            children: [
+              const VelaHarborEmptyMark(size: 76),
+              const SizedBox(height: 12),
+              Text(
+                _searchQuery.isNotEmpty ? '没有找到匹配的对话记录' : '对话结束后会自动沉淀在这里',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+          ),
         ),
       );
     }
 
-    return Column(
-      children: List<Widget>.generate(episodes.length, (idx) {
-        final ep = episodes[idx];
-        final isLast = idx == episodes.length - 1;
-        return _LogbookTimelineEntry(
-          episode: ep,
-          showThread: !isLast,
-        );
-      }),
+    return SliverList.builder(
+      itemCount: episodes.length,
+      itemBuilder: (context, index) => _LogbookTimelineEntry(
+        episode: episodes[index],
+        showThread: index < episodes.length - 1,
+      ),
     );
   }
 

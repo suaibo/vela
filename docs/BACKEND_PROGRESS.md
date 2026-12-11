@@ -14,6 +14,10 @@
 
 ### 本轮修改与复跑
 
+**12 月 11 日 · 长列表。** [SliverList 按需构建](https://api.flutter.dev/flutter/widgets/SliverList-class.html)用于本地记忆分组和通话历史，云端事实仍按页载入。固定 100 条记忆和 100 通历史，旧版首屏分别创建 100 行，新版各 4 行，均可滚到第 100 行。`flutter test --no-pub -j 1 test/memory_scrolling_test.dart test/shared_logbook_test.dart test/personal_facts_ui_test.dart test/talk_v2_ui_test.dart test/widget_test.dart` 11/11。初测虚拟机内存不足，单路重跑取得基线。
+
+同一手机、相同旧文案与手势，对比本轮初始 `18f4c1d` 和两项优化合计。重复切页构建峰值 88.61 → 3.97 毫秒，超预算 15/406 → 9/413。光栅化 P95 为 7.76 → 7.96 毫秒。词库滚动 1/428 → 1/422，光栅化 P95 为 4.26 → 4.23 毫秒。后台返回 3/241 → 1/228，进程保留。首次切页构建峰值 41.09 → 30.61 毫秒，光栅化峰值 144.34 → 145.25 毫秒，超预算 6/296 → 8/273。长列表收益明确，首绘瓶颈仍在。各次仅为短样本，峰值不代表平均速度。
+
 **12 月 11 日 · 四页切换。** 按 [Flutter 构建建议](https://docs.flutter.dev/perf/best-practices) 和 [RepaintBoundary](https://api.flutter.dev/flutter/widgets/RepaintBoundary-class.html)，复用同一控制器的四个页面，保留 IndexedStack、TickerMode 和现有布局配色，分别隔离各页和底栏绘制。四次切页的页面根组件重建 16 → 0，核对了每页选中状态和 State 身份。`flutter test --no-pub -j 1 test/talk_v2_ui_test.dart test/widget_test.dart test/talk_reliability_ui_test.dart` 10/10。
 
 上次同一手机、同一 profile 入口、同一手势，重新从 `18f4c1d` 取基线。首次切页最大光栅化 144.34 → 144.70 毫秒。重复切页最大构建 88.61 → 4.29 毫秒，任一阶段超预算帧 15/406 → 17/387，故只确认消除了页面根节点的重复重建。词库滚动光栅化 P95 为 4.26 → 4.28 毫秒，后台返回保留进程。换顺序先看设置和词库再看记忆，首次光栅化分别为 53.98、55.75、142.91 毫秒，第二次记忆页为 6.88 毫秒。测试进程用 `--ez enable-impeller false` 启动的对照中，记忆页首次仍需 105.24 毫秒。保留默认渲染器。
