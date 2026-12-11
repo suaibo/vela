@@ -2,17 +2,30 @@
 
 ## 生产验收边界
 
-**2026-12-11 · 代码 `811f498` 可进入 Windows 和 Android 联调。** 分支 `mint/backend-frontend-followups` 在 `d7ca891` 合入前端 `7b7642c`。未进行真实一小时通话，尚未签收生产。服务器选型和启停排除在本次任务之外。
+**2026-12-11 · 本地 main 已合入联调分支 `9e0071b`。** Android 已完成独立测试包的界面与性能抽查。未进行真实一小时通话，尚未签收生产。服务器选型和启停排除在本次任务之外。
 
 | 当前证据 | 解释和限制 |
 | --- | --- |
-| Flutter 静态分析、舞台脚本通过，常规 127 通过、9 跳过。另跑通话与词汇专项 31/31。 | 专项与常规有重叠。模拟音频测通知次数，真实滚动与切页用 [Flutter profile](https://docs.flutter.dev/perf/ui-performance) 在目标机单独测。 |
+| Flutter 静态分析、舞台脚本通过，常规 127 通过、9 跳过。另跑通话与词汇专项 31/31。 | 专项与常规有重叠。模拟音频测通知次数，[Flutter profile](https://docs.flutter.dev/perf/ui-performance) 手机实测见下表。 |
 | `python -B backend/eval/client_smoke.py` 单启临时服务，Flutter → HTTP → PostgreSQL 14/14。 | 已验证跨场、未确认更名、回执丢失后核对。两台设备交叉操作仍待验。 |
 | 学习档案、词单排序独立实测，相邻回归 13 组。自然带词三版均淘汰。 | 生成、用户归属和持久化分别计分。提示词未改。 |
 | 一小时模拟时钟、12 次换线，文本长聊另测。 | 未测真实语音识别、耗电、模型续接、词汇自然度或网络。Windows 延迟和语音识别问题按要求暂缓。 |
 | `flutter build apk --release --no-pub` 成功，59,081,437 字节。SHA-256 为 `65a384e60387a70ba7b177f3cfe5c7325f4e78417467d09cdb03da51ec9f0895`。 | `apksigner verify --print-certs` 返回 1，缺少 META-INF/MANIFEST.MF。未配置正式签名，未安装。Windows 发布工具链及异盘恢复待验证。 |
 
 ### 本轮修改与复跑
+
+**12 月 11 日 · 合入 main 与 Android 真机抽查。** 依照 [Git 快进合并](https://git-scm.com/docs/git-merge) 执行 `git merge --ff-only --no-overwrite-ignore mint/backend-frontend-followups`，从 `7b7642c` 到 `9e0071b`。V2 提交仍在祖先链上，合并后两分支树一致。`design_prototype/` 与 `screenshots/` 共 21 份未跟踪素材，合并前后文件路径和内容的 SHA-256 清单一致。直接在 main 复跑 Flutter 分析、舞台脚本及下方四个专项，静态检查无问题，脚本通过，31/31。
+
+从该提交用 `git archive` 导出临时副本，按 [Android 构建变体](https://developer.android.com/build/build-variants) 采用独立应用 ID，仅在临时入口注册 [Flutter 帧计时](https://api.flutter.dev/flutter/scheduler/SchedulerBinding/addTimingsCallback.html) 后调用原 main。用 `flutter build apk --profile --target-platform android-arm64 --target lib/usb_probe.dart` 构建并经 USB 安装，测试后移除独立包并确认原版仍在。探针仅将刷新率、帧号和构建、光栅化、总耗时写入测试应用目录。手机 V2307A，Android 16，1260 × 2800，报告 120 Hz。使用应用自带演示数据。每段等帧批次写入后按新增行计数，P95 取向上取整的第 95 百分位。
+
+| 操作 | Flutter 帧数 | 构建 / 光栅化 P95（毫秒） | 任一阶段超过 8.33 毫秒 |
+| --- | ---: | ---: | ---: |
+| 对话 → 记忆 → 词库 → 设置 → 对话，首次一轮 | 237 | 0.39 / 8.13 | 9 |
+| 相同顺序再切两轮，每页停约 0.85 秒，回到对话停约 1.65 秒 | 555 | 0.35 / 8.26 | 31 |
+| 词库上下滑动三组，每次约 380 毫秒 | 421 | 1.05 / 4.18 | 2 |
+| 对话页切后台约两秒后回前台 | 212 | 0.28 / 9.23 | 15 |
+
+首次切页最高光栅化耗时 147.74 毫秒，重复切页最高构建耗时 92.59 毫秒。另按页停留约 1.65 秒复查，411 帧最高构建 15.95 毫秒、光栅化 11.79 毫秒，未重现相同峰值。记录慢帧，暂不归因。后台返回时进程未重建，对话页可继续操作。统计包含阶段内空闲和动画帧，不能直接换算屏幕丢帧率，也未测 WebView 内部帧、通话中后台切回、麦克风、跨端或真实模型。
 
 **12 月 11 日 · 交接与清理。** [按相对路径组织引用](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#relative-links)。保留原始需求正文、九个反馈编号、记忆实验、接口样例与各项复跑证据，合并早期重复交接和已失效的待办。旧稿可在 `811f498` 查看。按 `git ls-files` 逐个解析 9 份 Markdown 的本地链接及小节，精简前 373、精简后 267，均无断链。仅清理系统临时目录中本项目 12 月 9 至 11 日的 53 份测试日志与 11 份合成评测 JSON，共 715,447 字节，清单复查无残留。测试容器已回收，仓库冻结用例、个人数据和构建产物保留。
 
