@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../models/vela_models.dart';
 import '../state/vela_controller.dart';
 import '../theme/vela_theme.dart';
 import 'specular_glass.dart';
-import 'vela_lottie_orb.dart';
 
 /// Floating top-center editorial micro-toast listening to
 /// [VelaController.pulseEvents]. Displays a miniature `vela_memory_pulse.json`
@@ -133,16 +133,32 @@ class _MemoryPulseToastOverlayState extends State<MemoryPulseToastOverlay> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              SizedBox(
+                              Container(
                                 width: 26,
                                 height: 26,
-                                child: VelaSafeLottie(
-                                  assetPath:
-                                      event.kind == MemoryPulseKind.floorMet
-                                          ? VelaAnimations.streakSpark
-                                          : VelaAnimations.memoryPulse,
-                                  width: 26,
-                                  height: 26,
+                                decoration: BoxDecoration(
+                                  color: event.kind == MemoryPulseKind.floorMet
+                                      ? p.vermilionSoft
+                                      : p.markerBg,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color:
+                                        event.kind == MemoryPulseKind.floorMet
+                                            ? p.vermilion.withValues(
+                                                alpha: 0.35,
+                                              )
+                                            : p.markerBorder,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: Icon(
+                                  event.kind == MemoryPulseKind.floorMet
+                                      ? PhosphorIconsFill.flame
+                                      : PhosphorIconsRegular.compass,
+                                  size: 13.5,
+                                  color: event.kind == MemoryPulseKind.floorMet
+                                      ? p.vermilion
+                                      : p.markerInk,
                                 ),
                               ),
                               const SizedBox(width: 10),

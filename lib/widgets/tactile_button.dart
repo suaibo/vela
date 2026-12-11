@@ -169,11 +169,13 @@ class VelaButton extends StatelessWidget {
 
     switch (variant) {
       case VelaButtonVariant.primary:
-        bg = enabled ? p.accent : p.accent.withValues(alpha: 0.42);
-        fg = const Color(0xFFFFFFFF);
+        bg = enabled
+            ? p.ctaBackground
+            : p.ctaBackground.withValues(alpha: 0.42);
+        fg = p.ctaForeground;
         border = Colors.transparent;
       case VelaButtonVariant.secondary:
-        bg = p.surface2;
+        bg = p.surface1;
         fg = enabled ? p.inkPrimary : p.inkMuted;
         border = p.borderHighlight;
       case VelaButtonVariant.ghost:

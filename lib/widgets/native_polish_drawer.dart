@@ -7,7 +7,7 @@ import '../state/vela_controller.dart';
 import '../theme/vela_theme.dart';
 import 'specular_glass.dart';
 import 'tactile_button.dart';
-import 'vela_lottie_orb.dart';
+import 'vela_voyage_marks.dart';
 
 /// Opens the non-interruptive Native Polish upgrade sheet showing all collected
 /// "You said -> Native way" cards with one-tap bookmark saving.
@@ -98,12 +98,8 @@ class _NativePolishDrawer extends StatelessWidget {
                         child: Center(
                           child: Column(
                             children: [
-                              const VelaSafeLottie(
-                                assetPath: VelaAnimations.emptyOrbit,
-                                width: 112,
-                                height: 112,
-                              ),
-                              const SizedBox(height: 10),
+                              const VelaHarborEmptyMark(size: 78),
+                              const SizedBox(height: 12),
                               Text(
                                 '对话结束后自动生成',
                                 textAlign: TextAlign.center,
@@ -162,9 +158,7 @@ class NativePolishCardTile extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       borderRadius: VelaRadius.module,
       color: p.surface2,
-      borderColor: card.saved
-          ? p.accent.withValues(alpha: 0.4)
-          : p.borderSubtle,
+      borderColor: card.saved ? p.markerBorder : p.borderSubtle,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -210,12 +204,10 @@ class NativePolishCardTile extends StatelessWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: card.saved ? p.accentSoft : p.surface1,
-                    borderRadius: BorderRadius.circular(VelaRadius.pill),
+                    color: card.saved ? p.markerBg : p.surface1,
+                    borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: card.saved
-                          ? p.accent.withValues(alpha: 0.5)
-                          : p.borderSubtle,
+                      color: card.saved ? p.markerBorder : p.borderSubtle,
                     ),
                   ),
                   child: Row(
@@ -226,13 +218,13 @@ class NativePolishCardTile extends StatelessWidget {
                             ? PhosphorIconsFill.bookmarkSimple
                             : PhosphorIconsRegular.bookmarkSimple,
                         size: 13,
-                        color: card.saved ? p.accent : p.inkSecondary,
+                        color: card.saved ? p.markerInk : p.inkSecondary,
                       ),
                       const SizedBox(width: 5),
                       Text(
                         card.saved ? 'Saved' : 'Save',
                         style: VelaTheme.mono(
-                          color: card.saved ? p.accent : p.inkSecondary,
+                          color: card.saved ? p.markerInk : p.inkSecondary,
                           fontSize: 10.5,
                           fontWeight: FontWeight.w600,
                         ),

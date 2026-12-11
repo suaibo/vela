@@ -1,12 +1,9 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import '../theme/vela_theme.dart';
 
-/// Frosted architectural glass container with a hairline 1px border and crisp
-/// top specular highlight edge. Reserved deliberately for floating chrome,
-/// capsules, and modal surfaces.
+/// Grounded matte architectural modal & overlay container with crisp 1px
+/// hairline framing and quiet physical contact shadow (zero AI glassmorphism glow).
 class SpecularGlass extends StatelessWidget {
   const SpecularGlass({
     super.key,
@@ -31,46 +28,26 @@ class SpecularGlass extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.vela;
     final radius = BorderRadius.circular(borderRadius);
-    final fillAlpha = opacity ?? (p.isDark ? 0.80 : 0.88);
 
-    final glass = ClipRRect(
-      borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: p.surface1.withValues(alpha: fillAlpha),
-            borderRadius: radius,
-            border: Border.all(
-              color: borderColor ?? p.borderHighlight,
-              width: 1,
-            ),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: const [0.0, 0.28, 1.0],
-              colors: [
-                Colors.white.withValues(
-                  alpha: p.isDark ? 0.08 : 0.72,
-                ),
-                p.surface1.withValues(alpha: fillAlpha),
-                p.surface1.withValues(alpha: (fillAlpha + 0.08).clamp(0.0, 1.0)),
-              ],
-            ),
-          ),
-          child: child,
-        ),
-      ),
-    );
-
-    if (boxShadow == null || boxShadow!.isEmpty) return glass;
-    return DecoratedBox(
+    return Container(
+      padding: padding,
       decoration: BoxDecoration(
+        color: p.surface1,
         borderRadius: radius,
-        boxShadow: boxShadow,
+        border: Border.all(
+          color: borderColor ?? p.borderHighlight,
+          width: 1,
+        ),
+        boxShadow: boxShadow ??
+            [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: p.isDark ? 0.52 : 0.10),
+                blurRadius: 28,
+                offset: const Offset(0, 12),
+              ),
+            ],
       ),
-      child: glass,
+      child: child,
     );
   }
 }

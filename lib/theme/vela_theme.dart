@@ -54,42 +54,42 @@ class VelaPalette extends ThemeExtension<VelaPalette> {
     required this.vermilion,
   });
 
-  /// Default Nocturne Ceramic (Deep Obsidian Void + Klein Electric Cobalt).
+  /// Matte Obsidian Dark (炭石 · #0A0B0A, pixel-matched to dark sailboat studio asset).
   static const VelaPalette nocturne = VelaPalette(
     isDark: true,
-    canvas: Color(0xFF090A0F),
-    surface1: Color(0xFF12141C),
-    surface2: Color(0xFF1A1D28),
-    surfaceElevated: Color(0xFF222636),
-    borderSubtle: Color(0x14FFFFFF),
-    borderHighlight: Color(0x24FFFFFF),
-    inkPrimary: Color(0xFFF5F6FA),
-    inkSecondary: Color(0xFFA6ACC2),
-    inkMuted: Color(0xFF868DA8),
-    accent: Color(0xFF2E6BFF),
-    accentSoft: Color(0x222E6BFF),
-    cyan: Color(0xFF5CE1E6),
-    jade: Color(0xFF22C58B),
-    vermilion: Color(0xFFFF6B4A),
+    canvas: Color(0xFF0A0B0A),
+    surface1: Color(0xFF151615),
+    surface2: Color(0xFF1A1B19),
+    surfaceElevated: Color(0xFF232421),
+    borderSubtle: Color(0xFF252623),
+    borderHighlight: Color(0xFF373934),
+    inkPrimary: Color(0xFFF1F0EA),
+    inkSecondary: Color(0xFFA8A79F),
+    inkMuted: Color(0xFF8B8A82),
+    accent: Color(0xFF2B6F62),
+    accentSoft: Color(0xFF20312B),
+    cyan: Color(0xFFA9D9C9),
+    jade: Color(0xFF7BC4AA),
+    vermilion: Color(0xFFE5533C),
   );
 
-  /// Porcelain Editorial (Cool Architectural Porcelain White).
+  /// Warm Alabaster Porcelain Light (白瓷 · #F3F3EE, pixel-matched to light sailboat studio asset).
   static const VelaPalette porcelain = VelaPalette(
     isDark: false,
-    canvas: Color(0xFFF4F6FA),
+    canvas: Color(0xFFF3F3EE),
     surface1: Color(0xFFFFFFFF),
-    surface2: Color(0xFFECEFF6),
-    surfaceElevated: Color(0xFFE4E8F2),
-    borderSubtle: Color(0x14090A0F),
-    borderHighlight: Color(0x26090A0F),
-    inkPrimary: Color(0xFF0C0E14),
-    inkSecondary: Color(0xFF454C61),
-    inkMuted: Color(0xFF5D647A),
-    accent: Color(0xFF1F57F5),
-    accentSoft: Color(0x1A1F57F5),
-    cyan: Color(0xFF007585),
-    jade: Color(0xFF0A7850),
-    vermilion: Color(0xFFC4361C),
+    surface2: Color(0xFFEAE9E2),
+    surfaceElevated: Color(0xFFE1E0D7),
+    borderSubtle: Color(0xFFDEDDD4),
+    borderHighlight: Color(0xFFC9C8BE),
+    inkPrimary: Color(0xFF141413),
+    inkSecondary: Color(0xFF565650),
+    inkMuted: Color(0xFF63625B),
+    accent: Color(0xFF174F45),
+    accentSoft: Color(0xFFD7EAE3),
+    cyan: Color(0xFF1D6257),
+    jade: Color(0xFF174F45),
+    vermilion: Color(0xFFBE341E),
   );
 
   final bool isDark;
@@ -110,7 +110,31 @@ class VelaPalette extends ThemeExtension<VelaPalette> {
 
   /// High-contrast destructive / unread badge fill guaranteeing >= 4.8:1 with white text.
   Color get dangerFill =>
-      isDark ? const Color(0xFFC9381E) : const Color(0xFFC4361C);
+      isDark ? const Color(0xFFC9381E) : const Color(0xFFBE341E);
+
+  /// Tactile solid primary CTA background (matte ink on porcelain / alabaster on obsidian).
+  Color get ctaBackground =>
+      isDark ? const Color(0xFFECEBE4) : const Color(0xFF141413);
+
+  /// Tactile solid primary CTA foreground ink.
+  Color get ctaForeground =>
+      isDark ? const Color(0xFF0A0B0A) : const Color(0xFFF3F3EE);
+
+  /// Sea-glass highlighter fill for active vocab words in live transcripts.
+  Color get markerBg =>
+      isDark ? const Color(0xFF20312B) : const Color(0xFFD7EAE3);
+
+  /// Sea-glass highlighter ink for active vocab words.
+  Color get markerInk =>
+      isDark ? const Color(0xFFA9D9C9) : const Color(0xFF174F45);
+
+  /// Subtle sea-glass border for selected word tags.
+  Color get markerBorder =>
+      isDark ? const Color(0xFF334E44) : const Color(0xFFB3D5C9);
+
+  /// Soft vermilion wash for active-session stop/end action.
+  Color get vermilionSoft =>
+      isDark ? const Color(0xFF2A1613) : const Color(0xFFFCECE9);
 
   @override
   VelaPalette copyWith({

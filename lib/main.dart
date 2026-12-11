@@ -6,7 +6,7 @@ import 'screens/home_shell.dart';
 import 'data/personal_service_credentials.dart';
 import 'state/vela_controller.dart';
 import 'theme/vela_theme.dart';
-import 'widgets/vela_lottie_orb.dart';
+import 'widgets/vela_voyage_marks.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -90,26 +90,36 @@ class _VelaHydrationView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const VelaSafeLottie(
-              assetPath: VelaAnimations.orbIdle,
-              width: 120,
-              height: 120,
+            const VelaHarborEmptyMark(size: 92),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'VELA',
+                  style: TextStyle(
+                    fontFamily: VelaFonts.sans,
+                    fontFamilyFallback: VelaFonts.cjkFallback,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 2.2,
+                    color: p.inkPrimary,
+                  ),
+                ),
+                const SizedBox(width: 7),
+                Container(
+                  width: 7.5,
+                  height: 7.5,
+                  decoration: BoxDecoration(
+                    color: p.vermilion,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 6),
             Text(
-              'VELA',
-              style: TextStyle(
-                fontFamily: VelaFonts.sans,
-                fontFamilyFallback: VelaFonts.cjkFallback,
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 2.2,
-                color: p.inkPrimary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'WAKING MEMORY VAULT…',
+              'PREPARING HARBOR…',
               style: VelaTheme.mono(
                 color: p.inkMuted,
                 fontSize: 10.5,

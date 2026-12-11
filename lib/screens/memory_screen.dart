@@ -9,11 +9,11 @@ import '../widgets/active_context_sheet.dart';
 import '../widgets/personal_fact_sheet.dart';
 import '../widgets/specular_glass.dart';
 import '../widgets/tactile_button.dart';
-import '../widgets/vela_lottie_orb.dart';
+import '../widgets/vela_voyage_marks.dart';
 
-/// Page 2 — Memory Vault (记忆星图).
-/// Displays Vela's transparent long-term memories, pinned core context,
-/// active prompt inspector, and episodic conversation timeline.
+/// Page 2 — Memory Vault (V2 Voyage Logbook).
+/// Unboxed editorial prose anchors, 5-Minute-Journal date-stamp logbook,
+/// and Personal Service cloud fact hairline ledger.
 class MemoryScreen extends StatefulWidget {
   const MemoryScreen({
     super.key,
@@ -26,15 +26,20 @@ class MemoryScreen extends StatefulWidget {
   State<MemoryScreen> createState() => _MemoryScreenState();
 }
 
+enum _MemorySubTab { anchors, logbook, facts }
+
 class _MemoryScreenState extends State<MemoryScreen> {
   final TextEditingController _searchController = TextEditingController();
+  bool _searchOpen = false;
   String _searchQuery = '';
-  String _selectedFilter = 'all'; // 'all', 'pinned', or MemoryCategory.name
-  bool _showLocalInCloudMode = false;
+  _MemorySubTab _subTab = _MemorySubTab.anchors;
 
   @override
   void initState() {
     super.initState();
+    if (widget.controller.usesPersonalService) {
+      _subTab = _MemorySubTab.facts;
+    }
     widget.controller.addListener(_ensurePersonalFacts);
     WidgetsBinding.instance.addPostFrameCallback((_) => _ensurePersonalFacts());
   }
@@ -66,6 +71,27 @@ class _MemoryScreenState extends State<MemoryScreen> {
     super.dispose();
   }
 
+  List<MemoryItem> _filteredMemories(List<MemoryItem> all) {
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return all;
+    return all.where((m) {
+      return m.title.toLowerCase().contains(q) ||
+          m.content.toLowerCase().contains(q) ||
+          m.category.labelZh.toLowerCase().contains(q) ||
+          m.category.labelEn.toLowerCase().contains(q);
+    }).toList();
+  }
+
+  List<ConversationEpisode> _filteredEpisodes(List<ConversationEpisode> all) {
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return all;
+    return all.where((ep) {
+      return ep.title.toLowerCase().contains(q) ||
+          ep.summary.toLowerCase().contains(q) ||
+          ep.moodTag.toLowerCase().contains(q);
+    }).toList();
+  }
+
   List<PersonalFact> _filteredFacts(List<PersonalFact> all) {
     final q = _searchQuery.trim().toLowerCase();
     if (q.isEmpty) return all;
@@ -75,27 +101,6 @@ class _MemoryScreenState extends State<MemoryScreen> {
           f.displayValueZh.toLowerCase().contains(q) ||
           (f.value ?? '').toLowerCase().contains(q) ||
           f.provenanceLabelZh.toLowerCase().contains(q);
-    }).toList();
-  }
-
-  List<MemoryItem> _filteredMemories(List<MemoryItem> all) {
-    final q = _searchQuery.trim().toLowerCase();
-    return all.where((m) {
-      if (_selectedFilter == 'pinned' && !m.pinned) return false;
-      if (_selectedFilter != 'all' &&
-          _selectedFilter != 'pinned' &&
-          m.category.name != _selectedFilter) {
-        return false;
-      }
-      if (q.isNotEmpty) {
-        final matchTitle = m.title.toLowerCase().contains(q);
-        final matchContent = m.content.toLowerCase().contains(q);
-        final matchCat =
-            m.category.labelZh.toLowerCase().contains(q) ||
-            m.category.labelEn.toLowerCase().contains(q);
-        if (!matchTitle && !matchContent && !matchCat) return false;
-      }
-      return true;
     }).toList();
   }
 
@@ -111,6 +116,122 @@ class _MemoryScreenState extends State<MemoryScreen> {
     );
   }
 
+  Future<void> _openMemoryDetailSheet(MemoryItem item) async {
+    final c = widget.controller;
+    final p = context.vela;
+    final dateStr = DateFormat('MM-dd').format(item.updatedAt.toLocal());
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+                decoration: BoxDecoration(
+                  color: p.surface1,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: p.borderHighlight),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 36,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: p.borderHighlight,
+                            borderRadius: BorderRadius.circular(VelaRadius.pill),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        item.title,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${item.category.labelZh} · 更新于 $dateStr',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: p.surface2,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: p.borderSubtle),
+                        ),
+                        child: Text(
+                          item.content,
+                          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                            height: 1.55,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: VelaButton(
+                              label: item.pinned ? '取消置顶' : '设为置顶',
+                              icon: item.pinned
+                                  ? PhosphorIconsFill.pushPin
+                                  : PhosphorIconsRegular.pushPin,
+                              variant: VelaButtonVariant.secondary,
+                              compact: true,
+                              onPressed: () {
+                                Navigator.of(ctx).pop();
+                                c.togglePinMemory(item.id);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: VelaButton(
+                              label: '编辑',
+                              icon: PhosphorIconsRegular.pencilSimple,
+                              variant: VelaButtonVariant.secondary,
+                              compact: true,
+                              onPressed: () {
+                                Navigator.of(ctx).pop();
+                                _openMemoryEditor(item);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          VelaIconButton(
+                            icon: PhosphorIconsRegular.trash,
+                            tooltip: '删除记忆',
+                            size: 38,
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              c.deleteMemory(item.id);
+                            },
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -120,274 +241,214 @@ class _MemoryScreenState extends State<MemoryScreen> {
         final p = context.vela;
         final width = MediaQuery.sizeOf(context).width;
         final isDesktop = width >= 768;
-        final filtered = _filteredMemories(c.memories);
+
+        final storageLabel = c.usesPersonalService
+            ? '云端同步'
+            : (c.storageBackendLabel.contains('SQLite') ? '本地同步' : '本地存储');
+        final storageSub = c.usesPersonalService ? 'Personal' : 'SQLite';
 
         return SafeArea(
           bottom: false,
           child: SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
-              isDesktop ? 32 : 18,
-              isDesktop ? 26 : 16,
-              isDesktop ? 32 : 18,
-              isDesktop ? 44 : 124,
+              isDesktop ? 32 : 20,
+              isDesktop ? 26 : 12,
+              isDesktop ? 32 : 20,
+              isDesktop ? 44 : 112,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // 1. Asymmetric Editorial Hero Card
-                _MemoryHeroCard(
-                  controller: c,
-                  isDesktop: isDesktop,
-                  onInspectPrompt: () =>
-                      showActiveContextSheet(context, controller: c),
-                  onAddMemory: () => _openMemoryEditor(),
-                  onRefreshFacts: () => c.refreshPersonalFacts(),
-                ),
-                const SizedBox(height: 20),
-
-                // 2. Search Bar
-                TextField(
-                  controller: _searchController,
-                  onChanged: (v) => setState(() => _searchQuery = v),
-                  decoration: InputDecoration(
-                    hintText: c.usesPersonalService ? '搜索云端事实或记录…' : '搜索记忆…',
-                    prefixIcon: Icon(
-                      PhosphorIconsRegular.magnifyingGlass,
-                      size: 18,
-                      color: p.inkMuted,
-                    ),
-                    suffixIcon: _searchQuery.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: '清空搜索',
-                            onPressed: () {
-                              _searchController.clear();
-                              setState(() => _searchQuery = '');
-                            },
-                            icon: Icon(
-                              PhosphorIconsRegular.x,
-                              size: 16,
-                              color: p.inkMuted,
-                            ),
-                          ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                if (c.usesPersonalService) ...[
-                  _PersonalFactsSection(
-                    controller: c,
-                    facts: _filteredFacts(c.personalFacts),
-                    hasSearch: _searchQuery.trim().isNotEmpty,
-                    onTapFact: (fact) => showPersonalFactSheet(
-                      context,
-                      controller: c,
-                      initialFact: fact,
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  // Clearly separated local/demo records section
-                  TactilePress(
-                    onTap: () => setState(
-                      () => _showLocalInCloudMode = !_showLocalInCloudMode,
-                    ),
-                    child: Row(
-                      children: [
-                        Text(
-                          '本机旧记录（仅此设备）',
-                          style: Theme.of(context).textTheme.titleMedium,
+                // 1. Clean Editorial Header (zero eyebrow / dot clutter)
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '记忆',
+                        style: TextStyle(
+                          fontFamily: VelaFonts.sans,
+                          fontFamilyFallback: VelaFonts.cjkFallback,
+                          fontSize: 28,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.7,
+                          color: p.inkPrimary,
                         ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: p.surface2,
-                            borderRadius: BorderRadius.circular(VelaRadius.pill),
-                            border: Border.all(color: p.borderSubtle),
-                          ),
-                          child: Text(
-                            '本机 / 演示 · ${c.memories.length}',
-                            style: VelaTheme.mono(
-                              color: p.inkMuted,
-                              fontSize: 10,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Container(height: 1, color: p.borderSubtle),
-                        ),
-                        const SizedBox(width: 8),
-                        Icon(
-                          _showLocalInCloudMode
-                              ? PhosphorIconsRegular.caretUp
-                              : PhosphorIconsRegular.caretDown,
-                          size: 16,
-                          color: p.inkMuted,
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (_showLocalInCloudMode) ...[
-                    const SizedBox(height: 12),
-                    if (filtered.isEmpty)
-                      VelaSurfaceCard(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          '无匹配的本机记录',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      )
-                    else
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final twoColumns = constraints.maxWidth >= 680;
-                          const gap = 14.0;
-                          final cardWidth = twoColumns
-                              ? (constraints.maxWidth - gap) / 2
-                              : constraints.maxWidth;
-                          return Wrap(
-                            spacing: gap,
-                            runSpacing: gap,
-                            children: filtered.map((item) {
-                              return SizedBox(
-                                width: cardWidth,
-                                child: _MemoryCard(
-                                  item: item,
-                                  sourceBadge: item.id.startsWith('seed_')
-                                      ? '演示示例'
-                                      : '本机',
-                                  onTogglePin: () => c.togglePinMemory(item.id),
-                                  onEdit: () => _openMemoryEditor(item),
-                                  onDelete: () => c.deleteMemory(item.id),
-                                ),
-                              );
-                            }).toList(),
-                          );
-                        },
                       ),
+                    ),
+                    VelaIconButton(
+                      key: const ValueKey<String>('memory_search_toggle'),
+                      icon: PhosphorIconsRegular.magnifyingGlass,
+                      tooltip: '搜索记忆',
+                      size: 36,
+                      active: _searchOpen,
+                      activeColor: p.inkPrimary,
+                      onPressed: () {
+                        setState(() {
+                          _searchOpen = !_searchOpen;
+                          if (!_searchOpen) {
+                            _searchController.clear();
+                            _searchQuery = '';
+                          }
+                        });
+                      },
+                    ),
+                    const SizedBox(width: 4),
+                    VelaIconButton(
+                      key: const ValueKey<String>('memory_inspect_prompt_btn'),
+                      icon: PhosphorIconsRegular.terminalWindow,
+                      tooltip: '检视注入 Prompt',
+                      size: 36,
+                      onPressed: () =>
+                          showActiveContextSheet(context, controller: c),
+                    ),
+                    const SizedBox(width: 6),
+                    TactilePress(
+                      key: const ValueKey<String>('memory_add_btn'),
+                      onTap: () => _openMemoryEditor(),
+                      semanticLabel: '新增记忆',
+                      borderRadius: BorderRadius.circular(VelaRadius.pill),
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: p.ctaBackground,
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          PhosphorIconsRegular.plus,
+                          size: 17,
+                          color: p.ctaForeground,
+                        ),
+                      ),
+                    ),
                   ],
-                ] else ...[
-                  // 3. Horizontal Category Filter Capsules
-                  SingleChildScrollView(
+                ),
+
+                // On-demand whisper search bar
+                AnimatedSize(
+                  duration: VelaMotion.resolve(context, VelaMotion.normal),
+                  curve: Curves.easeOutCubic,
+                  child: _searchOpen
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: TextField(
+                            controller: _searchController,
+                            onChanged: (v) => setState(() => _searchQuery = v),
+                            decoration: InputDecoration(
+                              hintText: '搜索记忆锚点、对话记录或云端事实…',
+                              prefixIcon: Icon(
+                                PhosphorIconsRegular.magnifyingGlass,
+                                size: 17,
+                                color: p.inkMuted,
+                              ),
+                              suffixIcon: _searchQuery.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: '清空搜索',
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        setState(() => _searchQuery = '');
+                                      },
+                                      icon: Icon(
+                                        PhosphorIconsRegular.x,
+                                        size: 16,
+                                        color: p.inkMuted,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                const SizedBox(height: 16),
+
+                // 2. Quiet Unboxed Voyage Telemetry Strip
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(color: p.borderSubtle),
+                      bottom: BorderSide(color: p.borderSubtle),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _TelemetryStat(
+                          value: '${c.pinnedMemories.length}',
+                          label: '核心锚点',
+                        ),
+                      ),
+                      Container(width: 1, height: 26, color: p.borderSubtle),
+                      Expanded(
+                        child: _TelemetryStat(
+                          value: '${c.episodes.length}',
+                          label: '场航行',
+                        ),
+                      ),
+                      Container(width: 1, height: 26, color: p.borderSubtle),
+                      Expanded(
+                        child: _TelemetryStat(
+                          value: storageLabel,
+                          label: storageSub,
+                          accent: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // 3. Editorial Underline Sub-Tabs (horizontally scrollable for 1.5x+ font scale)
+                Container(
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: p.borderSubtle, width: 1),
+                    ),
+                  ),
+                  child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
                       children: [
-                        _FilterPill(
-                          label: 'All · ${c.memories.length}',
-                          selected: _selectedFilter == 'all',
-                          onTap: () => setState(() => _selectedFilter = 'all'),
+                        _EditorialSubTab(
+                          key: const ValueKey<String>('mem_subtab_anchors'),
+                          label: '核心记忆',
+                          selected: _subTab == _MemorySubTab.anchors,
+                          onTap: () =>
+                              setState(() => _subTab = _MemorySubTab.anchors),
                         ),
-                        const SizedBox(width: 8),
-                        _FilterPill(
-                          label: 'Pinned · ${c.pinnedMemories.length}',
-                          icon: PhosphorIconsRegular.pushPin,
-                          selected: _selectedFilter == 'pinned',
-                          onTap: () => setState(() => _selectedFilter = 'pinned'),
+                        const SizedBox(width: 22),
+                        _EditorialSubTab(
+                          key: const ValueKey<String>('mem_subtab_logbook'),
+                          label: '航行轨迹',
+                          selected: _subTab == _MemorySubTab.logbook,
+                          onTap: () =>
+                              setState(() => _subTab = _MemorySubTab.logbook),
                         ),
-                        ...MemoryCategory.values.map((cat) {
-                          return Padding(
-                            padding: const EdgeInsets.only(left: 8),
-                            child: _FilterPill(
-                              label: cat.labelZh,
-                              icon: phosphorIconForMemoryCategory(cat),
-                              selected: _selectedFilter == cat.name,
-                              onTap: () =>
-                                  setState(() => _selectedFilter = cat.name),
-                            ),
-                          );
-                        }),
+                        const SizedBox(width: 22),
+                        _EditorialSubTab(
+                          key: const ValueKey<String>('mem_subtab_facts'),
+                          label: '云端事实',
+                          selected: _subTab == _MemorySubTab.facts,
+                          onTap: () {
+                            setState(() => _subTab = _MemorySubTab.facts);
+                            _ensurePersonalFacts();
+                          },
+                        ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
-
-                  // 4. Memory Cards Grid (2-col Desktop / 1-col Mobile, overflow-free)
-                  if (filtered.isEmpty)
-                    _EmptyMemoryState(
-                      hasFilter:
-                          _selectedFilter != 'all' || _searchQuery.isNotEmpty,
-                      onClearFilter: () {
-                        _searchController.clear();
-                        setState(() {
-                          _searchQuery = '';
-                          _selectedFilter = 'all';
-                        });
-                      },
-                      onAdd: () => _openMemoryEditor(),
-                    )
-                  else
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final twoColumns = constraints.maxWidth >= 680;
-                        const gap = 14.0;
-                        final cardWidth = twoColumns
-                            ? (constraints.maxWidth - gap) / 2
-                            : constraints.maxWidth;
-
-                        return Wrap(
-                          spacing: gap,
-                          runSpacing: gap,
-                          children: filtered.map((item) {
-                            return SizedBox(
-                              width: cardWidth,
-                              child: _MemoryCard(
-                                item: item,
-                                onTogglePin: () => c.togglePinMemory(item.id),
-                                onEdit: () => _openMemoryEditor(item),
-                                onDelete: () => c.deleteMemory(item.id),
-                              ),
-                            );
-                          }).toList(),
-                        );
-                      },
-                    ),
-                ],
-
-                const SizedBox(height: 28),
-
-                // 5. Episodic Timeline
-                Row(
-                  children: [
-                    Text(
-                      '对话记录',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Container(height: 1, color: p.borderSubtle),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      '${c.episodes.length} 场',
-                      style: VelaTheme.mono(
-                        color: p.inkMuted,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
                 ),
-                const SizedBox(height: 14),
-                if (c.episodes.isEmpty)
-                  VelaSurfaceCard(
-                    padding: const EdgeInsets.all(20),
-                    child: Text(
-                      '对话结束后自动沉淀摘要',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  )
+                const SizedBox(height: 18),
+
+                // 4. Active Sub-View
+                if (_subTab == _MemorySubTab.anchors)
+                  _buildAnchorsView(context, c, p)
+                else if (_subTab == _MemorySubTab.logbook)
+                  _buildLogbookView(context, c, p)
                 else
-                  Column(
-                    children: c.episodes.map((ep) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _EpisodeTimelineCard(episode: ep),
-                      );
-                    }).toList(),
-                  ),
+                  _buildCloudFactsView(context, c, p),
               ],
             ),
           ),
@@ -395,205 +456,502 @@ class _MemoryScreenState extends State<MemoryScreen> {
       },
     );
   }
-}
 
-class _MemoryHeroCard extends StatelessWidget {
-  const _MemoryHeroCard({
-    required this.controller,
-    required this.isDesktop,
-    required this.onInspectPrompt,
-    required this.onAddMemory,
-    required this.onRefreshFacts,
-  });
+  Widget _buildAnchorsView(
+    BuildContext context,
+    VelaController c,
+    VelaPalette p,
+  ) {
+    final filtered = _filteredMemories(c.memories);
+    final pinned = filtered.where((m) => m.pinned).toList();
+    final others = filtered.where((m) => !m.pinned).toList();
 
-  final VelaController controller;
-  final bool isDesktop;
-  final VoidCallback onInspectPrompt;
-  final VoidCallback onAddMemory;
-  final VoidCallback onRefreshFacts;
+    if (filtered.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 36),
+        child: Column(
+          children: [
+            const VelaHarborEmptyMark(size: 76),
+            const SizedBox(height: 12),
+            Text(
+              _searchQuery.isNotEmpty ? '没有找到匹配的记忆条目' : '还没有记下任何长期记忆',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 14),
+            VelaButton(
+              label: _searchQuery.isNotEmpty ? '清空搜索' : '新增第一条记忆',
+              variant: VelaButtonVariant.secondary,
+              compact: true,
+              onPressed: _searchQuery.isNotEmpty
+                  ? () {
+                      _searchController.clear();
+                      setState(() => _searchQuery = '');
+                    }
+                  : () => _openMemoryEditor(),
+            ),
+          ],
+        ),
+      );
+    }
 
-  @override
-  Widget build(BuildContext context) {
-    final p = context.vela;
-    final cloud = controller.usesPersonalService;
-    final storageBadge = cloud
-        ? 'Personal Service'
-        : (controller.storageBackendLabel.contains('SQLite')
-            ? 'SQLite Local'
-            : 'Persistent Vault');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (pinned.isNotEmpty) ...[
+          _SectionCountHead(title: '置顶记忆', count: pinned.length),
+          const SizedBox(height: 4),
+          ...pinned.map(
+            (m) => _MemoryProseRow(
+              item: m,
+              onTap: () => _openMemoryDetailSheet(m),
+            ),
+          ),
+        ],
+        if (pinned.isNotEmpty && others.isNotEmpty) const SizedBox(height: 22),
+        if (others.isNotEmpty) ...[
+          _SectionCountHead(title: '背景沉淀', count: others.length),
+          const SizedBox(height: 4),
+          ...others.map(
+            (m) => _MemoryProseRow(
+              item: m,
+              onTap: () => _openMemoryDetailSheet(m),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 
-    return VelaSurfaceCard(
-      padding: EdgeInsets.all(isDesktop ? 24 : 18),
-      borderColor: p.borderHighlight,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildLogbookView(
+    BuildContext context,
+    VelaController c,
+    VelaPalette p,
+  ) {
+    final episodes = _filteredEpisodes(c.episodes);
+    if (episodes.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 36),
+        child: Column(
+          children: [
+            const VelaHarborEmptyMark(size: 76),
+            const SizedBox(height: 12),
+            Text(
+              _searchQuery.isNotEmpty ? '没有找到匹配的对话记录' : '对话结束后会自动沉淀在这里',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      children: List<Widget>.generate(episodes.length, (idx) {
+        final ep = episodes[idx];
+        final isLast = idx == episodes.length - 1;
+        return _LogbookTimelineEntry(
+          episode: ep,
+          showThread: !isLast,
+        );
+      }),
+    );
+  }
+
+  Widget _buildCloudFactsView(
+    BuildContext context,
+    VelaController c,
+    VelaPalette p,
+  ) {
+    if (!c.usesPersonalService) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 28),
+        child: Column(
+          children: [
+            const VelaHarborEmptyMark(size: 72),
+            const SizedBox(height: 12),
+            Text(
+              '尚未连接个人记忆服务',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '连接个人主机后，通话中确认的日程、偏好与事实会按版本同步到这里。可在「设置 → 个人记忆服务」配置。',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                height: 1.55,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final facts = _filteredFacts(c.personalFacts);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              '共 ${c.personalFacts.length} 条事实',
+              style: VelaTheme.mono(color: p.inkMuted, fontSize: 11),
+            ),
+            const Spacer(),
+            TactilePress(
+              onTap: () => c.refreshPersonalFacts(
+                includeWithdrawn: !c.includeWithdrawnFacts,
+              ),
+              borderRadius: BorderRadius.circular(VelaRadius.pill),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: c.includeWithdrawnFacts ? p.markerBg : p.surface2,
+                  borderRadius: BorderRadius.circular(VelaRadius.pill),
+                  border: Border.all(
+                    color: c.includeWithdrawnFacts
+                        ? p.markerBorder
+                        : p.borderSubtle,
+                  ),
+                ),
+                child: Text(
+                  c.includeWithdrawnFacts ? '含已撤回' : '仅当前有效',
+                  style: TextStyle(
+                    fontFamily: VelaFonts.sans,
+                    fontFamilyFallback: VelaFonts.cjkFallback,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: c.includeWithdrawnFacts
+                        ? p.markerInk
+                        : p.inkSecondary,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            VelaIconButton(
+              icon: PhosphorIconsRegular.arrowsClockwise,
+              tooltip: '刷新云端事实',
+              size: 32,
+              onPressed: () => c.refreshPersonalFacts(),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (c.factsError != null) ...[
+          VelaSurfaceCard(
+            padding: const EdgeInsets.all(14),
+            borderRadius: VelaRadius.module,
+            color: p.vermilionSoft,
+            borderColor: p.vermilion.withValues(alpha: 0.35),
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Text(
-                      '长期记忆',
-                      style: Theme.of(context).textTheme.headlineMedium,
+                Expanded(
+                  child: Text(
+                    c.factsError!,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: p.inkPrimary,
                     ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: cloud ? p.accentSoft : p.surface2,
-                          borderRadius: BorderRadius.circular(VelaRadius.pill),
-                          border: Border.all(
-                            color: cloud
-                                ? p.cyan.withValues(alpha: 0.45)
-                                : p.borderSubtle,
-                          ),
-                        ),
-                        child: Text(
-                          storageBadge,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: VelaTheme.mono(
-                            color: cloud ? p.cyan : p.inkSecondary,
-                            fontSize: 10,
-                            fontWeight: cloud ? FontWeight.w600 : FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  cloud
-                      ? '${controller.personalFacts.length} 条云端事实 · 跨端同步'
-                      : '${controller.memories.length} 条记忆 · ${controller.pinnedMemories.length} 条置顶',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    if (cloud)
-                      VelaButton(
-                        label: '刷新云端事实',
-                        icon: PhosphorIconsRegular.arrowsClockwise,
-                        variant: VelaButtonVariant.primary,
-                        compact: true,
-                        loading: controller.isLoadingFacts,
-                        onPressed: onRefreshFacts,
-                      )
-                    else
-                      VelaButton(
-                        label: 'Add Memory',
-                        icon: PhosphorIconsRegular.plus,
-                        variant: VelaButtonVariant.primary,
-                        compact: true,
-                        onPressed: onAddMemory,
-                      ),
-                    VelaButton(
-                      label: 'Inspect Active Prompt',
-                      icon: PhosphorIconsRegular.terminalWindow,
-                      variant: VelaButtonVariant.secondary,
-                      compact: true,
-                      onPressed: onInspectPrompt,
-                    ),
-                  ],
+                const SizedBox(width: 8),
+                VelaButton(
+                  label: '重试',
+                  variant: VelaButtonVariant.secondary,
+                  compact: true,
+                  onPressed: () => c.refreshPersonalFacts(),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 14),
-          Container(
-            key: const ValueKey<String>('memory_constellation_medallion'),
-            width: isDesktop ? 132 : 88,
-            height: isDesktop ? 132 : 88,
-            decoration: BoxDecoration(
-              color: const Color(0xFF0B0E17),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: p.isDark
-                    ? const Color(0x28FFFFFF)
-                    : const Color(0xFF1D2333),
-                width: 1.2,
+          const SizedBox(height: 12),
+        ],
+        if (c.isLoadingFacts && facts.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 32),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          )
+        else if (facts.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 28),
+            child: Center(
+              child: Text(
+                _searchQuery.isNotEmpty ? '无匹配的云端事实' : '暂无云端事实',
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
-              boxShadow: p.isDark
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: const Color(0xFF090A0F).withValues(alpha: 0.14),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
             ),
-            alignment: Alignment.center,
-            child: VelaSafeLottie(
-              assetPath: VelaAnimations.memoryPulse,
-              width: isDesktop ? 116 : 78,
-              height: isDesktop ? 116 : 78,
+          )
+        else ...[
+          Container(
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: p.borderSubtle)),
+            ),
+            child: Column(
+              children: facts.map((fact) {
+                final dateStr = DateFormat('MM-dd').format(
+                  fact.effectiveAt.toLocal(),
+                );
+                return TactilePress(
+                  key: ValueKey<String>('personal_fact_${fact.version}'),
+                  onTap: () => showPersonalFactSheet(
+                    context,
+                    controller: c,
+                    initialFact: fact,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: p.borderSubtle)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                fact.displayLabelZh,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: fact.isWithdrawn
+                                          ? p.inkMuted
+                                          : p.markerInk,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                fact.displayValueZh,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(
+                                      color: fact.isWithdrawn
+                                          ? p.inkMuted
+                                          : p.inkPrimary,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          '${fact.provenanceLabelZh} · $dateStr',
+                          style: VelaTheme.mono(
+                            color: p.inkMuted,
+                            fontSize: 10.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
             ),
           ),
+          if (c.hasMoreFacts) ...[
+            const SizedBox(height: 14),
+            Center(
+              child: VelaButton(
+                label: '加载更多事实',
+                variant: VelaButtonVariant.secondary,
+                compact: true,
+                loading: c.isLoadingFacts,
+                onPressed: c.loadMorePersonalFacts,
+              ),
+            ),
+          ],
         ],
-      ),
+      ],
     );
   }
 }
 
-class _FilterPill extends StatelessWidget {
-  const _FilterPill({
+class _TelemetryStat extends StatelessWidget {
+  const _TelemetryStat({
+    required this.value,
+    required this.label,
+    this.accent = false,
+  });
+
+  final String value;
+  final String label;
+  final bool accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.vela;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: accent ? VelaFonts.sans : VelaFonts.mono,
+            fontFamilyFallback: VelaFonts.cjkFallback,
+            fontSize: accent ? 13.5 : 16,
+            fontWeight: FontWeight.w600,
+            color: accent ? p.markerInk : p.inkPrimary,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: VelaFonts.sans,
+            fontFamilyFallback: VelaFonts.cjkFallback,
+            fontSize: 11,
+            color: p.inkMuted,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditorialSubTab extends StatelessWidget {
+  const _EditorialSubTab({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,
-    this.icon,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
     final p = context.vela;
     return TactilePress(
       onTap: onTap,
+      selected: selected,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+        padding: const EdgeInsets.only(top: 4, bottom: 10),
         decoration: BoxDecoration(
-          color: selected ? p.accentSoft : p.surface1,
-          borderRadius: BorderRadius.circular(VelaRadius.pill),
-          border: Border.all(
-            color: selected ? p.accent.withValues(alpha: 0.6) : p.borderSubtle,
+          border: Border(
+            bottom: BorderSide(
+              color: selected ? p.inkPrimary : Colors.transparent,
+              width: 2,
+            ),
           ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+        child: Text(
+          label,
+          maxLines: 1,
+          softWrap: false,
+          style: TextStyle(
+            fontFamily: VelaFonts.sans,
+            fontFamilyFallback: VelaFonts.cjkFallback,
+            fontSize: 13.5,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            color: selected ? p.inkPrimary : p.inkMuted,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionCountHead extends StatelessWidget {
+  const _SectionCountHead({required this.title, required this.count});
+
+  final String title;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.vela;
+    return Row(
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontFamily: VelaFonts.sans,
+            fontFamilyFallback: VelaFonts.cjkFallback,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: p.inkMuted,
+          ),
+        ),
+        const Spacer(),
+        Text(
+          '$count',
+          style: VelaTheme.mono(color: p.inkMuted, fontSize: 11),
+        ),
+      ],
+    );
+  }
+}
+
+class _MemoryProseRow extends StatelessWidget {
+  const _MemoryProseRow({
+    required this.item,
+    required this.onTap,
+  });
+
+  final MemoryItem item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.vela;
+    final dateStr = DateFormat('MM-dd').format(item.updatedAt.toLocal());
+
+    return TactilePress(
+      key: ValueKey<String>('memory_prose_${item.id}'),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: p.borderSubtle)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (icon != null) ...[
-              Icon(
-                icon,
-                size: 14,
-                color: selected ? p.accent : p.inkSecondary,
-              ),
-              const SizedBox(width: 6),
-            ],
+            Row(
+              children: [
+                Text(
+                  item.category.labelZh,
+                  style: TextStyle(
+                    fontFamily: VelaFonts.sans,
+                    fontFamilyFallback: VelaFonts.cjkFallback,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: item.pinned ? p.markerInk : p.inkMuted,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  dateStr,
+                  style: VelaTheme.mono(color: p.inkMuted, fontSize: 10.5),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
             Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(
-                fontFamily: VelaFonts.sans,
-                fontFamilyFallback: VelaFonts.cjkFallback,
-                fontSize: 12.5,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: selected ? p.inkPrimary : p.inkSecondary,
+              item.title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: p.inkPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              item.content,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: p.inkSecondary,
+                height: 1.52,
               ),
             ),
           ],
@@ -603,315 +961,153 @@ class _FilterPill extends StatelessWidget {
   }
 }
 
-class _MemoryCard extends StatelessWidget {
-  const _MemoryCard({
-    required this.item,
-    required this.onTogglePin,
-    required this.onEdit,
-    required this.onDelete,
-    this.sourceBadge,
+class _LogbookTimelineEntry extends StatelessWidget {
+  const _LogbookTimelineEntry({
+    required this.episode,
+    required this.showThread,
   });
 
-  final MemoryItem item;
-  final VoidCallback onTogglePin;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
-  final String? sourceBadge;
+  final ConversationEpisode episode;
+  final bool showThread;
+
+  String _formatDur(int sec) {
+    final m = (sec ~/ 60).toString().padLeft(2, '0');
+    final s = (sec % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.vela;
-    final dateStr = DateFormat('MM-dd HH:mm').format(item.updatedAt);
+    final dt = episode.startedAt.toLocal();
+    final wk = DateFormat('EEE').format(dt).toUpperCase();
+    final day = DateFormat('dd').format(dt);
+    final timeStr = DateFormat('HH:mm').format(dt);
 
-    return VelaSurfaceCard(
-      padding: const EdgeInsets.all(18),
-      borderRadius: VelaRadius.card,
-      borderColor: item.pinned
-          ? p.accent.withValues(alpha: 0.42)
-          : p.borderSubtle,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      phosphorIconForMemoryCategory(item.category),
-                      size: 14,
-                      color: item.pinned ? p.cyan : p.inkMuted,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        sourceBadge != null
-                            ? '${item.category.labelZh} · $sourceBadge'
-                            : item.category.labelZh,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+          // Left Date-Stamp Column + Hairline Thread
+          SizedBox(
+            width: 44,
+            child: Column(
+              children: [
+                Text(
+                  wk,
+                  style: VelaTheme.mono(
+                    color: p.inkMuted,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  day,
+                  style: TextStyle(
+                    fontFamily: VelaFonts.sans,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.6,
+                    height: 1.05,
+                    color: p.inkPrimary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                if (showThread) ...[
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: Container(width: 1, color: p.borderSubtle),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 14),
+          // Right Editorial Entry Content
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        episode.moodTag.toUpperCase(),
                         style: VelaTheme.mono(
-                          color: item.pinned ? p.cyan : p.inkMuted,
-                          fontSize: 10.5,
+                          color: p.markerInk,
+                          fontSize: 10,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              TactilePress(
-                onTap: onTogglePin,
-                semanticLabel: item.pinned ? 'Unpin memory' : 'Pin memory',
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: item.pinned ? p.accentSoft : p.surface2,
-                    borderRadius: BorderRadius.circular(VelaRadius.pill),
-                    border: Border.all(
-                      color: item.pinned
-                          ? p.accent.withValues(alpha: 0.5)
-                          : p.borderSubtle,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        item.pinned
-                            ? PhosphorIconsFill.pushPin
-                            : PhosphorIconsRegular.pushPin,
-                        size: 12,
-                        color: item.pinned ? p.accent : p.inkMuted,
-                      ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 8),
                       Text(
-                        item.pinned ? 'PINNED' : 'PIN',
+                        '$timeStr · ${_formatDur(episode.durationSeconds)}',
                         style: VelaTheme.mono(
-                          color: item.pinned ? p.accent : p.inkMuted,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w600,
+                          color: p.inkMuted,
+                          fontSize: 10.5,
                         ),
                       ),
                     ],
                   ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            item.title,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            item.content,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              height: 1.52,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Text(
-                dateStr,
-                style: VelaTheme.mono(
-                  color: p.inkMuted,
-                  fontSize: 10.5,
-                ),
-              ),
-              const Spacer(),
-              TactilePress(
-                onTap: onEdit,
-                semanticLabel: 'Edit memory',
-                excludeChildSemantics: true,
-                borderRadius: BorderRadius.circular(VelaRadius.pill),
-                child: SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Center(
-                    child: Icon(
-                      PhosphorIconsRegular.pencilSimple,
-                      size: 16,
+                  const SizedBox(height: 5),
+                  Text(
+                    episode.title,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: p.inkPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    episode.summary,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: p.inkSecondary,
+                      height: 1.5,
                     ),
                   ),
-                ),
-              ),
-              TactilePress(
-                onTap: onDelete,
-                semanticLabel: 'Delete memory',
-                excludeChildSemantics: true,
-                borderRadius: BorderRadius.circular(VelaRadius.pill),
-                child: SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Center(
-                    child: Icon(
-                      PhosphorIconsRegular.trash,
-                      size: 16,
-                      color: p.inkMuted,
-                    ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        '${episode.turnCount} 轮',
+                        style: VelaTheme.mono(color: p.inkMuted, fontSize: 10.5),
+                      ),
+                      Text(
+                        '${episode.memoryCountLabel} 记忆',
+                        style: VelaTheme.mono(
+                          color: p.markerInk,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (episode.polishCardsCount > 0)
+                        Text(
+                          '${episode.polishCardsCount} 润色',
+                          style: VelaTheme.mono(
+                            color: p.inkMuted,
+                            fontSize: 10.5,
+                          ),
+                        ),
+                    ],
                   ),
-                ),
+                  if (episode.memoryReceiptDetail != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      episode.memoryReceiptDetail!,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: p.inkMuted,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-            ],
+            ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _EpisodeTimelineCard extends StatelessWidget {
-  const _EpisodeTimelineCard({required this.episode});
-
-  final ConversationEpisode episode;
-
-  String _formatMinSec(int s) {
-    final m = s ~/ 60;
-    final rem = s % 60;
-    return '${m.toString().padLeft(2, '0')}:${rem.toString().padLeft(2, '0')}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.vela;
-    final dateStr = DateFormat('MMM d · HH:mm').format(episode.startedAt);
-
-    return VelaSurfaceCard(
-      padding: const EdgeInsets.all(18),
-      borderRadius: VelaRadius.module,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 3.5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: p.accentSoft,
-                    borderRadius: BorderRadius.circular(VelaRadius.pill),
-                  ),
-                  child: Text(
-                    episode.moodTag.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: VelaTheme.mono(
-                      color: p.cyan,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                dateStr,
-                style: VelaTheme.mono(
-                  color: p.inkMuted,
-                  fontSize: 10.5,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            episode.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            episode.summary,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 12,
-            runSpacing: 6,
-            children: [
-              Text(
-                'TIME ${_formatMinSec(episode.durationSeconds)}',
-                style: VelaTheme.mono(color: p.inkSecondary, fontSize: 10.5),
-              ),
-              Text(
-                'TURNS ${episode.turnCount}',
-                style: VelaTheme.mono(color: p.inkSecondary, fontSize: 10.5),
-              ),
-              Text(
-                'MEM ${episode.memoryCountLabel}',
-                style: VelaTheme.mono(color: p.jade, fontSize: 10.5),
-              ),
-              Text(
-                'POLISH +${episode.polishCardsCount}',
-                style: VelaTheme.mono(color: p.vermilion, fontSize: 10.5),
-              ),
-              if (episode.memoryReceiptDetail != null) Text(episode.memoryReceiptDetail!),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EmptyMemoryState extends StatelessWidget {
-  const _EmptyMemoryState({
-    required this.hasFilter,
-    required this.onClearFilter,
-    required this.onAdd,
-  });
-
-  final bool hasFilter;
-  final VoidCallback onClearFilter;
-  final VoidCallback onAdd;
-
-  @override
-  Widget build(BuildContext context) {
-    return VelaSurfaceCard(
-      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
-      child: Center(
-        child: Column(
-          children: [
-            const VelaSafeLottie(
-              assetPath: VelaAnimations.emptyOrbit,
-              width: 124,
-              height: 124,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              hasFilter ? '无匹配结果' : '暂无记忆',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              hasFilter ? '试试清空筛选条件' : '点击添加，或先聊几句',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 16),
-            VelaButton(
-              label: hasFilter ? 'Clear Filters' : 'Add First Memory',
-              icon: hasFilter
-                  ? PhosphorIconsRegular.arrowsClockwise
-                  : PhosphorIconsRegular.plus,
-              variant: VelaButtonVariant.secondary,
-              compact: true,
-              onPressed: hasFilter ? onClearFilter : onAdd,
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -1029,7 +1225,7 @@ class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
                     controller: _titleCtrl,
                     decoration: const InputDecoration(
                       labelText: '标题',
-                      hintText: '如：准备考研英语',
+                      hintText: '例如：下周准备数据库复试',
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -1043,20 +1239,41 @@ class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  Text(
-                    '分类',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
+                  Text('分类', style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: MemoryCategory.values.map((cat) {
-                      return _FilterPill(
-                        label: cat.labelZh,
-                        icon: phosphorIconForMemoryCategory(cat),
-                        selected: _category == cat,
+                      final selected = _category == cat;
+                      return TactilePress(
                         onTap: () => setState(() => _category = cat),
+                        selected: selected,
+                        borderRadius: BorderRadius.circular(VelaRadius.pill),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: selected ? p.markerBg : p.surface2,
+                            borderRadius: BorderRadius.circular(VelaRadius.pill),
+                            border: Border.all(
+                              color: selected ? p.markerBorder : p.borderSubtle,
+                            ),
+                          ),
+                          child: Text(
+                            cat.labelZh,
+                            style: TextStyle(
+                              fontFamily: VelaFonts.sans,
+                              fontFamilyFallback: VelaFonts.cjkFallback,
+                              fontSize: 12,
+                              fontWeight:
+                                  selected ? FontWeight.w600 : FontWeight.w500,
+                              color: selected ? p.markerInk : p.inkSecondary,
+                            ),
+                          ),
+                        ),
                       );
                     }).toList(),
                   ),
@@ -1072,7 +1289,7 @@ class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
                   ),
                   const SizedBox(height: 14),
                   VelaButton(
-                    label: widget.existing == null ? 'Save Memory' : 'Update Memory',
+                    label: widget.existing == null ? '保存并置顶' : '保存修改',
                     icon: PhosphorIconsRegular.check,
                     expand: true,
                     onPressed: _save,
@@ -1081,324 +1298,6 @@ class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PersonalFactsSection extends StatelessWidget {
-  const _PersonalFactsSection({
-    required this.controller,
-    required this.facts,
-    required this.hasSearch,
-    required this.onTapFact,
-  });
-
-  final VelaController controller;
-  final List<PersonalFact> facts;
-  final bool hasSearch;
-  final ValueChanged<PersonalFact> onTapFact;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.vela;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Text(
-              '云端事实',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: p.accentSoft,
-                borderRadius: BorderRadius.circular(VelaRadius.pill),
-              ),
-              child: Text(
-                '个人服务 · ${controller.personalFacts.length}',
-                style: VelaTheme.mono(
-                  color: p.cyan,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const Spacer(),
-            _FilterPill(
-              label: controller.includeWithdrawnFacts ? '含已撤回' : '仅当前有效',
-              icon: PhosphorIconsRegular.clockCounterClockwise,
-              selected: controller.includeWithdrawnFacts,
-              onTap: () => controller.refreshPersonalFacts(
-                includeWithdrawn: !controller.includeWithdrawnFacts,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (controller.factsError != null) ...[
-          VelaSurfaceCard(
-            padding: const EdgeInsets.all(14),
-            borderRadius: VelaRadius.module,
-            color: p.vermilion.withValues(alpha: 0.1),
-            borderColor: p.vermilion.withValues(alpha: 0.4),
-            child: Row(
-              children: [
-                Icon(PhosphorIconsRegular.warningCircle, size: 18, color: p.vermilion),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    controller.factsError!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: p.inkPrimary,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                VelaButton(
-                  label: '重试',
-                  variant: VelaButtonVariant.secondary,
-                  compact: true,
-                  onPressed: () => controller.refreshPersonalFacts(),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        if (controller.isLoadingFacts && facts.isEmpty)
-          LayoutBuilder(
-            key: const ValueKey<String>('facts_loading_skeleton'),
-            builder: (context, constraints) {
-              final twoColumns = constraints.maxWidth >= 680;
-              const gap = 14.0;
-              final cardWidth = twoColumns
-                  ? (constraints.maxWidth - gap) / 2
-                  : constraints.maxWidth;
-              return Wrap(
-                spacing: gap,
-                runSpacing: gap,
-                children: List<Widget>.generate(twoColumns ? 4 : 2, (_) {
-                  return SizedBox(
-                    width: cardWidth,
-                    child: VelaSurfaceCard(
-                      padding: const EdgeInsets.all(16),
-                      borderRadius: VelaRadius.card,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 76,
-                                height: 12,
-                                decoration: BoxDecoration(
-                                  color: p.surface2,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                              ),
-                              const Spacer(),
-                              Container(
-                                width: 52,
-                                height: 18,
-                                decoration: BoxDecoration(
-                                  color: p.surface2,
-                                  borderRadius: BorderRadius.circular(
-                                    VelaRadius.pill,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-                          Container(
-                            width: 150,
-                            height: 18,
-                            decoration: BoxDecoration(
-                              color: p.surfaceElevated,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Container(
-                            width: 90,
-                            height: 11,
-                            decoration: BoxDecoration(
-                              color: p.surface2,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }),
-              );
-            },
-          )
-        else if (facts.isEmpty)
-          VelaSurfaceCard(
-            padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
-            child: Center(
-              child: Column(
-                children: [
-                  const VelaSafeLottie(
-                    assetPath: VelaAnimations.emptyOrbit,
-                    width: 104,
-                    height: 104,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    hasSearch ? '无匹配的云端事实' : '暂无云端事实',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    hasSearch ? '试试其他关键词' : '通话中确认的搭档、住址、日程与偏好会同步到这里',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-          )
-        else ...[
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final twoColumns = constraints.maxWidth >= 680;
-              const gap = 14.0;
-              final cardWidth = twoColumns
-                  ? (constraints.maxWidth - gap) / 2
-                  : constraints.maxWidth;
-              return Wrap(
-                spacing: gap,
-                runSpacing: gap,
-                children: facts.map((fact) {
-                  return SizedBox(
-                    width: cardWidth,
-                    child: _PersonalFactCard(
-                      fact: fact,
-                      onTap: () => onTapFact(fact),
-                    ),
-                  );
-                }).toList(),
-              );
-            },
-          ),
-          if (controller.hasMoreFacts) ...[
-            const SizedBox(height: 12),
-            Center(
-              child: VelaButton(
-                label: '加载更多事实',
-                icon: PhosphorIconsRegular.caretDown,
-                variant: VelaButtonVariant.secondary,
-                compact: true,
-                loading: controller.isLoadingFacts,
-                onPressed: controller.loadMorePersonalFacts,
-              ),
-            ),
-          ],
-        ],
-      ],
-    );
-  }
-}
-
-class _PersonalFactCard extends StatelessWidget {
-  const _PersonalFactCard({
-    required this.fact,
-    required this.onTap,
-  });
-
-  final PersonalFact fact;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.vela;
-    final dateStr = DateFormat('MM-dd HH:mm').format(fact.effectiveAt.toLocal());
-
-    return TactilePress(
-      key: ValueKey<String>('personal_fact_${fact.version}'),
-      onTap: onTap,
-      child: VelaSurfaceCard(
-        padding: const EdgeInsets.all(16),
-        borderRadius: VelaRadius.card,
-        borderColor: fact.isWithdrawn
-            ? p.borderSubtle
-            : p.cyan.withValues(alpha: 0.35),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    fact.displayLabelZh,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: VelaTheme.mono(
-                      color: fact.isWithdrawn ? p.inkMuted : p.cyan,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                  decoration: BoxDecoration(
-                    color: p.surface2,
-                    borderRadius: BorderRadius.circular(VelaRadius.pill),
-                    border: Border.all(color: p.borderSubtle),
-                  ),
-                  child: Text(
-                    fact.provenanceLabelZh,
-                    style: VelaTheme.mono(
-                      color: p.inkSecondary,
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              fact.displayValueZh,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: fact.isWithdrawn ? p.inkMuted : p.inkPrimary,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Text(
-                  dateStr,
-                  style: VelaTheme.mono(color: p.inkMuted, fontSize: 10.5),
-                ),
-                const Spacer(),
-                Text(
-                  '修订 / 历史',
-                  style: VelaTheme.mono(
-                    color: p.accent,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Icon(
-                  PhosphorIconsRegular.caretRight,
-                  size: 13,
-                  color: p.accent,
-                ),
-              ],
-            ),
-          ],
         ),
       ),
     );

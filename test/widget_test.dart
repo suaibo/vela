@@ -50,7 +50,7 @@ void main() {
         await tester.pumpWidget(VelaApp(controller: controller));
         await pumpFrames(tester, count: 6);
         expectNoException(tester);
-        expect(find.text('Start Talking'), findsOneWidget);
+        expect(find.text('开始说话'), findsOneWidget);
 
         // Regression Check #3B: Quick starter prompt pills render complete text
         // without ellipsis truncation.
@@ -70,7 +70,7 @@ void main() {
         }
 
         // 1. Start Demo Talk session and send an active-vocabulary utterance
-        await tester.tap(find.text('Start Talking'));
+        await tester.tap(find.text('开始说话'));
         await pumpFrames(tester, count: 5);
         expect(controller.isSessionActive, isTrue);
         expectNoException(tester);
@@ -118,7 +118,7 @@ void main() {
         expect(toastRect.top, greaterThanOrEqualTo(64.0));
 
         // 2. End session -> opens Session Reflection Sheet cleanly
-        await tester.tap(find.text('End & Reflect'));
+        await tester.tap(find.text('结束并复盘'));
         await pumpFrames(tester, count: 6);
         expectNoException(tester);
         expect(find.text('SESSION REFLECTION'), findsOneWidget);
@@ -129,14 +129,14 @@ void main() {
         expectNoException(tester);
 
         // Regression Check #1: Switch through ALL 4 mobile bottom capsule tabs
-        // and verify active label ('Talk', 'Memory', 'Vocab', 'Studio') renders
+        // and verify active label ('对话', '记忆', '词库', '设置') renders
         // completely intact (TextOverflow.visible, softWrap: false, fits pill).
         final tabSpecs = <(String, String)>[
-          ('nav_tab_memory', 'Memory'),
-          ('nav_tab_vocab', 'Vocab'),
-          ('nav_tab_studio', 'Studio'),
-          ('nav_tab_talk', 'Talk'),
-          ('nav_tab_memory', 'Memory'),
+          ('nav_tab_memory', '记忆'),
+          ('nav_tab_vocab', '词库'),
+          ('nav_tab_studio', '设置'),
+          ('nav_tab_talk', '对话'),
+          ('nav_tab_memory', '记忆'),
         ];
 
         for (final (keyName, expectedLabel) in tabSpecs) {
@@ -159,82 +159,45 @@ void main() {
           expect(labelRect.right, lessThanOrEqualTo(tabRect.right + 0.5));
         }
 
-        // Navigate to Studio tab
+        // Navigate to Studio tab -> test instant 1-frame 白瓷 / 炭石 lockstep & Voice sheet
         await tester.tap(find.byKey(const ValueKey<String>('nav_tab_studio')));
         await pumpFrames(tester, count: 4);
-        expect(find.text('AE Motion Lab'), findsOneWidget);
+        expect(find.text('白瓷'), findsOneWidget);
+        expect(find.text('炭石'), findsOneWidget);
         expectNoException(tester);
 
-        // Regression Check #4B: Dark -> Light -> Dark instant color lockstep on
-        // unselected voice chip ('Zephyr') — zero stale theme surface color!
-        Color voiceChipColor(String voice) {
-          final chip = tester.widget<Container>(
-            find.byKey(ValueKey<String>('voice_chip_$voice')),
-          );
-          return (chip.decoration! as BoxDecoration).color!;
-        }
-
-        expect(voiceChipColor('Zephyr'), VelaPalette.nocturne.surface2);
-
-        final lightThemeCard = find.text('Porcelain Editorial');
-        await tester.ensureVisible(lightThemeCard);
-        await tester.tap(lightThemeCard);
+        await tester.tap(find.byKey(const ValueKey<String>('theme_btn_light')));
         await tester.pump();
         expect(controller.settings.darkMode, isFalse);
-        expect(voiceChipColor('Zephyr'), VelaPalette.porcelain.surface2);
         expectNoException(tester);
 
-        // Regression Check #4A: In Porcelain Editorial light mode, BOTH AE Motion
-        // Lab viewport AND Memory Vault constellation medallion retain the dark
-        // obsidian jewel-box backdrop (#0B0E17).
-        final labViewport = tester.widget<Container>(
-          find.byKey(const ValueKey<String>('motion_lab_viewport')),
+        await tester.tap(find.byKey(const ValueKey<String>('studio_row_voice')));
+        await pumpFrames(tester, count: 4);
+        final zephyrLight = tester.widget<Container>(
+          find.byKey(const ValueKey<String>('voice_chip_Zephyr')),
         );
         expect(
-          (labViewport.decoration! as BoxDecoration).color,
-          const Color(0xFF0B0E17),
+          (zephyrLight.decoration! as BoxDecoration).color,
+          VelaPalette.porcelain.surface2,
         );
+        await tester.tap(find.text('完成'));
+        await pumpFrames(tester, count: 3);
 
-        await tester.tap(find.byKey(const ValueKey<String>('nav_tab_memory')));
-        await pumpFrames(tester, count: 4);
-        final medallion = tester.widget<Container>(
-          find.byKey(const ValueKey<String>('memory_constellation_medallion')),
-        );
-        expect(
-          (medallion.decoration! as BoxDecoration).color,
-          const Color(0xFF0B0E17),
-        );
-        expectNoException(tester);
-
-        // Switch back to Studio -> Dark mode -> verify immediate lockstep back
-        await tester.tap(find.byKey(const ValueKey<String>('nav_tab_studio')));
-        await pumpFrames(tester, count: 4);
-        final darkThemeCard = find.text('Nocturne Ceramic');
-        await tester.ensureVisible(darkThemeCard);
-        await tester.tap(darkThemeCard);
+        // Switch back to Dark (炭石) -> verify immediate lockstep back
+        await tester.tap(find.byKey(const ValueKey<String>('theme_btn_dark')));
         await tester.pump();
         expect(controller.settings.darkMode, isTrue);
-        expect(voiceChipColor('Zephyr'), VelaPalette.nocturne.surface2);
-        expectNoException(tester);
-
-        // 5. Interact with AE Motion Lab (switch asset + speed + pause)
-        final memoryPulseChip = find.text('Memory Pulse');
-        await tester.ensureVisible(memoryPulseChip);
-        await tester.tap(memoryPulseChip);
+        await tester.tap(find.byKey(const ValueKey<String>('studio_row_voice')));
         await pumpFrames(tester, count: 4);
-        expectNoException(tester);
-
-        final speedChip = find.text('1.5×');
-        await tester.ensureVisible(speedChip);
-        await tester.tap(speedChip);
-        await pumpFrames(tester, count: 4);
-        expectNoException(tester);
-
-        final pauseBtn = find.text('Pause');
-        await tester.ensureVisible(pauseBtn);
-        await tester.tap(pauseBtn);
+        final zephyrDark = tester.widget<Container>(
+          find.byKey(const ValueKey<String>('voice_chip_Zephyr')),
+        );
+        expect(
+          (zephyrDark.decoration! as BoxDecoration).color,
+          VelaPalette.nocturne.surface2,
+        );
+        await tester.tap(find.text('完成'));
         await pumpFrames(tester, count: 3);
-        expect(find.text('Play'), findsOneWidget);
         expectNoException(tester);
 
         // Unmount cleanly so active timers are cancelled before test teardown
@@ -262,10 +225,10 @@ void main() {
 
         // Sidebar brand & navigation visible
         expect(find.text('VELA'), findsOneWidget);
-        expect(find.text('Talk'), findsOneWidget);
-        expect(find.text('Memory'), findsOneWidget);
-        expect(find.text('Vocab'), findsOneWidget);
-        expect(find.text('Studio'), findsOneWidget);
+        expect(find.text('对话'), findsOneWidget);
+        expect(find.text('记忆'), findsOneWidget);
+        expect(find.text('词库'), findsOneWidget);
+        expect(find.text('设置'), findsOneWidget);
 
         // Open "How to say?" sheet and test offline bilingual lookup
         await tester.tap(find.text('How to say?'));
@@ -283,11 +246,10 @@ void main() {
         // Switch to Memory tab & open Inspect Active Prompt sheet
         await tester.tap(find.byKey(const ValueKey<String>('nav_tab_memory')));
         await pumpFrames(tester, count: 5);
-        expect(find.text('长期记忆'), findsOneWidget);
-        expect(find.text('Inspect Active Prompt'), findsOneWidget);
-        expectNoException(tester);
-
-        await tester.tap(find.text('Inspect Active Prompt'));
+        expect(find.text('核心记忆'), findsOneWidget);
+        await tester.tap(
+          find.byKey(const ValueKey<String>('memory_inspect_prompt_btn')),
+        );
         await pumpFrames(tester, count: 5);
         expect(find.text('System Instruction'), findsOneWidget);
         expectNoException(tester);
@@ -298,14 +260,14 @@ void main() {
         // Switch to Vocab tab
         await tester.tap(find.byKey(const ValueKey<String>('nav_tab_vocab')));
         await pumpFrames(tester, count: 5);
-        expect(find.text('活跃词库'), findsOneWidget);
+        expect(find.text('今日词单'), findsOneWidget);
         expect(find.text('地道表达'), findsOneWidget);
         expectNoException(tester);
 
         // Switch to Studio tab & toggle dark/light/dark theme from sidebar
         await tester.tap(find.byKey(const ValueKey<String>('nav_tab_studio')));
         await pumpFrames(tester, count: 5);
-        expect(find.text('AE Motion Lab'), findsOneWidget);
+        expect(find.text('搭子与声音'), findsOneWidget);
         expectNoException(tester);
 
         await tester.tap(find.byKey(const ValueKey<String>('sidebar_theme_toggle')));

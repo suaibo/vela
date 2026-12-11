@@ -290,7 +290,7 @@ void main() {
       await pumpFrames(tester);
 
       // 1. Open Add Words -> Catalog tab -> paginate & search sustain -> add!
-      await tester.tap(find.text('Add Words'));
+      await tester.tap(find.byKey(const ValueKey<String>('vocab_add_btn')));
       await pumpFrames(tester);
       expect(find.text('adapt'), findsOneWidget);
       await tester.tap(find.text('加载更多词条'));
@@ -308,7 +308,7 @@ void main() {
       await pumpFrames(tester);
       expect(controller.vocab.any((v) => v.word == 'sustain'), isTrue);
 
-      Navigator.of(tester.element(find.text('添加词汇'))).pop();
+      Navigator.of(tester.element(find.text('添加目标词汇'))).pop();
       await pumpFrames(tester);
 
       // 2. Open "put off" detail sheet and verify attribution badges.

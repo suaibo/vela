@@ -1,0 +1,218 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vela/data/vela_storage.dart';
+import 'package:vela/main.dart';
+import 'package:vela/services/audio_engine.dart';
+import 'package:vela/services/demo_companion_engine.dart';
+import 'package:vela/state/vela_controller.dart';
+import 'package:vela/theme/vela_theme.dart';
+
+void main() {
+  VelaController buildController() {
+    return VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: _SilentPcmPlayer()),
+      demoEngine: DemoCompanionEngine(chunkDelay: Duration.zero),
+      clock: () => DateTime(2026, 12, 10, 21, 30),
+    );
+  }
+
+  Future<void> pumpFrames(WidgetTester tester, {int count = 5}) async {
+    for (var i = 0; i < count; i++) {
+      await tester.pump(const Duration(milliseconds: 80));
+    }
+  }
+
+  group('Vela V2 4-Tab & Constant-Height 3D Sailboat Stage Regression', () {
+    testWidgets(
+      'Mobile (390x844): constant 248px stage across Idle/Active, word card, overflow theme toggle, auto-hiding nav, and all 4 V2 tabs',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final controller = buildController();
+        addTearDown(controller.dispose);
+
+        await tester.pumpWidget(VelaApp(controller: controller));
+        await pumpFrames(tester, count: 6);
+        expect(tester.takeException(), isNull);
+
+        // 1. Sailboat stage present in Idle with exact 248px locked height and full 390px width
+        final stageFinder = find.byKey(
+          const ValueKey<String>('vela_sailboat_stage'),
+        );
+        expect(stageFinder, findsOneWidget);
+        final idleStageRect = tester.getRect(stageFinder);
+        expect(idleStageRect.height, closeTo(248.0, 0.5));
+        expect(idleStageRect.width, closeTo(390.0, 0.5));
+        expect(
+          find.byKey(const ValueKey<String>('nav_tab_memory')),
+          findsOneWidget,
+        );
+
+        // 2. Tap an active vocab word in Idle -> opens Printed Word Card
+        final activeWords = controller.activeTodayVocab;
+        expect(activeWords, isNotEmpty);
+        final firstWord = activeWords.first.word;
+        final tagFinder = find.byKey(
+          ValueKey<String>('idle_vocab_tag_$firstWord'),
+        );
+        await tester.ensureVisible(tagFinder);
+        await tester.tap(tagFinder);
+        await pumpFrames(tester, count: 4);
+        expect(find.text('词条详情'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(tagFinder);
+        await pumpFrames(tester, count: 3);
+        expect(find.text('词条详情'), findsNothing);
+
+        // 3. Overflow menu toggles theme from Dark (炭石) -> Light (白瓷)
+        final initialDark = controller.settings.darkMode;
+        await tester.tap(find.byKey(const ValueKey<String>('talk_more_menu')));
+        await pumpFrames(tester, count: 4);
+        expect(find.text('会话与工作台'), findsOneWidget);
+        await tester.tap(find.textContaining('切换至'));
+        await pumpFrames(tester, count: 4);
+        expect(controller.settings.darkMode, !initialDark);
+        expect(tester.takeException(), isNull);
+
+        // 4. Start session -> stage stays constant 248px & mobile bottom nav auto-hides
+        final ctaFinder = find.byKey(const ValueKey<String>('talk_primary_cta'));
+        await tester.ensureVisible(ctaFinder);
+        await tester.tap(ctaFinder);
+        await pumpFrames(tester, count: 6);
+        expect(controller.isSessionActive, isTrue);
+        expect(
+          tester.getRect(stageFinder).height,
+          closeTo(248.0, 0.5),
+        );
+        expect(
+          find.byKey(const ValueKey<String>('nav_tab_memory')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+
+        // 5. Send a quick starter turn and end session -> reflection sheet -> bottom nav restores
+        final quickStarter = find.byKey(const ValueKey<String>('quick_starter_0'));
+        await tester.ensureVisible(quickStarter);
+        await tester.tap(quickStarter);
+        await pumpFrames(tester, count: 6);
+        expect(controller.currentTranscript.length, greaterThanOrEqualTo(2));
+
+        await tester.ensureVisible(find.text('结束并复盘'));
+        await tester.tap(find.text('结束并复盘'));
+        await pumpFrames(tester, count: 6);
+        await tester.ensureVisible(find.text('Done · Keep Flowing'));
+        await tester.tap(find.text('Done · Keep Flowing'));
+        await pumpFrames(tester, count: 5);
+        expect(
+          find.byKey(const ValueKey<String>('nav_tab_memory')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+
+        // 6. Visit Memory sub-tabs (核心记忆 / 航行轨迹 / 云端事实)
+        await tester.tap(find.byKey(const ValueKey<String>('nav_tab_memory')));
+        await pumpFrames(tester, count: 4);
+        expect(find.text('核心记忆'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey<String>('mem_subtab_logbook')));
+        await pumpFrames(tester, count: 3);
+        await tester.tap(find.byKey(const ValueKey<String>('mem_subtab_facts')));
+        await pumpFrames(tester, count: 3);
+        expect(tester.takeException(), isNull);
+
+        // 7. Visit Vocab sub-tabs (今日词单 / 地道表达 / 待收表达)
+        await tester.tap(find.byKey(const ValueKey<String>('nav_tab_vocab')));
+        await pumpFrames(tester, count: 4);
+        expect(find.text('今日词单'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey<String>('vocab_subtab_polish')));
+        await pumpFrames(tester, count: 3);
+        await tester.tap(find.byKey(const ValueKey<String>('vocab_subtab_borrowed')));
+        await pumpFrames(tester, count: 3);
+        expect(tester.takeException(), isNull);
+
+        // 8. Visit Studio -> 1-frame 白瓷 / 炭石 toggle + Voice drill-down sheet
+        await tester.tap(find.byKey(const ValueKey<String>('nav_tab_studio')));
+        await pumpFrames(tester, count: 4);
+        expect(find.text('白瓷'), findsOneWidget);
+        expect(find.text('炭石'), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey<String>('theme_btn_dark')));
+        await tester.pump();
+        expect(controller.settings.darkMode, isTrue);
+
+        await tester.tap(find.byKey(const ValueKey<String>('studio_row_voice')));
+        await pumpFrames(tester, count: 4);
+        expect(find.byKey(const ValueKey<String>('voice_chip_Zephyr')), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey<String>('voice_chip_Zephyr')));
+        await pumpFrames(tester, count: 3);
+        expect(controller.settings.voiceName, 'Zephyr');
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
+
+    testWidgets(
+      'VelaSailboatStage respects disableAnimations reduced-motion preference cleanly in Light theme',
+      (WidgetTester tester) async {
+        final controller = buildController();
+        addTearDown(controller.dispose);
+        await controller.initialize();
+        await controller.updateSettings(
+          controller.settings.copyWith(darkMode: false),
+        );
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              disableAnimations: true,
+            ),
+            child: MaterialApp(
+              theme: VelaTheme.light(),
+              home: VelaApp(controller: controller),
+            ),
+          ),
+        );
+        await pumpFrames(tester, count: 4);
+        expect(
+          find.byKey(const ValueKey<String>('vela_sailboat_stage')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
+  });
+}
+
+class _SilentPcmPlayer implements VelaPcmPlayer {
+  @override
+  Future<void> dispose() async {}
+
+  @override
+  Future<void> enqueuePcm24k(Uint8List pcmBytes) async {}
+
+  @override
+  Future<void> flush() async {}
+
+  @override
+  Future<void> interrupt() async {}
+
+  @override
+  Stream<double> get outputAmplitudeStream => const Stream<double>.empty();
+
+  @override
+  Future<void> unlock() async {}
+}

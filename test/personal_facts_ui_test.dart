@@ -206,11 +206,11 @@ void main() {
       );
       await pumpFrames(tester);
 
-      // Page 1 cloud fact loaded and clearly labeled separately from local records.
-      expect(find.text('Personal Service'), findsOneWidget);
+      // Page 1 cloud fact loaded and separated cleanly from local anchors sub-tab.
+      expect(find.text('云端同步'), findsOneWidget);
       expect(find.text('Mae 的居住城市'), findsOneWidget);
       expect(find.text('Lima'), findsOneWidget);
-      expect(find.text('本机旧记录（仅此设备）'), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('mem_subtab_anchors')), findsOneWidget);
 
       // Load page 2 via cursor.
       await tester.tap(find.text('加载更多事实'));

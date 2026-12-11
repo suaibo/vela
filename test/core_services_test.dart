@@ -32,14 +32,14 @@ void main() {
       expect(darkPalette, isNotNull);
       expect(lightPalette, isNotNull);
 
-      expect(darkPalette!.canvas.toARGB32(), 0xFF090A0F);
-      expect(darkPalette.surface1.toARGB32(), 0xFF12141C);
-      expect(darkPalette.accent.toARGB32(), 0xFF2E6BFF);
-      expect(darkPalette.cyan.toARGB32(), 0xFF5CE1E6);
+      expect(darkPalette!.canvas.toARGB32(), 0xFF0A0B0A);
+      expect(darkPalette.surface1.toARGB32(), 0xFF151615);
+      expect(darkPalette.accent.toARGB32(), 0xFF2B6F62);
+      expect(darkPalette.cyan.toARGB32(), 0xFFA9D9C9);
 
-      expect(lightPalette!.canvas.toARGB32(), 0xFFF4F6FA);
+      expect(lightPalette!.canvas.toARGB32(), 0xFFF3F3EE);
       expect(lightPalette.surface1.toARGB32(), 0xFFFFFFFF);
-      expect(lightPalette.accent.toARGB32(), 0xFF1F57F5);
+      expect(lightPalette.accent.toARGB32(), 0xFF174F45);
 
       expect(VelaRadius.card, 24.0);
       expect(VelaRadius.module, 16.0);

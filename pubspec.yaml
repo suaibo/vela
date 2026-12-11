@@ -27,6 +27,7 @@ dependencies:
   web: ^1.1.1
   flutter_animate: ^4.5.2
   flutter_secure_storage: ^11.2.0
+  webview_flutter: ^4.14.1
 
 dev_dependencies:
   flutter_test:
@@ -40,6 +41,8 @@ flutter:
 
   assets:
     - assets/animations/
+    - assets/stage/
+    - assets/stage/vendor/
 
   fonts:
     - family: PlusJakartaSans
