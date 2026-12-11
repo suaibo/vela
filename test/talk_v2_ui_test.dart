@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:vela/services/audio_engine.dart';
 import 'package:vela/services/demo_companion_engine.dart';
 import 'package:vela/state/vela_controller.dart';
 import 'package:vela/theme/vela_theme.dart';
+import 'package:vela/widgets/vela_sailboat_stage.dart';
 
 void main() {
   VelaController buildController() {
@@ -24,6 +26,36 @@ void main() {
       await tester.pump(const Duration(milliseconds: 80));
     }
   }
+
+  testWidgets('60 audio frames update the boat without rebuilding the app', (tester) async {
+    final samples = StreamController<double>();
+    final controller = VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: _SilentPcmPlayer(samples.stream)),
+    );
+    addTearDown(samples.close);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(VelaApp(controller: controller));
+    await pumpFrames(tester);
+    var notifications = 0;
+    var appUpdates = 0;
+    controller.addListener(() => notifications++);
+    final root = find.byType(MaterialApp);
+    for (var i = 1; i <= 60; i++) {
+      final before = tester.widget(root);
+      samples.add(i / 60);
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump();
+      if (!identical(before, tester.widget(root))) appUpdates++;
+      expect(controller.audioAmplitude, i / 60);
+      final stage = tester.widget<VelaSailboatStage>(find.byType(VelaSailboatStage));
+      expect(stage.amplitude.value, i / 60);
+    }
+    debugPrint('60 samples: notifications=$notifications appUpdates=$appUpdates');
+    expect(notifications, 0);
+    expect(appUpdates, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   group('Vela V2 4-Tab & Constant-Height 3D Sailboat Stage Regression', () {
     testWidgets(
@@ -198,6 +230,7 @@ void main() {
 }
 
 class _SilentPcmPlayer implements VelaPcmPlayer {
+  _SilentPcmPlayer([this.outputAmplitudeStream = const Stream<double>.empty()]);
   @override
   Future<void> dispose() async {}
 
@@ -211,7 +244,7 @@ class _SilentPcmPlayer implements VelaPcmPlayer {
   Future<void> interrupt() async {}
 
   @override
-  Stream<double> get outputAmplitudeStream => const Stream<double>.empty();
+  final Stream<double> outputAmplitudeStream;
 
   @override
   Future<void> unlock() async {}

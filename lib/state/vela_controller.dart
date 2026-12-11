@@ -130,7 +130,11 @@ class VelaController extends ChangeNotifier {
   AppSettings get _callSettings => _sessionSettings ?? _settings;
 
   OrbState _orbState = OrbState.idle;
-  double _audioAmplitude = 0.0;
+  final _amplitude = ValueNotifier<double>(0.0);
+  ValueListenable<double> get voiceLevel => _amplitude;
+  set _audioAmplitude(double value) {
+    if (!_isDisposed) _amplitude.value = value;
+  }
   Duration _sessionElapsed = Duration.zero;
   final Stopwatch _callTimer = Stopwatch();
   DateTime? _sessionStartedAt;
@@ -184,7 +188,7 @@ class VelaController extends ChangeNotifier {
   AppSettings get settings => _settings;
 
   OrbState get orbState => _orbState;
-  double get audioAmplitude => _audioAmplitude;
+  double get audioAmplitude => _amplitude.value;
   Duration get sessionElapsed => _sessionElapsed;
   int get reconnectCount => _reconnectCount;
   String? get sessionResumptionHandle {
@@ -354,7 +358,6 @@ class VelaController extends ChangeNotifier {
     _ampSub = _audioEngine.amplitudeStream.listen((amp) {
       if (_isDisposed) return;
       _audioAmplitude = amp;
-      _safeNotify();
     });
 
     // Pre-warm browser voice catalog early so voices are ready before first tap.
@@ -1048,7 +1051,6 @@ class VelaController extends ChangeNotifier {
       _audioAmplitude =
           (0.38 + 0.18 * math.sin(phase) + 0.08 * math.cos(phase * 1.9))
               .clamp(0.16, 0.72);
-      _safeNotify();
     });
   }
 
@@ -2035,6 +2037,7 @@ class VelaController extends ChangeNotifier {
     unawaited(_micSub?.cancel());
     unawaited(_liveSub?.cancel());
     unawaited(_ampSub?.cancel());
+    _amplitude.dispose();
     _speechSynthesizer.dispose();
     unawaited(_liveService.dispose());
     unawaited(_audioEngine.dispose());

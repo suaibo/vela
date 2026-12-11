@@ -1,5 +1,7 @@
 # Vela 后端推进记录
 
+**12 月 11 日 · 音量与界面更新。** 依据 [Flutter 局部监听](https://api.flutter.dev/flutter/widgets/ValueListenableBuilder-class.html)，音量走独立 ValueNotifier，舞台直接取值并沿用原生 WebView 限频，静态后备画面不再无效重绘。根组件只响应明暗和初始化变化。`flutter test --no-pub -j 1 test/talk_v2_ui_test.dart test/widget_test.dart` 用 60 个不同音量逐帧检查，控制器全局广播与 MaterialApp 实例替换均从 60 降至 0，舞台取值 60/60 正确。包含主题、四页切换与通话交互。计数来自 Flutter 测试，不能推算真机帧率。
+
 **12 月 11 日 · 同一通话的时长与回执。** 沿用 [Stopwatch](https://api.dart.dev/dart-core/Stopwatch-class.html) 在挂断瞬间停止计时，保存 UTC 结束时刻。可选 timing 先进入原始请求再计算摘要，重试沿用相同字节，超过服务一天计时上限的异常会话保留旧请求兼容。三轮短通话基线本机 1 秒、请求无时长，修后本机历史、今日进度和提交均 1 秒。V2 的历史验收改为实际点进航行轨迹，核对 +0、待确认、+2 与部分提取说明。`flutter test --no-pub -j 1 backend/eval/call_release_test.dart test/memory_recovery_test.dart` 用模拟 Live 与 HTTP 通过，需临时服务的用例由全套联调另跑。实际一小时及两机联动待验收。
 
 **12 月 11 日 · 新版词库原句删除。** 合并 `7b7642c` 后按 [If-Match](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/If-Match) 给 DELETE 发送看到的 revision。用 put off 详情页模拟另一端在确认前改第 3 版为第 4 版，旧客户端误删（剩 0 句），现返回 409 并保留和刷新第 4 版，用户再次确认才删除。`flutter test --no-pub -j 1 test/vocab_evidence_ui_test.dart test/v1_contract_client_test.dart` 通过 5/5。页面用模拟 HTTP 和实际响应样例，未做双真机互删。

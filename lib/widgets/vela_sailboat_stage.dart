@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, ValueListenable, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -32,7 +32,7 @@ class VelaSailboatStage extends StatefulWidget {
   });
 
   final OrbState orbState;
-  final double amplitude;
+  final ValueListenable<double> amplitude;
   final bool isActiveSession;
   final bool isDesktop;
 
@@ -72,9 +72,20 @@ class _VelaSailboatStageState extends State<VelaSailboatStage> {
   @override
   void initState() {
     super.initState();
+    widget.amplitude.addListener(_onVoice);
     if (_canUseNativeWebGL) {
       _initWebView();
     }
+  }
+
+  void _onVoice() {
+    if (_webReady && !_webFailed) _pushStateToWeb();
+  }
+
+  @override
+  void dispose() {
+    widget.amplitude.removeListener(_onVoice);
+    super.dispose();
   }
 
   Future<void> _initWebView() async {
@@ -170,7 +181,7 @@ class _VelaSailboatStageState extends State<VelaSailboatStage> {
     final payload = jsonEncode(<String, Object>{
       'dark': isDark,
       'mode': mode,
-      'voice': widget.amplitude.clamp(0.0, 1.0),
+      'voice': widget.amplitude.value.clamp(0.0, 1.0),
       'dropToken': widget.wordInfusedToken,
       'reduceMotion': reduceMotion,
     });
@@ -180,6 +191,10 @@ class _VelaSailboatStageState extends State<VelaSailboatStage> {
   @override
   void didUpdateWidget(covariant VelaSailboatStage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.amplitude != widget.amplitude) {
+      oldWidget.amplitude.removeListener(_onVoice);
+      widget.amplitude.addListener(_onVoice);
+    }
     _pushStateToWeb();
   }
 
@@ -225,7 +240,6 @@ class _VelaSailboatStageState extends State<VelaSailboatStage> {
                   canvasBg: p.canvas,
                   orbState: widget.orbState,
                   isActive: widget.isActiveSession,
-                  amplitude: widget.amplitude,
                 ),
               ),
             ),
@@ -298,14 +312,12 @@ class _FallbackHorizonSailPainter extends CustomPainter {
     required this.canvasBg,
     required this.orbState,
     required this.isActive,
-    required this.amplitude,
   });
 
   final bool isDark;
   final Color canvasBg;
   final OrbState orbState;
   final bool isActive;
-  final double amplitude;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -458,6 +470,5 @@ class _FallbackHorizonSailPainter extends CustomPainter {
   bool shouldRepaint(covariant _FallbackHorizonSailPainter oldDelegate) =>
       oldDelegate.isDark != isDark ||
       oldDelegate.orbState != orbState ||
-      oldDelegate.isActive != isActive ||
-      oldDelegate.amplitude != amplitude;
+      oldDelegate.isActive != isActive;
 }

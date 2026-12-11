@@ -422,7 +422,7 @@ class _TalkScreenState extends State<TalkScreen> {
                           VelaSailboatStage(
                             key: const ValueKey<String>('vela_sailboat_stage'),
                             orbState: c.orbState,
-                            amplitude: c.audioAmplitude,
+                            amplitude: c.voiceLevel,
                             isActiveSession: isActive,
                             isDesktop: isDesktop,
                             wordInfusedToken: _wordInfusedToken,

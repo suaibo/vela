@@ -41,11 +41,28 @@ class _VelaAppState extends State<VelaApp> {
     _controller = widget.controller ?? VelaController(
       personalCredentials: nativePersonal ? const PersonalServiceCredentials() : null,
     );
+    _isDark = _controller.settings.darkMode;
+    _ready = _controller.isInitialized;
+    _controller.addListener(_syncRoot);
     _controller.initialize();
+  }
+
+  late bool _isDark;
+  late bool _ready;
+
+  void _syncRoot() {
+    final dark = _controller.settings.darkMode;
+    final ready = _controller.isInitialized;
+    if (dark == _isDark && ready == _ready) return;
+    setState(() {
+      _isDark = dark;
+      _ready = ready;
+    });
   }
 
   @override
   void dispose() {
+    _controller.removeListener(_syncRoot);
     if (_ownsController) {
       _controller.dispose();
     }
@@ -54,26 +71,19 @@ class _VelaAppState extends State<VelaApp> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _controller,
-      builder: (context, _) {
-        final isDark = _controller.settings.darkMode;
-        SystemChrome.setSystemUIOverlayStyle(
-          isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
-        );
-
-        return MaterialApp(
-          title: 'Vela — Speaking Companion',
-          debugShowCheckedModeBanner: false,
-          theme: VelaTheme.light(),
-          darkTheme: VelaTheme.dark(),
-          themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
-          themeAnimationDuration: Duration.zero,
-          home: _controller.isInitialized
-              ? HomeShell(controller: _controller)
-              : const _VelaHydrationView(),
-        );
-      },
+    SystemChrome.setSystemUIOverlayStyle(
+      _isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+    );
+    return MaterialApp(
+      title: 'Vela — Speaking Companion',
+      debugShowCheckedModeBanner: false,
+      theme: VelaTheme.light(),
+      darkTheme: VelaTheme.dark(),
+      themeMode: _isDark ? ThemeMode.dark : ThemeMode.light,
+      themeAnimationDuration: Duration.zero,
+      home: _ready
+          ? HomeShell(controller: _controller)
+          : const _VelaHydrationView(),
     );
   }
 }
