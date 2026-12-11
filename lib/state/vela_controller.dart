@@ -219,6 +219,8 @@ class VelaController extends ChangeNotifier {
   String? get lastError => _lastError;
   String? get settingsError => _settingsError;
   int get transcriptLength => _currentTranscript.length;
+  TranscriptTurn turnFromEnd(int offset) =>
+      _currentTranscript[_currentTranscript.length - 1 - offset];
   TranscriptTurn? get latestTranscriptTurn => _currentTranscript.lastOrNull;
   TranscriptTurn? get previousTranscriptTurn => _currentTranscript.length < 2
       ? null

@@ -100,6 +100,52 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('small screen with gesture inset and keyboard keeps the call controls reachable', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 34);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewInsets);
+    final controller = buildController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(VelaApp(controller: controller));
+    await pumpFrames(tester);
+    final dock = find.byKey(const ValueKey('talk_primary_cta'));
+    final tab = find.byKey(const ValueKey('nav_tab_memory'));
+    expect(tester.getBottomLeft(dock).dy, lessThan(tester.getTopLeft(tab).dy));
+    await tester.tap(find.byKey(const ValueKey('talk_keyboard_toggle')));
+    await pumpFrames(tester);
+    tester.view.padding = const FakeViewPadding(top: 24);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await pumpFrames(tester);
+    final input = find.byKey(const ValueKey('talk_composer_field'));
+    await tester.enterText(input, 'I kept putting it off.');
+    await tester.tap(find.byKey(const ValueKey('talk_send_button')));
+    await pumpFrames(tester);
+    expect(controller.isSessionActive, isTrue);
+    final expand = find.byKey(const ValueKey('expand_transcript'));
+    await tester.tap(expand);
+    await pumpFrames(tester);
+    expect(find.byKey(const ValueKey('fullscreen_transcript')), findsOneWidget);
+    expect(input.hitTestable(), findsOneWidget);
+    expect(find.text('结束并复盘').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(expand);
+    tester.view.resetViewInsets();
+    await pumpFrames(tester);
+    expect(find.byKey(const ValueKey('live_captions')), findsOneWidget);
+    expect(controller.isSessionActive, isTrue);
+    await tester.tap(expand);
+    await pumpFrames(tester);
+    await tester.tap(find.text('结束并复盘'));
+    await pumpFrames(tester);
+    expect(controller.isSessionActive, isFalse);
+    expect(find.byKey(const ValueKey('fullscreen_transcript')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   group('Vela V2 4-Tab & Constant-Height 3D Sailboat Stage Regression', () {
     testWidgets(
       'Mobile (390x844): constant 248px stage across Idle/Active, word card, overflow theme toggle, auto-hiding nav, and all 4 V2 tabs',
@@ -124,7 +170,10 @@ void main() {
         );
         expect(stageFinder, findsOneWidget);
         final idleStageRect = tester.getRect(stageFinder);
-        expect(find.text('文字演示'), findsOneWidget);
+        expect(find.text('文字演示'), findsNothing);
+        expect(find.text('今日词单'), findsNothing);
+        expect(find.byKey(const ValueKey('talk_keyboard_toggle')), findsOneWidget);
+        expect(find.text('设置语音'), findsOneWidget);
         for (final label in ['考后复盘', '日常吐槽', '练今日词', '用掉今日词', '随便聊聊', '海外搭话', 'How did your exam go?']) {
           expect(find.text(label), findsNothing);
         }
@@ -137,7 +186,9 @@ void main() {
           findsOneWidget,
         );
 
-        // 2. Tap an active vocab word in Idle -> opens Printed Word Card
+        // 2. Words remain available from the toolbar, off the idle stage.
+        await tester.tap(find.byKey(const ValueKey('talk_words')));
+        await pumpFrames(tester, count: 5);
         final activeWords = controller.activeTodayVocab;
         expect(activeWords, isNotEmpty);
         final firstWord = activeWords.first.word;
@@ -153,12 +204,15 @@ void main() {
         await tester.tap(tagFinder);
         await pumpFrames(tester, count: 3);
         expect(find.text('词条详情'), findsNothing);
+        Navigator.of(tester.element(tagFinder)).pop();
+        await pumpFrames(tester, count: 4);
 
         // 3. Overflow menu toggles theme from Dark (炭石) -> Light (白瓷)
         final initialDark = controller.settings.darkMode;
         await tester.tap(find.byKey(const ValueKey<String>('talk_more_menu')));
         await pumpFrames(tester, count: 4);
         expect(find.text('对话选项'), findsOneWidget);
+        expect(find.text('文字演示'), findsOneWidget);
         expect(find.text('对话提示词'), findsOneWidget);
         expect(find.textContaining('光学水面'), findsNothing);
         await tester.tap(find.textContaining('切换至'));
@@ -190,6 +244,24 @@ void main() {
           findsNothing,
         );
         expect(tester.takeException(), isNull);
+
+        final activeRect = tester.getRect(stageFinder);
+        expect(activeRect.top, lessThan(idleStageRect.top - 24));
+        expect(activeRect.bottom, inInclusiveRange(390, 470));
+        final captions = find.byKey(const ValueKey('live_captions'));
+        expect(tester.getTopLeft(captions).dy, greaterThanOrEqualTo(activeRect.bottom));
+        await tester.tap(find.byKey(const ValueKey('expand_transcript')));
+        await pumpFrames(tester);
+        expect(find.byKey(const ValueKey('fullscreen_transcript')), findsOneWidget);
+        expect(stageFinder, findsNothing);
+        expect(find.text('I postponed my trip until Friday.'), findsOneWidget);
+        expect(find.text('结束并复盘').hitTestable(), findsOneWidget);
+        expect(find.byKey(const ValueKey('talk_composer_field')), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await pumpFrames(tester);
+        expect(controller.isSessionActive, isTrue);
+        expect(stageFinder, findsOneWidget);
+        expect(find.byKey(const ValueKey('fullscreen_transcript')), findsNothing);
 
         // 5. End the text session and check navigation returns.
         expect(controller.currentTranscript.length, greaterThanOrEqualTo(2));

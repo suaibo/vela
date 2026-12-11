@@ -36,11 +36,8 @@ class TalkScreen extends StatefulWidget {
 
 class _TalkScreenState extends State<TalkScreen> {
   final TextEditingController _composerController = TextEditingController();
-  final ScrollController _transcriptScroll = ScrollController();
   bool _showTranscript = false;
   bool _hideAssistantCaptions = false;
-  VocabItem? _inspectedWord;
-  int _lastTurnCount = 0;
   int _wordInfusedToken = 0;
   StreamSubscription<MemoryPulseEvent>? _pulseSub;
 
@@ -71,20 +68,8 @@ class _TalkScreenState extends State<TalkScreen> {
   }
 
   void _onControllerChanged() {
-    final turns = widget.controller.transcriptLength;
-    if (turns != _lastTurnCount) {
-      _lastTurnCount = turns;
-      if (_showTranscript && _transcriptScroll.hasClients) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (_transcriptScroll.hasClients) {
-            _transcriptScroll.animateTo(
-              _transcriptScroll.position.maxScrollExtent,
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-            );
-          }
-        });
-      }
+    if (_showTranscript && !widget.controller.isSessionActive) {
+      setState(() => _showTranscript = false);
     }
   }
 
@@ -93,7 +78,6 @@ class _TalkScreenState extends State<TalkScreen> {
     widget.controller.removeListener(_onControllerChanged);
     _pulseSub?.cancel();
     _composerController.dispose();
-    _transcriptScroll.dispose();
     super.dispose();
   }
 
@@ -114,15 +98,6 @@ class _TalkScreenState extends State<TalkScreen> {
       OrbState.speaking => '${c.settings.companionName} 在说话',
       OrbState.reconnecting => '正在重连 · 第 ${c.reconnectCount} 次',
     };
-  }
-
-  String _chineseDateSubline(DateTime now) {
-    const weekdays = <String>['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-    const months = <String>[
-      '一月', '二月', '三月', '四月', '五月', '六月',
-      '七月', '八月', '九月', '十月', '十一月', '十二月',
-    ];
-    return '${weekdays[(now.weekday - 1).clamp(0, 6)]} · ${months[(now.month - 1).clamp(0, 11)]}';
   }
 
   Future<void> _handleSailTap() async {
@@ -157,7 +132,6 @@ class _TalkScreenState extends State<TalkScreen> {
   }
 
   Future<void> _handleEndSession() async {
-    setState(() => _inspectedWord = null);
     final bundle = await widget.controller.endSession();
     if (!mounted || bundle == null) return;
     await showSessionReflectionSheet(
@@ -168,7 +142,6 @@ class _TalkScreenState extends State<TalkScreen> {
   }
 
   void _openHowToSay() {
-    setState(() => _inspectedWord = null);
     showHowDoYouSaySheet(
       context,
       controller: widget.controller,
@@ -177,16 +150,6 @@ class _TalkScreenState extends State<TalkScreen> {
         _handleSend(phrase);
       },
     );
-  }
-
-  void _toggleWordCard(VocabItem item) {
-    setState(() {
-      if (_inspectedWord?.word.toLowerCase() == item.word.toLowerCase()) {
-        _inspectedWord = null;
-      } else {
-        _inspectedWord = item;
-      }
-    });
   }
 
   void _openWordByText(String matchedWord) {
@@ -204,7 +167,7 @@ class _TalkScreenState extends State<TalkScreen> {
       }
     }
     if (found != null) {
-      _toggleWordCard(found);
+      _showDetail(found);
     }
   }
 
@@ -329,499 +292,270 @@ class _TalkScreenState extends State<TalkScreen> {
           ...activeWordNames,
         }.toList(growable: false);
 
-        return SafeArea(
-          bottom: false,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final horizontalPad = isDesktop ? 32.0 : 20.0;
-              final topPad = isDesktop ? 18.0 : 8.0;
-              // When active on mobile, bottom nav hides so dock sits comfortably near bottom
-              final bottomPad = isDesktop ? 28.0 : (isActive ? 20.0 : 86.0);
-              final minContentHeight =
-                  (constraints.maxHeight - topPad - bottomPad).clamp(
-                    0.0,
-                    double.infinity,
-                  );
-
-              return SingleChildScrollView(
-                padding: EdgeInsets.only(top: topPad, bottom: bottomPad),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: minContentHeight),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // 1. Minimal Architectural Top Bar + Optional Error Banner
-                      Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: horizontalPad,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildTopBar(context, c, p, isActive),
-                            if (c.micIssue != null) ...[
-                              const SizedBox(height: 8),
-                              _ErrorBanner(
-                                message: c.micIssue!,
-                                actionLabel: '重试麦克风',
-                                onAction: () => c.setTextInputMode(false),
-                              ),
-                            ],
-                            if (c.lastError != null) ...[
-                              const SizedBox(height: 8),
-                              _ErrorBanner(
-                                message: c.lastError!,
-                                actionLabel: c.canReconnectLive ? '重新连接' : null,
-                                onAction: c.canReconnectLive
-                                    ? c.reconnectLiveSession
-                                    : null,
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-
-                      // 2. Full-Bleed Constant-Height 3D Sailboat Stage + Editorial Content
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _StageVisibility(
-                            child: VelaSailboatStage(
-                              key: const ValueKey<String>('vela_sailboat_stage'),
-                              orbState: c.orbState,
-                              amplitude: c.voiceLevel,
-                              isActiveSession: isActive,
-                              isDesktop: isDesktop,
-                              wordInfusedToken: _wordInfusedToken,
-                              statusLabel: isActive ? _rulerStatusLabel(c) : null,
-                              onTap: saving ? null : _handleSailTap,
-                              semanticLabel: saving
-                                  ? '通话已结束'
-                                  : isActive
-                                  ? 'Vela 帆船主视觉，${_rulerStatusLabel(c)}'
-                                  : c.isDemoMode ? '设置语音' : '开始说话',
-                            ),
-                          ),
-
-                          Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: horizontalPad,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                // Inline muted-mic reminder banner (tap to restore mic)
-                                if (isActive && !c.isDemoMode && c.isMicMuted) ...[
-                                  const SizedBox(height: 6),
-                                  Center(
-                                    child: TactilePress(
-                                      key: const ValueKey<String>(
-                                        'talk_mic_muted_banner',
-                                      ),
-                                      onTap: c.toggleMute,
-                                      semanticLabel: '麦克风已静音，点击恢复拾音',
-                                      borderRadius: BorderRadius.circular(
-                                        VelaRadius.pill,
-                                      ),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: p.vermilionSoft,
-                                          borderRadius: BorderRadius.circular(
-                                            VelaRadius.pill,
-                                          ),
-                                          border: Border.all(
-                                            color: p.vermilion.withValues(
-                                              alpha: 0.45,
-                                            ),
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              PhosphorIconsRegular
-                                                  .microphoneSlash,
-                                              size: 14,
-                                              color: p.vermilion,
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              '麦克风已静音 · 点此恢复',
-                                              style: VelaTheme.mono(
-                                                color: p.vermilion,
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                ],
-
-                                // IDLE Today's Words Index
-                                if (!isActive && !saving)
-                                  _buildIdleEditorialBlock(context, c, p),
-
-                                // ACTIVE Unboxed Editorial Live Transcript
-                                if (isActive)
-                                  _buildActiveEditorialTranscript(
-                                    context,
-                                    c,
-                                    p,
-                                    prevTurn: prevTurn,
-                                    latestTurn: latestTurn,
-                                    highlightWords: highlightWords,
-                                  ),
-
-                                // Printed Tactile Word Card (inline popover when a word is tapped)
-                                AnimatedSize(
-                                  duration: VelaMotion.resolve(
-                                    context,
-                                    VelaMotion.normal,
-                                  ),
-                                  curve: Curves.easeOutCubic,
-                                  child: _inspectedWord != null
-                                      ? Padding(
-                                          padding: const EdgeInsets.only(
-                                            top: 12,
-                                          ),
-                                          child: _PrintedWordCard(
-                                            item: _inspectedWord!,
-                                            onClose: () => setState(
-                                              () => _inspectedWord = null,
-                                            ),
-                                            onOpenDetail: () {
-                                              final word = _inspectedWord!;
-                                              setState(
-                                                () => _inspectedWord = null,
-                                              );
-                                              showVocabDetailSheet(
-                                                context,
-                                                controller: c,
-                                                item: word,
-                                              );
-                                            },
-                                          ),
-                                        )
-                                      : const SizedBox.shrink(),
-                                ),
-
-                                // Optional Collapsible Full Multi-Turn Transcript Drawer
-                                AnimatedSize(
-                                  duration: VelaMotion.resolve(
-                                    context,
-                                    VelaMotion.normal,
-                                  ),
-                                  curve: Curves.easeOutCubic,
-                                  child: _showTranscript
-                                      ? Padding(
-                                          padding: const EdgeInsets.only(
-                                            top: 12,
-                                          ),
-                                          child: _TranscriptPanel(
-                                            turns: c.currentTranscript,
-                                            companionName:
-                                                c.settings.companionName,
-                                            scrollController: _transcriptScroll,
-                                          ),
-                                        )
-                                      : const SizedBox.shrink(),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      // 3. Unified Bottom Tactile Action Dock
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          horizontalPad,
-                          16,
-                          horizontalPad,
-                          0,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (showComposer) ...[
-                              _ComposerBar(
-                                controller: _composerController,
-                                onSend: () => _handleSend(),
-                                isSessionActive: isActive,
-                                onExitTextMode: !isActive
-                                    ? () => c.setTextInputMode(false)
-                                    : null,
-                              ),
-                              if (isActive) const SizedBox(height: 10),
-                            ],
-                            if (isActive || !showComposer)
-                              _buildActionDock(context, c, p, isActive),
-                          ],
-                        ),
-                      ),
-                    ],
+        final expanded = isActive && _showTranscript;
+        final pad = isDesktop ? 32.0 : 20.0;
+        final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+        return PopScope(
+          canPop: !expanded,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped && expanded) setState(() => _showTranscript = false);
+          },
+          child: SafeArea(
+            child: Padding(
+              padding: EdgeInsets.only(
+                top: isDesktop ? 18 : 8,
+                bottom: isDesktop ? 24 : (isActive ? 12 : 86),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: pad),
+                    child: _buildTopBar(context, c, p, isActive),
                   ),
-                ),
-              );
-            },
+                  Expanded(
+                    child: LayoutBuilder(builder: (context, area) {
+                      final height = isDesktop ? 276.0 : 248.0;
+                      final tight = isActive && (area.maxHeight < height + 150 || keyboard);
+                      final hideBoat = expanded || tight;
+                      final idleTop = ((area.maxHeight - height) / 2).clamp(0.0, double.infinity);
+                      // Anchor captions near the old center line, leaving space for the dock.
+                      final activeTop = (MediaQuery.sizeOf(context).height * .52 - height - 62)
+                          .clamp(0.0, (area.maxHeight - height - 178).clamp(0.0, double.infinity));
+                      final motion = VelaMotion.resolve(context, VelaMotion.gentle);
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          AnimatedPositioned(
+                            top: isActive ? activeTop : idleTop,
+                            left: 0,
+                            right: 0,
+                            duration: motion,
+                            curve: Curves.easeOutCubic,
+                            child: Offstage(
+                              offstage: hideBoat,
+                              child: TickerMode(
+                                enabled: !hideBoat,
+                                child: _StageVisibility(
+                                  child: VelaSailboatStage(
+                                    key: const ValueKey('vela_sailboat_stage'),
+                                    orbState: c.orbState,
+                                    amplitude: c.voiceLevel,
+                                    isActiveSession: isActive,
+                                    isDesktop: isDesktop,
+                                    wordInfusedToken: _wordInfusedToken,
+                                    statusLabel: isActive && !c.isDemoMode ? _rulerStatusLabel(c) : null,
+                                    onTap: saving ? null : _handleSailTap,
+                                    semanticLabel: saving
+                                        ? '通话已结束'
+                                        : isActive ? _rulerStatusLabel(c)
+                                        : c.isDemoMode ? '设置语音' : '开始说话',
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (expanded)
+                            Padding(
+                              padding: EdgeInsets.symmetric(horizontal: pad),
+                              child: _TranscriptPanel(
+                                key: const ValueKey('fullscreen_transcript'),
+                                controller: c,
+                                onWordTap: _openWordByText,
+                              ),
+                            )
+                          else if (isActive)
+                            Positioned.fill(
+                              top: tight ? 0 : activeTop + height,
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween(begin: 0, end: 1),
+                                duration: motion,
+                                curve: const Interval(.4, 1, curve: Curves.easeOut),
+                                builder: (_, value, child) => Opacity(opacity: value, child: child),
+                                child: SingleChildScrollView(
+                                  key: const ValueKey('live_captions'),
+                                  padding: EdgeInsets.symmetric(horizontal: pad),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (c.isMicMuted && !c.isDemoMode)
+                                        TextButton(
+                                          key: const ValueKey('talk_mic_muted_banner'),
+                                          onPressed: c.toggleMute,
+                                          child: const Text('麦克风已静音 · 点此恢复'),
+                                        ),
+                                      _buildActiveEditorialTranscript(
+                                        context, c, p,
+                                        prevTurn: prevTurn,
+                                        latestTurn: latestTurn,
+                                        highlightWords: highlightWords,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    }),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: pad),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (c.micIssue != null)
+                          _ErrorBanner(
+                            message: c.micIssue!,
+                            actionLabel: '重试麦克风',
+                            onAction: () => c.setTextInputMode(false),
+                          ),
+                        if (c.lastError != null)
+                          _ErrorBanner(
+                            message: c.lastError!,
+                            actionLabel: c.canReconnectLive ? '重新连接' : null,
+                            onAction: c.canReconnectLive ? c.reconnectLiveSession : null,
+                          ),
+                        const SizedBox(height: 8),
+                        if (showComposer) ...[
+                          _ComposerBar(
+                            controller: _composerController,
+                            onSend: () => _handleSend(),
+                            isSessionActive: isActive,
+                            onExitTextMode: !isActive ? () => c.setTextInputMode(false) : null,
+                          ),
+                          if (isActive) const SizedBox(height: 10),
+                        ],
+                        if (isActive || !showComposer)
+                          _buildActionDock(context, c, p, isActive),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         );
       },
     );
   }
 
-  Widget _buildTopBar(
-    BuildContext context,
-    VelaController c,
-    VelaPalette p,
-    bool isActive,
-  ) {
-    final now = DateTime.now();
-    final dayNum = now.day.toString().padLeft(2, '0');
-    final floorMet = c.todayProgress.floorMet;
-    final streakLabel = floorMet || c.currentStreakDays > 0
-        ? '${c.currentStreakDays} 天'
-        : '${c.todayProgress.turnsCount}/3';
-
+  Widget _buildTopBar(BuildContext context, VelaController c, VelaPalette p, bool isActive) {
     return Row(
       children: [
-        Expanded(
-          child: isActive
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      c.isDemoMode ? '文字演示' : c.settings.companionName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontSize: 14.5,
-                        color: p.inkPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      _formatTimer(c.sessionElapsed),
-                      style: VelaTheme.mono(
-                        color: p.inkMuted,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      dayNum,
-                      style: TextStyle(
-                        fontFamily: VelaFonts.sans,
-                        fontSize: 27,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -1.1,
-                        height: 1.0,
-                        color: p.inkPrimary,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            c.settings.companionName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: VelaFonts.sans,
-                              fontFamilyFallback: VelaFonts.cjkFallback,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              height: 1.18,
-                              color: p.inkPrimary,
-                            ),
-                          ),
-                          Text(
-                            _chineseDateSubline(now),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: VelaFonts.sans,
-                              fontFamilyFallback: VelaFonts.cjkFallback,
-                              fontSize: 11,
-                              height: 1.18,
-                              color: p.inkMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+        if (isActive)
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  c.isDemoMode ? '文字演示' : c.settings.companionName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall,
                 ),
-        ),
-        const SizedBox(width: 8),
-        if (!isActive) ...[
-          Container(
-            height: 34,
-            padding: const EdgeInsets.symmetric(horizontal: 11),
-            decoration: BoxDecoration(
-              color: p.surface2,
-              borderRadius: BorderRadius.circular(VelaRadius.pill),
-              border: Border.all(color: p.borderSubtle),
+                Text(_formatTimer(c.sessionElapsed), style: VelaTheme.mono(color: p.inkMuted, fontSize: 11.5)),
+              ],
             ),
-            alignment: Alignment.center,
-            child: Text(
-              streakLabel,
-              style: VelaTheme.mono(
-                color: p.inkPrimary,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+          )
+        else
+          const Spacer(),
+        if (!isActive)
+          VelaIconButton(
+            key: const ValueKey('talk_words'),
+            icon: PhosphorIconsRegular.bookOpenText,
+            tooltip: '今日词单',
+            size: 38,
+            onPressed: _openTodayWords,
           ),
-          const SizedBox(width: 2),
-        ],
         if (isActive && (!c.isDemoMode || c.supportsVoiceReplay))
           VelaIconButton(
-            key: const ValueKey<String>('talk_speaker_toggle'),
-            icon: c.isSpeakerMuted
-                ? PhosphorIconsRegular.speakerSlash
-                : PhosphorIconsRegular.speakerHigh,
+            key: const ValueKey('talk_speaker_toggle'),
+            icon: c.isSpeakerMuted ? PhosphorIconsRegular.speakerSlash : PhosphorIconsRegular.speakerHigh,
             tooltip: c.isSpeakerMuted ? '打开声音' : '关闭声音',
-            size: 36,
+            size: 38,
             active: c.isSpeakerMuted,
             activeColor: p.vermilion,
             onPressed: c.toggleSpeakerMute,
           ),
+        if (isActive)
+          VelaIconButton(
+            key: const ValueKey('expand_transcript'),
+            icon: _showTranscript ? PhosphorIconsRegular.arrowsIn : PhosphorIconsRegular.arrowsOut,
+            tooltip: _showTranscript ? '收起全文' : '全屏字幕',
+            size: 38,
+            onPressed: () => setState(() => _showTranscript = !_showTranscript),
+          ),
         VelaIconButton(
-          icon: PhosphorIconsRegular.listBullets,
-          tooltip: '对话记录',
-          size: 36,
-          active: _showTranscript,
-          activeColor: p.markerInk,
-          onPressed: () => setState(() => _showTranscript = !_showTranscript),
-        ),
-        VelaIconButton(
-          key: const ValueKey<String>('talk_more_menu'),
+          key: const ValueKey('talk_more_menu'),
           icon: PhosphorIconsRegular.dotsThree,
           tooltip: '更多选项',
-          size: 36,
-          badgeCount: c.polishCards.length,
+          size: 38,
           onPressed: () => _openOverflowMenu(context, c),
         ),
       ],
     );
   }
 
-  Widget _buildIdleEditorialBlock(
-    BuildContext context,
-    VelaController c,
-    VelaPalette p,
-  ) {
-    final activeWords = c.activeTodayVocab;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          c.isDemoMode ? '文字演示' : c.settings.companionName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: p.inkMuted,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        if (activeWords.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.only(top: 12),
-            decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: p.borderSubtle, width: 1),
+  void _openTodayWords() {
+    final words = widget.controller.activeTodayVocab;
+    VocabItem? selected;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(builder: (context, update) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: SpecularGlass(
+              padding: const EdgeInsets.all(20),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('今日词单', style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: 12),
+                    if (words.isEmpty)
+                      const Text('在词库里选择今天想用的词。')
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final word in words)
+                            ChoiceChip(
+                              key: ValueKey('idle_vocab_tag_${word.word}'),
+                              label: Text(word.word),
+                              selected: selected == word,
+                              onSelected: (on) => update(() => selected = on ? word : null),
+                            ),
+                        ],
+                      ),
+                    if (selected != null) ...[
+                      const SizedBox(height: 14),
+                      _PrintedWordCard(
+                        item: selected!,
+                        onClose: () => update(() => selected = null),
+                        onOpenDetail: () {
+                          Navigator.pop(ctx);
+                          _showDetail(selected!);
+                        },
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '今日词单',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                    color: p.inkMuted,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: List<Widget>.generate(activeWords.length, (i) {
-                      final item = activeWords[i];
-                      final selected =
-                          _inspectedWord?.word.toLowerCase() ==
-                          item.word.toLowerCase();
-                      return Padding(
-                        padding: EdgeInsets.only(
-                          right: i < activeWords.length - 1 ? 6 : 0,
-                        ),
-                        child: TactilePress(
-                          key: ValueKey<String>('idle_vocab_tag_${item.word}'),
-                          onTap: () => _toggleWordCard(item),
-                          selected: selected,
-                          semanticLabel: '查看今日词 ${item.word}',
-                          excludeChildSemantics: true,
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: selected ? p.markerBg : p.surface2,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color:
-                                    selected ? p.markerBorder : p.borderSubtle,
-                              ),
-                            ),
-                            child: Text(
-                              item.word,
-                              maxLines: 1,
-                              softWrap: false,
-                              style: TextStyle(
-                                fontFamily: VelaFonts.sans,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: selected ? p.markerInk : p.inkPrimary,
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
-                ),
-              ],
-            ),
           ),
-        ],
-      ],
+        );
+      }),
     );
+  }
+
+  void _showDetail(VocabItem word) {
+    showVocabDetailSheet(context, controller: widget.controller, item: word);
   }
 
   Widget _buildActiveEditorialTranscript(
@@ -964,10 +698,8 @@ class _TalkScreenState extends State<TalkScreen> {
               highlightBackgroundColor: p.markerBg,
               highlightedWords: highlightWords,
               onHighlightTap: _openWordByText,
-              maxLines: _showTranscript ? null : 7,
-              overflow: _showTranscript
-                  ? TextOverflow.clip
-                  : TextOverflow.ellipsis,
+              maxLines: 7,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: VelaFonts.sans,
                 fontFamilyFallback: VelaFonts.cjkFallback,
@@ -982,7 +714,7 @@ class _TalkScreenState extends State<TalkScreen> {
             _HighlightedTranscriptText(
               text: latestTurn.text.isEmpty ? '…' : latestTurn.text,
               highlights: highlightWords,
-              maxLines: _showTranscript ? null : 6,
+              maxLines: 6,
               onWordTap: _openWordByText,
               style: TextStyle(
                 fontFamily: VelaFonts.sans,
@@ -1029,7 +761,7 @@ class _TalkScreenState extends State<TalkScreen> {
             ),
           ],
 
-          // Inline Tool Strip (Blind Listening, Replay Voice, Turn Count, How to Say?)
+          // Inline tools stay with the current turn.
           const SizedBox(height: 14),
           Wrap(
             spacing: 7,
@@ -1056,19 +788,6 @@ class _TalkScreenState extends State<TalkScreen> {
                   label: '重听',
                   semanticLabel: 'Replay voice',
                   onTap: () => c.replayMessageVoice(latestTurn.text),
-                ),
-              if (c.transcriptLength > 0)
-                _InlineToolChip(
-                  icon: _showTranscript
-                      ? PhosphorIconsRegular.caretUp
-                      : PhosphorIconsRegular.caretDown,
-                  label: _showTranscript
-                      ? '收起记录'
-                      : '${c.transcriptLength} 条记录',
-                  active: _showTranscript,
-                  semanticLabel: _showTranscript ? '收起对话记录' : '展开对话记录',
-                  onTap: () =>
-                      setState(() => _showTranscript = !_showTranscript),
                 ),
               _InlineToolChip(
                 icon: PhosphorIconsRegular.translate,
@@ -1680,84 +1399,67 @@ class _OverflowSheetRow extends StatelessWidget {
 }
 
 class _TranscriptPanel extends StatelessWidget {
-  const _TranscriptPanel({
-    required this.turns,
-    required this.companionName,
-    required this.scrollController,
-  });
+  const _TranscriptPanel({super.key, required this.controller, required this.onWordTap});
 
-  final List<TranscriptTurn> turns;
-  final String companionName;
-  final ScrollController scrollController;
+  final VelaController controller;
+  final ValueChanged<String> onWordTap;
 
   @override
   Widget build(BuildContext context) {
     final p = context.vela;
-    return VelaSurfaceCard(
-      padding: const EdgeInsets.all(14),
-      borderRadius: VelaRadius.module,
-      color: p.surface1,
-      child: turns.isEmpty
-          ? Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Center(
-                child: Text(
-                  '暂无记录',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            )
-          : ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 220),
-              child: ListView.separated(
-                controller: scrollController,
-                shrinkWrap: true,
-                itemCount: turns.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  final turn = turns[index];
-                  return Align(
-                    alignment: turn.isUser
-                        ? Alignment.centerRight
-                        : Alignment.centerLeft,
-                    child: Container(
-                      constraints: const BoxConstraints(maxWidth: 480),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: turn.isUser ? p.markerBg : p.surface2,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: turn.isUser ? p.markerBorder : p.borderSubtle,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            turn.isUser ? 'YOU' : companionName.toUpperCase(),
-                            style: VelaTheme.mono(
-                              color: turn.isUser ? p.markerInk : p.inkMuted,
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          _HighlightedTranscriptText(
-                            text: turn.text,
-                            highlights: turn.highlightedVocab,
-                            style: Theme.of(context).textTheme.bodyMedium!
-                                .copyWith(color: p.inkPrimary),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
+    final count = controller.transcriptLength;
+    if (count == 0) return const Center(child: Text('暂无记录'));
+    // The latest turn stays at the bottom without copying an hour of captions
+    // or automatically pulling someone away from earlier turns they are reading.
+    return ListView.separated(
+      reverse: true,
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      itemCount: count,
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        final turn = controller.turnFromEnd(index);
+        return Align(
+          key: ValueKey(turn.id),
+          alignment: turn.isUser
+              ? Alignment.centerRight
+              : Alignment.centerLeft,
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 480),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 10,
+            ),
+            decoration: BoxDecoration(
+              color: turn.isUser ? p.markerBg : p.surface2,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: turn.isUser ? p.markerBorder : p.borderSubtle,
               ),
             ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  turn.isUser ? 'YOU' : controller.settings.companionName.toUpperCase(),
+                  style: VelaTheme.mono(
+                    color: turn.isUser ? p.markerInk : p.inkMuted,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                _HighlightedTranscriptText(
+                  text: turn.text,
+                  highlights: turn.highlightedVocab,
+                  onWordTap: onWordTap,
+                  style: Theme.of(context).textTheme.bodyMedium!
+                      .copyWith(color: p.inkPrimary),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
