@@ -198,6 +198,8 @@ void main() {
     expect(c.isSessionActive, isFalse);
     expect(find.text('Gemini API Key'), findsOneWidget);
     expect(find.text('设置语音'), findsWidgets);
+    expect(find.text('测试文字接口'), findsNothing);
+    expect(find.text('复盘与记忆模型'), findsNothing);
     final save = find.text('保存配置');
     await tester.ensureVisible(save);
     await tester.tap(save);

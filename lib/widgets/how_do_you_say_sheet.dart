@@ -44,11 +44,9 @@ class _HowDoYouSaySheetState extends State<_HowDoYouSaySheet> {
   HowDoYouSayResult? _result;
 
   static const List<String> _quickPrompts = <String>[
-    '脑子突然卡壳忘词了',
-    '今天想稍微摆烂一下',
-    '考完终于松了一口气',
-    '最近感觉太卷了',
-    '终于找回专注状态',
+    '一时想不起那个词',
+    '我一直在拖延',
+    '有靠窗的座位吗？',
   ];
 
   @override
@@ -200,7 +198,10 @@ class _HowDoYouSaySheetState extends State<_HowDoYouSaySheet> {
                       );
                     }).toList(),
                   ),
-                  if (_result != null) ...[
+                  if (_result != null && _result!.casualOption.isEmpty) ...[
+                    const SizedBox(height: 16),
+                    Text(_result!.nuanceTip),
+                  ] else if (_result != null) ...[
                     const SizedBox(height: 18),
                     _PhraseOptionCard(
                       tag: 'Casual',

@@ -238,7 +238,7 @@ void main() {
       await tester.pump();
     });
 
-    testWidgets('TalkScreen hides scenario strip during active Live voice call and restores it in text mode', (
+    testWidgets('TalkScreen opens directly to Live or text without a topic picker', (
       WidgetTester tester,
     ) async {
       tester.view.physicalSize = const Size(900, 900);
@@ -272,18 +272,21 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 80));
 
-      // Before starting call, scenario strip is visible.
-      expect(find.byKey(const ValueKey<String>('talk_scenario_strip')), findsOneWidget);
+      expect(find.text('开始说话'), findsOneWidget);
+      expect(find.byKey(const ValueKey('talk_scenario_strip')), findsNothing);
+      expect(find.textContaining('exam'), findsNothing);
 
-      // Start Live call in voice mode -> scenario strip folds away to reduce clutter.
+      // A Live call and its text mode use the same session.
       await controller.startSession(voiceEnabled: false, playGreeting: false);
       await tester.pump(const Duration(milliseconds: 260));
       expect(find.byKey(const ValueKey<String>('talk_scenario_strip')), findsNothing);
 
-      // Switching to text input mode brings scenario strip back cleanly.
       await controller.setTextInputMode(true);
       await tester.pump(const Duration(milliseconds: 260));
-      expect(find.byKey(const ValueKey<String>('talk_scenario_strip')), findsOneWidget);
+      expect(find.byKey(const ValueKey('talk_scenario_strip')), findsNothing);
+      expect(find.byKey(const ValueKey('quick_starter_0')), findsNothing);
+      expect(find.byKey(const ValueKey('talk_composer_field')), findsOneWidget);
+      expect(controller.isSessionActive, isTrue);
 
       await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();

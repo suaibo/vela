@@ -6,10 +6,11 @@ abstract final class VelaSeedData {
   static List<MemoryItem> memories([DateTime? reference]) {
     final now = reference ?? DateTime.now();
     return <MemoryItem>[
+      // Preserve legacy IDs so updates never duplicate existing samples.
       MemoryItem(
         id: 'seed_mem_db_exam',
-        title: '数据库考试',
-        content: '考前那几天很专注，想找回那种状态。',
+        title: '周末出行',
+        content: '周六想坐火车去海边。',
         category: MemoryCategory.lifeAndStudy,
         pinned: true,
         createdAt: now.subtract(const Duration(days: 2, hours: 5)),
@@ -18,8 +19,8 @@ abstract final class VelaSeedData {
       ),
       MemoryItem(
         id: 'seed_mem_kaoyan_rhythm',
-        title: '考研期间的英语练习',
-        content: '每天背几个词，再聊几分钟。',
+        title: '晚饭后练口语',
+        content: '晚饭后有时间聊几分钟。',
         category: MemoryCategory.goalsAndHabits,
         pinned: true,
         createdAt: now.subtract(const Duration(days: 5)),
@@ -38,7 +39,7 @@ abstract final class VelaSeedData {
       MemoryItem(
         id: 'seed_mem_daily_vent',
         title: '喜欢聊什么',
-        content: '比起模拟考题，更喜欢吐槽今天的事。',
+        content: '喜欢聊电影和旅行。',
         category: MemoryCategory.preferences,
         pinned: false,
         createdAt: now.subtract(const Duration(days: 4)),
@@ -65,7 +66,7 @@ abstract final class VelaSeedData {
         phonetic: '/prəˈkræstɪneɪt/',
         meaningZh: '拖延；把该做的事一拖再拖',
         exampleEn:
-            'I usually procrastinate for an hour before I finally get into flow.',
+            'I tend to procrastinate when I have to make a phone call.',
         activeToday: true,
         status: VocabStatus.queued,
         spokenCount: 0,
@@ -77,7 +78,7 @@ abstract final class VelaSeedData {
         phonetic: '/rɪˈzɪliənt/',
         meaningZh: '有韧性的；受挫后很快恢复的',
         exampleEn:
-            'Keeping a three-minute floor every day makes my study habit way more resilient.',
+            'The plants are surprisingly resilient.',
         activeToday: true,
         status: VocabStatus.queued,
         spokenCount: 0,
@@ -89,7 +90,7 @@ abstract final class VelaSeedData {
         phonetic: '/ɑːrˈtɪkjəleɪt/',
         meaningZh: '清晰表达；口齿伶俐地阐述',
         exampleEn:
-            'Sometimes I know the idea in my head, I just need help to articulate it naturally.',
+            'It was hard to articulate why I liked the film.',
         activeToday: true,
         status: VocabStatus.queued,
         spokenCount: 0,
@@ -101,7 +102,7 @@ abstract final class VelaSeedData {
         phonetic: '/ˌoʊvərˈwelmd/',
         meaningZh: '被压得喘不过气；信息/压力过载的',
         exampleEn:
-            'When the reading list gets huge, I feel overwhelmed unless I break it down.',
+            'I felt overwhelmed by all the choices.',
         activeToday: true,
         status: VocabStatus.queued,
         spokenCount: 0,
@@ -125,7 +126,7 @@ abstract final class VelaSeedData {
         phonetic: '/moʊˈmentəm/',
         meaningZh: '势头；顺势而行的惯性与节奏感',
         exampleEn:
-            'After finishing my database exam, I want to carry that momentum into grad prep.',
+            'The project finally picked up momentum.',
         activeToday: false,
         status: VocabStatus.spokenInChat,
         spokenCount: 2,
@@ -139,20 +140,20 @@ abstract final class VelaSeedData {
     return <NativePolishCard>[
       NativePolishCard(
         id: 'seed_polish_1',
-        youSaid: 'After the database exam, my brain is very clear and relaxed.',
+        youSaid: 'I delayed making the appointment again.',
         nativeWay:
-            'Walking out of that database exam, my head felt strangely clear and light.',
-        whyBetter: '用 walking out of 交代时间，felt clear 描述当时的感受。',
+            'I kept putting off making the appointment.',
+        whyBetter: 'put off 后面可以接动词的 -ing 形式。',
         saved: true,
         createdAt: now.subtract(const Duration(days: 2, hours: 4)),
       ),
       NativePolishCard(
         id: 'seed_polish_2',
         youSaid:
-            'Today I did not study much, I just want to keep my habit not broken.',
+            'We made a trip without planning it.',
         nativeWay:
-            'I kept it light today—I just didn’t want to break my streak.',
-        whyBetter: 'keep it light 表示少练一点，break my streak 表示中断连续打卡。',
+            'We took a spontaneous trip.',
+        whyBetter: 'spontaneous 在这里指临时起意。',
         saved: false,
         createdAt: now.subtract(const Duration(days: 1, hours: 2)),
       ),
@@ -164,8 +165,8 @@ abstract final class VelaSeedData {
     return <ConversationEpisode>[
       ConversationEpisode(
         id: 'seed_ep_db_exhale',
-        title: 'After the database exam',
-        summary: 'We talked about staying focused after exams.',
+        title: 'Weekend plans',
+        summary: 'A Saturday train ride to the coast.',
         moodTag: 'Lucid',
         startedAt: now.subtract(const Duration(days: 2, hours: 5)),
         durationSeconds: 425,
@@ -175,8 +176,8 @@ abstract final class VelaSeedData {
       ),
       ConversationEpisode(
         id: 'seed_ep_midnight_momentum',
-        title: 'A short study break',
-        summary: 'We talked about keeping up a daily habit during exam prep.',
+        title: 'Dinner plans',
+        summary: 'Finding time to chat after dinner.',
         moodTag: 'Steady',
         startedAt: now.subtract(const Duration(days: 1, hours: 3)),
         durationSeconds: 260,

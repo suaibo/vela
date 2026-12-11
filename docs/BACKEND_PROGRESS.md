@@ -6,13 +6,21 @@
 
 | 当前证据 | 解释和限制 |
 | --- | --- |
-| Flutter 静态分析、舞台脚本通过，常规 131 通过、9 跳过。另跑通话与词汇专项 32/32。 | 专项与常规有重叠。模拟音频测通知次数，[Flutter profile](https://docs.flutter.dev/perf/ui-performance) 真机重复切页已改善，首次记忆页绘制仍慢。 |
+| Flutter 静态分析、舞台脚本通过，常规 135 通过、9 跳过。另跑通话与词汇专项 35/35。 | 专项与常规有重叠。模拟音频测通知次数，[Flutter profile](https://docs.flutter.dev/perf/ui-performance) 真机重复切页已改善，首次记忆页绘制仍慢。 |
 | `python -B backend/eval/client_smoke.py` 单启临时服务，Flutter → HTTP → PostgreSQL 14/14。 | 已验证跨场、未确认更名、回执丢失后核对。两台设备交叉操作仍待验。 |
 | 学习档案、词单排序独立实测，相邻回归 13 组。自然带词三版均淘汰。 | 生成、用户归属和持久化分别计分。提示词未改。 |
 | 一小时模拟时钟、12 次换线，文本长聊另测。 | 未测真实语音识别、耗电、模型续接、词汇自然度或网络。Windows 延迟和语音识别问题按要求暂缓。 |
 | `flutter build apk --release --no-pub` 成功，59,081,437 字节。SHA-256 为 `65a384e60387a70ba7b177f3cfe5c7325f4e78417467d09cdb03da51ec9f0895`。 | `apksigner verify --print-certs` 返回 1，缺少 META-INF/MANIFEST.MF。未配置正式签名，未安装。Windows 发布工具链及异盘恢复待验证。 |
 
 ### 本轮修改与复跑
+
+**12 月 11 日 · 取消首页场景选择。** 手机旧版可见「考后复盘」「日常吐槽」「用掉今日词」等五个入口以及「不用准备稿子…」的引导。上轮代码去掉了中文引导，但测试包移除后手机仍运行旧 APK，且五种场景只影响本地演示，没有切换 Live 能力。参照 [Material Tabs](https://m3.material.io/components/tabs/overview)、[ux-copy](https://github.com/anthropics/knowledge-work-plugins/blob/main/design/skills/ux-copy/SKILL.md) 和 [anti-slop](https://github.com/kjmagnan1s/anti-slop/blob/main/SKILL.md)，删除整排标签、默认问题、预填短句及场景状态。帆船、主题和今日词单保留。语音快捷配置只列与 Live 有关的字段。
+
+日常话题由用户提出，选词在正常对话里生效。考研词库仅为添加词条时可选的来源。移除新建事实中的专用数据库考试选项，历史字段仍可读写。调整新建示例、记忆编辑框和短语助手，保留已有本机数据，未重写历史示例。文字演示仅对有依据的话题生成记录，不再凭一句拖延补出备考背景或对无关内容强行润色。离线短语无匹配时显示缺失提示，不提供无关译句。
+
+`flutter test --no-pub -j 1 test/ui_ux_accessibility_test.dart test/talk_v2_ui_test.dart` 原版 11 通过、2 失败，修改后 13/13。加入报名拖延、工作压力和自行车维修三例，检查自然接话、无推断记忆和无虚构翻译。
+
+静态分析、舞台脚本通过，全量常规 135 通过、9 跳过，通话和词汇四文件专项 35/35。D 盘耗尽、并行验证内存不足，改在 C 盘临时副本单路构建和分批复跑。除临时 Gradle 内存与并发配置外，Android 源码、lib、锁文件和资源均与工作区一致。按 [adb install -r](https://developer.android.com/tools/adb) 核对签名后原位更新 V2307A，保留安装时间与应用数据，设备 APK 的 SHA-256 为 `62fcc64584d16331dd5950adc7ae88871df03b3df4a814b8010632c5723b381d`。系统界面树已核对旧开场和五个场景消失，原图标下的「设置语音」打开配置页，返回未保存，未录音。用户实测首次弹出卡顿，需要进一步验证。
 
 **12 月 11 日 · Android 语音入口。** V2307A 安装的是 16:07 的 debug 包，摘要与电脑旧 APK 一致。真机可见旧场景、旧引导和「Studio Demo」。系统显示 RECORD_AUDIO 未授权。该演示走本地文本脚本，原生端无语音合成，不会启动麦克风。旧入口却显示「开始说话」，另有 Live 录音失败时只填写未显示的状态字段。组件基线两例均复现，分别误入通话、找不到授权提示。
 

@@ -60,7 +60,7 @@ class GeminiRestService {
       return ConnectionTestResult(
         ok: false,
         latencyMs: 0,
-        message: '尚未填写 Gemini API Key。当前可先在 Studio Demo 模式体验完整功能。',
+        message: '请先填写 Gemini API 密钥。',
         endpoint: sanitizedEndpoint,
       );
     }

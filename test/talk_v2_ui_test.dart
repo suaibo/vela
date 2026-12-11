@@ -125,7 +125,10 @@ void main() {
         expect(stageFinder, findsOneWidget);
         final idleStageRect = tester.getRect(stageFinder);
         expect(find.text('文字演示'), findsOneWidget);
-        expect(find.text('How did your exam go?'), findsOneWidget);
+        for (final label in ['考后复盘', '日常吐槽', '练今日词', '用掉今日词', '随便聊聊', '海外搭话', 'How did your exam go?']) {
+          expect(find.text(label), findsNothing);
+        }
+        expect(find.byKey(const ValueKey('talk_scenario_strip')), findsNothing);
         expect(find.textContaining('不用准备稿子'), findsNothing);
         expect(idleStageRect.height, closeTo(248.0, 0.5));
         expect(idleStageRect.width, closeTo(390.0, 0.5));
@@ -169,9 +172,13 @@ void main() {
         await tester.tap(ctaFinder);
         await pumpFrames(tester, count: 6);
         expect(controller.isSessionActive, isFalse);
-        final quickStarter = find.byKey(const ValueKey<String>('quick_starter_0'));
-        await tester.ensureVisible(quickStarter);
-        await tester.tap(quickStarter);
+        expect(find.byKey(const ValueKey('quick_starter_0')), findsNothing);
+        final input = find.byKey(const ValueKey('talk_composer_field'));
+        await tester.ensureVisible(input);
+        await tester.enterText(input, 'I postponed my trip until Friday.');
+        final send = find.byKey(const ValueKey('talk_send_button'));
+        await tester.ensureVisible(send);
+        await tester.tap(send);
         await pumpFrames(tester, count: 6);
         expect(controller.isSessionActive, isTrue);
         expect(
@@ -186,6 +193,8 @@ void main() {
 
         // 5. End the text session and check navigation returns.
         expect(controller.currentTranscript.length, greaterThanOrEqualTo(2));
+        expect(controller.currentTranscript.first.text, 'I postponed my trip until Friday.');
+        expect(controller.currentTranscript.last.text, isNot(contains('exam')));
 
         await tester.ensureVisible(find.text('结束并复盘'));
         await tester.tap(find.text('结束并复盘'));

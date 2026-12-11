@@ -1269,7 +1269,6 @@ class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
                     controller: _titleCtrl,
                     decoration: const InputDecoration(
                       labelText: '标题',
-                      hintText: '例如：下周准备数据库复试',
                     ),
                   ),
                   const SizedBox(height: 12),

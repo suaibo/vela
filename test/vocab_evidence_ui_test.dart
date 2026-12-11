@@ -317,7 +317,7 @@ void main() {
       await pumpFrames(tester);
       expect(controller.vocab.any((v) => v.word == 'sustain'), isTrue);
 
-      Navigator.of(tester.element(find.text('添加目标词汇'))).pop();
+      Navigator.of(tester.element(find.text('添加词条'))).pop();
       await pumpFrames(tester);
 
       // 2. Open "put off" detail sheet and verify attribution badges.

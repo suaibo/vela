@@ -156,7 +156,6 @@ class VelaController extends ChangeNotifier {
   bool _settingsLoadFailed = false;
   bool _settingsSaving = false;
 
-  DemoScenario _activeDemoScenario = DemoScenario.postExamDebrief;
   final List<TranscriptTurn> _currentTranscript = <TranscriptTurn>[];
 
   int _celebrationCounter = 0;
@@ -219,7 +218,6 @@ class VelaController extends ChangeNotifier {
   String? get connectionBanner => _connectionBanner;
   String? get lastError => _lastError;
   String? get settingsError => _settingsError;
-  DemoScenario get activeDemoScenario => _activeDemoScenario;
   int get transcriptLength => _currentTranscript.length;
   TranscriptTurn? get latestTranscriptTurn => _currentTranscript.lastOrNull;
   TranscriptTurn? get previousTranscriptTurn => _currentTranscript.length < 2
@@ -410,13 +408,7 @@ class VelaController extends ChangeNotifier {
 
   // --- Session Orchestration ---
 
-  void selectDemoScenario(DemoScenario scenario) {
-    _activeDemoScenario = scenario;
-    _safeNotify();
-  }
-
   Future<void> startSession({
-    DemoScenario? scenario,
     bool voiceEnabled = true,
     bool playGreeting = true,
   }) async {
@@ -424,9 +416,6 @@ class VelaController extends ChangeNotifier {
     _speechSynthesizer.prime();
     unawaited(_audioEngine.unlockPlayback());
 
-    if (scenario != null) {
-      _activeDemoScenario = scenario;
-    }
     if (_isSessionActive || _closingSession != null || _changingService) return;
     _sessionSettings = _settings;
     final session = _sessionId = _uuid.v4();
@@ -455,18 +444,13 @@ class VelaController extends ChangeNotifier {
     _startElapsedTicker();
 
     if (isDemoMode) {
-      _connectionBanner = 'Studio Demo';
+      _connectionBanner = '文字演示';
       if (!playGreeting) {
         _orbState = OrbState.listening;
         _safeNotify();
         return;
       }
-      final greeting = _demoEngine.buildOpeningGreeting(
-        scenario: _activeDemoScenario,
-        settings: _callSettings,
-        memories: _memories,
-        activeVocab: activeTodayVocab,
-      );
+      final greeting = _demoEngine.buildOpeningGreeting();
       await _streamDemoAssistantMessage(greeting);
       return;
     }
@@ -879,10 +863,8 @@ class VelaController extends ChangeNotifier {
       final userTurnCount = _currentTranscript.where((t) => t.isUser).length;
       final reply = _demoEngine.craftReply(
         userText: text,
-        scenario: _activeDemoScenario,
         matchedVocab: hitWords,
         turnIndex: userTurnCount - 1,
-        correctionStyle: _callSettings.correctionStyle,
       );
       await _streamDemoAssistantMessage(reply);
       return;
@@ -1238,7 +1220,6 @@ class VelaController extends ChangeNotifier {
     var episode = _demoEngine.buildDemoEpisode(
       live: !isDemoMode,
       episodeId: episodeId,
-      scenario: _activeDemoScenario,
       transcript: transcriptSnapshot,
       startedAt: startedAt,
       durationSeconds: durationSeconds,
@@ -1255,7 +1236,6 @@ class VelaController extends ChangeNotifier {
       newMemories = _demoEngine.extractDemoMemories(
         transcript: transcriptSnapshot,
         existingMemories: _memories,
-        scenario: _activeDemoScenario,
         sourceEpisodeId: episodeId,
       );
       newPolishCards = _demoEngine.generateDemoPolishCards(

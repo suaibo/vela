@@ -238,7 +238,7 @@ class _AddVocabSheetState extends State<_AddVocabSheet> {
                     children: [
                       Expanded(
                         child: Text(
-                          '添加目标词汇',
+                          '添加词条',
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                       ),
@@ -470,7 +470,7 @@ class _AddVocabSheetState extends State<_AddVocabSheet> {
                       key: const ValueKey<String>('single_vocab_meaning'),
                       controller: _meaningCtrl,
                       decoration: const InputDecoration(
-                        labelText: '中文释义（考研词留空可自动补全）',
+                        labelText: '中文释义（选填）',
                         hintText: '推迟',
                       ),
                     ),

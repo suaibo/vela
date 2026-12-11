@@ -586,7 +586,7 @@ class _DesktopEditorialSidebar extends StatelessWidget {
                                       Expanded(
                                         child: Text(
                                           controller.isDemoMode
-                                              ? 'Studio Demo'
+                                              ? '文字演示'
                                               : 'Gemini Live',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,

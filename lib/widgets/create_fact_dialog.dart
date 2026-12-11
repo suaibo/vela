@@ -21,11 +21,9 @@ class _CreateFactDialogState extends State<CreateFactDialog> {
     'speaking_goal': '口语目标',
     'preferred_topic': '偏好聊天话题',
     'used_expression': '用过的英语表达',
-    'database_exam': '数据库考试状态',
   };
   static const _options = {
     'feedback_timing': {'after_chat': '聊完再纠错', 'during_chat': '边聊边纠错'},
-    'database_exam': {'finished': '已考完', 'upcoming': '待考试'},
   };
 
   String _field = 'home_city';

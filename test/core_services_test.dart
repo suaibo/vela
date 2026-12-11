@@ -436,6 +436,22 @@ void main() {
       expect(controller.currentStreakDays, 4);
     });
 
+    test('text demo follows the topic without assigning a study profile', () async {
+      expect(controller.memories.map((m) => m.title).join(), isNot(contains('考研')));
+      await controller.sendUserMessage('本来想报名，结果又拖到最后一天。');
+      expect(controller.currentTranscript.last.text, 'What made you put it off?');
+      await controller.sendUserMessage('I got overwhelmed at work.');
+      final review = await controller.endSession();
+      expect(review, isNotNull);
+      expect(review!.extractedMemories, isEmpty);
+      expect(review.generatedPolishCards, isEmpty);
+      expect(controller.episodes.first.title, '文字演示');
+      final offline = await controller.askHowDoYouSay('附近哪家店能修自行车？');
+      expect(offline.casualOption, isEmpty);
+      expect(offline.polishedOption, isEmpty);
+      expect(offline.nuanceTip, contains('本地词库没有'));
+    });
+
     test('supports full Memory CRUD with pin ordering and persistence', () async {
       final created = await controller.addMemory(
         title: '周末爱去操场夜跑',
@@ -475,7 +491,7 @@ void main() {
       expect(controller.vocab.length, 7);
       expect(controller.activeTodayVocab.any((v) => v.id == added.id), isTrue);
 
-      await controller.startSession(scenario: DemoScenario.useTodaysWords);
+      await controller.startSession();
       await controller.sendUserMessage(
         'I try not to procrastinate because I want to stay resilient and eloquent.',
       );
@@ -506,7 +522,7 @@ void main() {
       final initialPolishCount = controller.polishCards.length;
       final initialEpisodesCount = controller.episodes.length;
 
-      await controller.startSession(scenario: DemoScenario.postExamDebrief);
+      await controller.startSession();
       expect(controller.isSessionActive, isTrue);
       expect(controller.orbState, OrbState.listening);
       expect(controller.currentTranscript.length, 1); // Opening greeting
@@ -1620,7 +1636,7 @@ void main() {
         expect(mockTts.primeCount, 1);
 
         // 1. Start session: primes synchronously and speaks opening greeting
-        await controller.startSession(scenario: DemoScenario.postExamDebrief);
+        await controller.startSession();
         expect(mockTts.primeCount, greaterThanOrEqualTo(2));
         expect(mockTts.spokenTexts, hasLength(1));
         expect(mockTts.lastVoicePersona, controller.settings.voiceName);

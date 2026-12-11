@@ -27,7 +27,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   static const Map<String, String> _voiceTones = <String, String>{
     'Aoede': '温和清澈',
-    'Zephyr': '轻盈松弛',
+    'Zephyr': '轻快',
     'Puck': '明快活泼',
     'Kore': '沉静理性',
     'Fenrir': '低沉磁性',
@@ -245,7 +245,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final isDesktop = width >= 768;
 
         final warmthPct = (s.warmthLevel * 100).round();
-        final engineLabel = c.isDemoMode ? '本地演示' : 'Gemini Live';
+        final engineLabel = c.isDemoMode ? '文字演示' : 'Gemini Live';
 
         return SafeArea(
           bottom: false,
@@ -1025,11 +1025,6 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
   bool _testing = false;
   ConnectionTestResult? _testResult;
 
-  static const List<String> _liveModelPresets = <String>[
-    'gemini-2.5-flash-native-audio-preview-12-2025',
-    'gemini-2.0-flash-live-001',
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -1118,7 +1113,7 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
           title: widget.forVoice ? '设置语音' : '模型与 API',
           subtitle: widget.forVoice
               ? '语音通话需要 Gemini Live API 密钥。'
-              : '本地演示仅支持打字。语音通话需选择 Gemini Live。',
+              : '语音通话请选择 Gemini Live。',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1151,7 +1146,7 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
                                 : null,
                           ),
                           child: Text(
-                            '本地演示',
+                            '文字演示',
                             style: TextStyle(
                               fontFamily: VelaFonts.sans,
                               fontSize: 12.5,
@@ -1246,68 +1241,45 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
                   labelText: '语音模型',
                 ),
               ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: _liveModelPresets.map((preset) {
-                  return TactilePress(
-                    onTap: () => setState(() => _liveModelCtrl.text = preset),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: p.surface2,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: p.borderSubtle),
-                      ),
-                      child: Text(
-                        preset,
-                        style: VelaTheme.mono(
-                          color: p.inkSecondary,
-                          fontSize: 10,
-                        ),
-                      ),
+              if (!widget.forVoice) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _restModelCtrl,
+                  decoration: const InputDecoration(
+                    labelText: '复盘与记忆模型',
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (!widget.forVoice || !s.useTls) ...[
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  value: s.useTls,
+                  onChanged: (v) =>
+                      widget.controller.updateSettings(s.copyWith(useTls: v)),
+                  title: Text(
+                    'TLS 加密（HTTPS / WSS）',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: p.inkPrimary,
                     ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _restModelCtrl,
-                decoration: const InputDecoration(
-                  labelText: '复盘与记忆模型',
-                ),
-              ),
-              const SizedBox(height: 8),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                value: s.useTls,
-                onChanged: (v) =>
-                    widget.controller.updateSettings(s.copyWith(useTls: v)),
-                title: Text(
-                  'TLS 加密（HTTPS / WSS）',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: p.inkPrimary,
                   ),
                 ),
-              ),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                value: s.enableSessionResumption,
-                onChanged: (v) => widget.controller.updateSettings(
-                  s.copyWith(enableSessionResumption: v),
-                ),
-                title: Text(
-                  '尝试恢复断开的通话',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: p.inkPrimary,
+              ],
+              if (!widget.forVoice) ...[
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  value: s.enableSessionResumption,
+                  onChanged: (v) => widget.controller.updateSettings(
+                    s.copyWith(enableSessionResumption: v),
+                  ),
+                  title: Text(
+                    '尝试恢复断开的通话',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: p.inkPrimary,
+                    ),
                   ),
                 ),
-              ),
+              ],
               if (_testResult != null) ...[
                 const SizedBox(height: 8),
                 Container(
@@ -1332,15 +1304,17 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
               const SizedBox(height: 14),
               Row(
                 children: [
-                  Expanded(
-                    child: VelaButton(
-                      label: '测试文字接口',
-                      variant: VelaButtonVariant.secondary,
-                      loading: _testing,
-                      onPressed: _testing ? null : _testConnection,
+                  if (!widget.forVoice) ...[
+                    Expanded(
+                      child: VelaButton(
+                        label: '测试文字接口',
+                        variant: VelaButtonVariant.secondary,
+                        loading: _testing,
+                        onPressed: _testing ? null : _testConnection,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
+                    const SizedBox(width: 10),
+                  ],
                   Expanded(
                     child: VelaButton(
                       label: '保存配置',

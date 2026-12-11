@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../models/vela_models.dart';
-import '../services/demo_companion_engine.dart';
 import '../state/vela_controller.dart';
 import '../theme/vela_theme.dart';
 import '../widgets/active_context_sheet.dart';
@@ -21,7 +20,7 @@ import 'settings_screen.dart' show showEngineConfigSheet;
 
 /// Hero page — Vela Talk Studio (V2 Editorial & Sculptural Craft).
 /// Anchors the sculptural sailboat + real-time optical translucent mirror-river,
-/// editorial scenario & active-word index, unboxed live transcript with sea-glass
+/// active-word index, unboxed live transcript with sea-glass
 /// highlighter strokes, precision 1px audio ruler, and tactile hardware controls.
 class TalkScreen extends StatefulWidget {
   const TalkScreen({
@@ -125,24 +124,6 @@ class _TalkScreenState extends State<TalkScreen> {
     ];
     return '${weekdays[(now.weekday - 1).clamp(0, 6)]} · ${months[(now.month - 1).clamp(0, 11)]}';
   }
-
-  String _shortScenarioLabel(DemoScenario scenario) {
-    return switch (scenario) {
-      DemoScenario.postExamDebrief => '考后复盘',
-      DemoScenario.dailyVent => '日常吐槽',
-      DemoScenario.useTodaysWords => '练今日词',
-      DemoScenario.casualSmallTalk => '随便聊聊',
-      DemoScenario.roleplayAbroad => '海外搭话',
-    };
-  }
-
-  String _openingLine(DemoScenario scenario) => switch (scenario) {
-    DemoScenario.postExamDebrief => 'How did your exam go?',
-    DemoScenario.dailyVent => 'What happened today?',
-    DemoScenario.useTodaysWords => 'What have you been up to lately?',
-    DemoScenario.casualSmallTalk => 'What’s on your mind?',
-    DemoScenario.roleplayAbroad => 'Hi! What can I get you?',
-  };
 
   Future<void> _handleSailTap() async {
     final c = widget.controller;
@@ -270,7 +251,7 @@ class _TalkScreenState extends State<TalkScreen> {
                       const SizedBox(height: 4),
                       Text(
                         c.isDemoMode
-                            ? '本地演示'
+                            ? '文字演示'
                             : 'Gemini Live',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
@@ -336,7 +317,6 @@ class _TalkScreenState extends State<TalkScreen> {
         final prevTurn = c.previousTranscriptTurn;
 
         final saving = c.isFinalizingSession;
-        final showScenarioStrip = !saving && (!isActive || c.isTextInputMode);
         final showComposer =
             !saving && (c.isTextInputMode || (isActive && c.isDemoMode));
 
@@ -484,23 +464,7 @@ class _TalkScreenState extends State<TalkScreen> {
                                   const SizedBox(height: 10),
                                 ],
 
-                                // Crisp Editorial Underline Scenario Tabs
-                                AnimatedSize(
-                                  duration: VelaMotion.resolve(
-                                    context,
-                                    VelaMotion.normal,
-                                  ),
-                                  curve: Curves.easeOutCubic,
-                                  child: showScenarioStrip
-                                      ? _buildScenarioUnderlineTabs(
-                                          context,
-                                          c,
-                                          p,
-                                        )
-                                      : const SizedBox.shrink(),
-                                ),
-
-                                // IDLE Editorial Opening & Today's Words Index
+                                // IDLE Today's Words Index
                                 if (!isActive && !saving)
                                   _buildIdleEditorialBlock(context, c, p),
 
@@ -587,11 +551,6 @@ class _TalkScreenState extends State<TalkScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             if (showComposer) ...[
-                              _QuickStarterRow(
-                                prompts: c.activeDemoScenario.suggestedPrompts,
-                                onPick: (prompt) => _handleSend(prompt),
-                              ),
-                              const SizedBox(height: 8),
                               _ComposerBar(
                                 controller: _composerController,
                                 onSend: () => _handleSend(),
@@ -640,7 +599,7 @@ class _TalkScreenState extends State<TalkScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      _shortScenarioLabel(c.activeDemoScenario),
+                      c.isDemoMode ? '文字演示' : c.settings.companionName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -765,68 +724,6 @@ class _TalkScreenState extends State<TalkScreen> {
     );
   }
 
-  Widget _buildScenarioUnderlineTabs(
-    BuildContext context,
-    VelaController c,
-    VelaPalette p,
-  ) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: p.borderSubtle, width: 1),
-        ),
-      ),
-      child: SingleChildScrollView(
-        key: const ValueKey<String>('talk_scenario_strip'),
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: List<Widget>.generate(DemoScenario.values.length, (index) {
-            final scenario = DemoScenario.values[index];
-            final selected = c.activeDemoScenario == scenario;
-            final label = _shortScenarioLabel(scenario);
-            return Padding(
-              padding: EdgeInsets.only(
-                right: index < DemoScenario.values.length - 1 ? 18 : 0,
-              ),
-              child: TactilePress(
-                onTap: () => c.selectDemoScenario(scenario),
-                selected: selected,
-                semanticLabel: '场景：$label',
-                excludeChildSemantics: true,
-                borderRadius: BorderRadius.circular(6),
-                child: Container(
-                  padding: const EdgeInsets.only(top: 6, bottom: 10),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: selected ? p.inkPrimary : Colors.transparent,
-                        width: 2,
-                      ),
-                    ),
-                  ),
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.visible,
-                    style: TextStyle(
-                      fontFamily: VelaFonts.sans,
-                      fontFamilyFallback: VelaFonts.cjkFallback,
-                      fontSize: 13,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      color: selected ? p.inkPrimary : p.inkMuted,
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }),
-        ),
-      ),
-    );
-  }
-
   Widget _buildIdleEditorialBlock(
     BuildContext context,
     VelaController c,
@@ -844,19 +741,6 @@ class _TalkScreenState extends State<TalkScreen> {
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
             color: p.inkMuted,
             fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          _openingLine(c.activeDemoScenario),
-          style: TextStyle(
-            fontFamily: VelaFonts.sans,
-            fontFamilyFallback: VelaFonts.cjkFallback,
-            fontSize: 22.5,
-            fontWeight: FontWeight.w600,
-            letterSpacing: -0.55,
-            height: 1.25,
-            color: p.inkPrimary,
           ),
         ),
         if (activeWords.isNotEmpty) ...[
@@ -1972,58 +1856,6 @@ class _HighlightedTranscriptTextState
       overflow: widget.maxLines != null
           ? TextOverflow.ellipsis
           : TextOverflow.clip,
-    );
-  }
-}
-
-class _QuickStarterRow extends StatelessWidget {
-  const _QuickStarterRow({
-    required this.prompts,
-    required this.onPick,
-  });
-
-  final List<String> prompts;
-  final ValueChanged<String> onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.vela;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: List<Widget>.generate(prompts.length, (index) {
-          final prompt = prompts[index];
-          return Padding(
-            padding: EdgeInsets.only(right: index < prompts.length - 1 ? 7 : 0),
-            child: TactilePress(
-              key: ValueKey<String>('quick_starter_$index'),
-              onTap: () => onPick(prompt),
-              borderRadius: BorderRadius.circular(9),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 7,
-                ),
-                decoration: BoxDecoration(
-                  color: p.surface1,
-                  borderRadius: BorderRadius.circular(9),
-                  border: Border.all(color: p.borderSubtle),
-                ),
-                child: Text(
-                  prompt,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.visible,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: p.inkSecondary,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
-          );
-        }),
-      ),
     );
   }
 }

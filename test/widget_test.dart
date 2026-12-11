@@ -71,7 +71,7 @@ void main() {
     });
 
     testWidgets(
-      'Mobile (390x844): full non-truncated pill dock, toast clearance, quick prompts, talk flow, theme lockstep, obsidian frames & AE Motion Lab',
+      'Mobile (390x844): full non-truncated pill dock, toast clearance, text entry, talk flow, theme lockstep, obsidian frames & AE Motion Lab',
       (WidgetTester tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -90,22 +90,8 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('talk_keyboard_toggle')));
         await pumpFrames(tester);
 
-        // Regression Check #3B: Quick starter prompt pills render complete text
-        // without ellipsis truncation.
-        for (var i = 0; i < DemoScenario.postExamDebrief.suggestedPrompts.length; i++) {
-          final pillFinder = find.byKey(ValueKey<String>('quick_starter_$i'));
-          if (pillFinder.evaluate().isNotEmpty) {
-            final textWidget = tester.widget<Text>(
-              find.descendant(of: pillFinder, matching: find.byType(Text)),
-            );
-            expect(textWidget.overflow, TextOverflow.visible);
-            expect(textWidget.softWrap, isFalse);
-            expect(
-              textWidget.data,
-              DemoScenario.postExamDebrief.suggestedPrompts[i],
-            );
-          }
-        }
+        expect(find.byKey(const ValueKey('quick_starter_0')), findsNothing);
+        expect(find.byKey(const ValueKey('talk_composer_field')), findsOneWidget);
 
         // 1. Start Demo Talk session and send an active-vocabulary utterance
         expect(controller.isSessionActive, isFalse);
@@ -274,10 +260,11 @@ void main() {
         await tester.tap(find.text('How to say?'));
         await pumpFrames(tester, count: 5);
         expect(find.text('这句怎么说'), findsOneWidget);
-        await tester.tap(find.text('脑子突然卡壳忘词了'));
+        await tester.tap(find.text('一时想不起那个词'));
         await pumpFrames(tester, count: 4);
         expect(find.text('Casual'), findsOneWidget);
         expect(find.text('Polished'), findsOneWidget);
+        expect(find.text('The exact word is right on the tip of my tongue.'), findsOneWidget);
         expectNoException(tester);
 
         Navigator.of(tester.element(find.text('这句怎么说'))).pop();
