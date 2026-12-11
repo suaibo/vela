@@ -355,18 +355,22 @@ void main() {
       );
       await pumpFrames(tester);
 
-      // Pending borrowed section loaded automatically.
+      // Pending borrowed sub-tab loaded automatically.
       expect(find.text('待收表达'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey<String>('vocab_subtab_borrowed')));
+      await pumpFrames(tester);
       expect(find.text('follow up on it'), findsOneWidget);
 
       // Accept borrowed offer from VocabScreen.
-      await tester.tap(find.text('收入词单'));
+      await tester.tap(find.text('收入'));
       await pumpFrames(tester);
-      expect(find.text('待收表达'), findsNothing);
+      expect(find.text('follow up on it'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey<String>('vocab_subtab_lexicon')));
+      await pumpFrames(tester);
       expect(find.text('follow up'), findsOneWidget);
 
       // Open spaced-repetition review sheet.
-      await tester.tap(find.text('开始复习'));
+      await tester.tap(find.byKey(const ValueKey<String>('vocab_review_btn')));
       await pumpFrames(tester);
 
       expect(find.text('词汇复习'), findsOneWidget);

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -25,6 +26,8 @@ class LiquidStreamingText extends StatefulWidget {
     required this.style,
     this.accentColor,
     this.highlightedWords = const <String>[],
+    this.highlightBackgroundColor,
+    this.onHighlightTap,
     this.maxLines,
     this.overflow = TextOverflow.clip,
   });
@@ -35,6 +38,8 @@ class LiquidStreamingText extends StatefulWidget {
   final TextStyle style;
   final Color? accentColor;
   final List<String> highlightedWords;
+  final Color? highlightBackgroundColor;
+  final ValueChanged<String>? onHighlightTap;
   final int? maxLines;
   final TextOverflow overflow;
 
@@ -55,6 +60,14 @@ class LiquidStreamingTextState extends State<LiquidStreamingText>
 
   List<String> _chars = const <String>[];
   final List<double> _arrivalTimesMs = <double>[];
+  final List<TapGestureRecognizer> _recognizers = <TapGestureRecognizer>[];
+
+  void _clearRecognizers() {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+  }
 
   /// Exposed for unit/widget tests to assert 0% idle CPU after settlement.
   @visibleForTesting
@@ -177,12 +190,14 @@ class LiquidStreamingTextState extends State<LiquidStreamingText>
 
   @override
   void dispose() {
+    _clearRecognizers();
     _ticker.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    _clearRecognizers();
     final p = context.vela;
     final accent = widget.accentColor ?? p.cyan;
     final baseColor = widget.style.color ?? p.inkPrimary;
@@ -307,15 +322,32 @@ class LiquidStreamingTextState extends State<LiquidStreamingText>
           TextSpan(text: text.substring(start, match.start), style: baseStyle),
         );
       }
+      final matched = text.substring(match.start, match.end);
+      final onTap = widget.onHighlightTap;
+      TapGestureRecognizer? recognizer;
+      if (onTap != null) {
+        recognizer = TapGestureRecognizer()..onTap = () => onTap(matched);
+        _recognizers.add(recognizer);
+      }
+      final markerBg = widget.highlightBackgroundColor;
       spans.add(
         TextSpan(
-          text: text.substring(match.start, match.end),
-          style: baseStyle.copyWith(
-            color: accent,
-            fontWeight: FontWeight.w700,
-            decoration: TextDecoration.underline,
-            decorationColor: accent.withValues(alpha: 0.6),
-          ),
+          text: matched,
+          recognizer: recognizer,
+          style: markerBg != null
+              ? baseStyle.copyWith(
+                  color: accent,
+                  fontWeight: FontWeight.w600,
+                  background: Paint()
+                    ..color = markerBg
+                    ..style = PaintingStyle.fill,
+                )
+              : baseStyle.copyWith(
+                  color: accent,
+                  fontWeight: FontWeight.w700,
+                  decoration: TextDecoration.underline,
+                  decorationColor: accent.withValues(alpha: 0.6),
+                ),
         ),
       );
       start = match.end;

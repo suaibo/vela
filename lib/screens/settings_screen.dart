@@ -4,11 +4,14 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../models/vela_models.dart';
 import '../state/vela_controller.dart';
 import '../theme/vela_theme.dart';
+import '../widgets/active_context_sheet.dart';
 import '../widgets/specular_glass.dart';
 import '../widgets/tactile_button.dart';
-import '../widgets/vela_lottie_orb.dart';
 
-/// Page 4 — Studio Settings, Gemini Live Proxy Configuration & AE Motion Lab.
+/// Page 4 — Craft Studio (V2 Opal Grouped Rows + Pi Voice Sheet).
+/// Clean vessel identity & physical material switch (白瓷 / 炭石),
+/// with calm drill-down bottom sheets for voice, correction, API engine,
+/// personal memory service, and system prompt inspection.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
@@ -21,207 +24,193 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _PersonalServiceDialog extends StatefulWidget {
-  const _PersonalServiceDialog({required this.controller});
-  final VelaController controller;
+class _SettingsScreenState extends State<SettingsScreen> {
+  static const Map<String, String> _voiceTones = <String, String>{
+    'Aoede': '温和清澈',
+    'Zephyr': '轻盈松弛',
+    'Puck': '明快活泼',
+    'Kore': '沉静理性',
+    'Fenrir': '低沉磁性',
+    'Charon': '深邃平稳',
+  };
 
-  @override
-  State<_PersonalServiceDialog> createState() => _PersonalServiceDialogState();
-}
-
-class _PersonalServiceDialogState extends State<_PersonalServiceDialog> {
-  late final url = TextEditingController(text: widget.controller.personalServiceUrl);
-  final token = TextEditingController();
-  bool busy = false;
-  String? error;
-
-  @override
-  void dispose() {
-    url.dispose();
-    token.dispose();
-    super.dispose();
-  }
-
-  Future<void> save({bool clear = false}) async {
-    setState(() { busy = true; error = null; });
-    try {
-      await widget.controller.configurePersonalService(url: clear ? null : url.text, token: clear ? '' : token.text);
-      if (mounted) Navigator.pop(context);
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          busy = false;
-          error = clear ? '清除失败，请在通话结束后重试。'
-              : '连接失败。请核对服务地址、访问令牌和主机状态，并在通话结束后重试。';
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('个人记忆服务'),
-    content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      TextField(controller: url, enabled: !busy, keyboardType: TextInputType.url,
-          decoration: const InputDecoration(labelText: '服务地址')),
-      TextField(controller: token, enabled: !busy, obscureText: true, autocorrect: false,
-          enableSuggestions: false, decoration: const InputDecoration(labelText: '个人服务访问令牌')),
-      if (error != null) Text(error!),
-    ])),
-    actions: [
-      TextButton(onPressed: busy ? null : () => save(clear: true), child: const Text('清除此设备连接')),
-      TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: const Text('取消')),
-      FilledButton(onPressed: busy ? null : () => save(), child: Text(busy ? '处理中…' : '验证并保存')),
-    ],
-  );
-}
-
-class _SettingsScreenState extends State<SettingsScreen>
-    with SingleTickerProviderStateMixin {
-  late final TextEditingController _apiKeyCtrl;
-  late final TextEditingController _hostCtrl;
-  late final TextEditingController _liveModelCtrl;
-  late final TextEditingController _restModelCtrl;
-  late final TextEditingController _nameCtrl;
-
-  bool _obscureApiKey = true;
-  bool _testingConnection = false;
-  ConnectionTestResult? _testResult;
-
-  // AE Motion Lab state
-  late final AnimationController _labController;
-  int _selectedMotionIndex = 0;
-  double _playbackSpeed = 1.0;
-  bool _isLabPlaying = true;
-  Duration _activeBaseDuration = const Duration(milliseconds: 2400);
-
-  static const List<String> _liveModelPresets = <String>[
-    'gemini-2.5-flash-native-audio-preview-12-2025',
-    'gemini-2.0-flash-live-001',
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    final s = widget.controller.settings;
-    _apiKeyCtrl = TextEditingController(text: s.apiKey);
-    _hostCtrl = TextEditingController(text: s.customHost);
-    _liveModelCtrl = TextEditingController(text: s.liveModel);
-    _restModelCtrl = TextEditingController(text: s.restModel);
-    _nameCtrl = TextEditingController(text: s.companionName);
-
-    _labController = AnimationController(
-      vsync: this,
-      duration: _activeBaseDuration,
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _labController.dispose();
-    _apiKeyCtrl.dispose();
-    _hostCtrl.dispose();
-    _liveModelCtrl.dispose();
-    _restModelCtrl.dispose();
-    _nameCtrl.dispose();
-    super.dispose();
-  }
-
-  AppSettings _buildDraftSettings() {
-    final s = widget.controller.settings;
-    return s.copyWith(
-      apiKey: _apiKeyCtrl.text.trim(),
-      customHost: _hostCtrl.text.trim().isEmpty
-          ? AppSettings.defaultHost
-          : _hostCtrl.text.trim(),
-      liveModel: _liveModelCtrl.text.trim().isEmpty
-          ? AppSettings.defaultLiveModel
-          : _liveModelCtrl.text.trim(),
-      restModel: _restModelCtrl.text.trim().isEmpty
-          ? AppSettings.defaultRestModel
-          : _restModelCtrl.text.trim(),
-      companionName: _nameCtrl.text.trim().isEmpty
-          ? 'Vela'
-          : _nameCtrl.text.trim(),
+  void _openVoiceWarmthSheet(VelaController c) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _VoiceWarmthSheet(
+        controller: c,
+        voiceTones: _voiceTones,
+      ),
     );
   }
 
-  Future<void> _saveConnectionFields({bool showToast = true}) async {
-    final next = _buildDraftSettings();
-    final saved = await widget.controller.updateSettings(next);
-    if ((showToast || !saved) && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(saved ? '已保存' : widget.controller.settingsError ?? '正在保存其他设置，请稍后重试。'),
-          duration: Duration(milliseconds: saved ? 1200 : 3000),
-        ),
-      );
-    }
-  }
-
-  Future<void> _runConnectionTest() async {
-    final draft = _buildDraftSettings();
-    final saved = await widget.controller.updateSettings(draft);
-    if (!mounted) return;
-    if (!saved) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(widget.controller.settingsError ?? '正在保存其他设置，请稍后重试。'),
-      ));
-      return;
-    }
-    setState(() {
-      _testingConnection = true;
-      _testResult = null;
-    });
-    final res = await widget.controller.testApiConnection(
-      overrideSettings: draft,
+  void _openCorrectionSheet(VelaController c) {
+    final p = context.vela;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return ListenableBuilder(
+          listenable: c,
+          builder: (context, _) {
+            final current = c.settings.correctionStyle;
+            return _StudioSheetFrame(
+              title: '纠错节奏',
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: CorrectionStyle.values.map((style) {
+                  final selected = style == current;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: TactilePress(
+                      onTap: () {
+                        c.updateSettings(
+                          c.settings.copyWith(correctionStyle: style),
+                        );
+                        Navigator.of(ctx).pop();
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: selected ? p.markerBg : p.surface2,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: selected ? p.markerBorder : p.borderSubtle,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    style.labelZh,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(color: p.inkPrimary),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    style.descriptionZh,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(color: p.inkSecondary),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              selected ? '当前' : '选用',
+                              style: VelaTheme.mono(
+                                color: selected ? p.markerInk : p.inkMuted,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            );
+          },
+        );
+      },
     );
-    if (!mounted) return;
-    setState(() {
-      _testingConnection = false;
-      _testResult = res;
-    });
   }
 
-  void _applyLabTiming() {
-    final scaledMs = (_activeBaseDuration.inMilliseconds / _playbackSpeed)
-        .round()
-        .clamp(250, 20000);
-    final currentProgress = _labController.value;
-    _labController.duration = Duration(milliseconds: scaledMs);
-    if (_isLabPlaying) {
-      _labController.forward(from: currentProgress).whenComplete(() {
-        if (mounted && _isLabPlaying) {
-          _labController.repeat();
-        }
-      });
-    }
+  void _openFloorGoalSheet(VelaController c) {
+    final p = context.vela;
+    const options = <int>[2, 3, 5];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return ListenableBuilder(
+          listenable: c,
+          builder: (context, _) {
+            final current = c.settings.floorMinutes;
+            return _StudioSheetFrame(
+              title: '每日航行保底',
+              subtitle: '达到任一时长或 3 轮对话即可无负担延续今日记录。',
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: options.map((mins) {
+                  final selected = mins == current;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: TactilePress(
+                      onTap: () {
+                        c.updateSettings(
+                          c.settings.copyWith(floorMinutes: mins),
+                        );
+                        Navigator.of(ctx).pop();
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 14,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected ? p.markerBg : p.surface2,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: selected ? p.markerBorder : p.borderSubtle,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '$mins 分钟 / 3 轮',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(color: p.inkPrimary),
+                              ),
+                            ),
+                            Text(
+                              selected ? '当前' : '选用',
+                              style: VelaTheme.mono(
+                                color: selected ? p.markerInk : p.inkMuted,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
-  void _selectMotion(int index) {
-    if (_selectedMotionIndex == index) return;
-    setState(() => _selectedMotionIndex = index);
-    _labController.reset();
-    if (_isLabPlaying) {
-      _labController.repeat();
-    }
+  void _openEngineConfigSheet(VelaController c) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _EngineConfigSheet(controller: c),
+    );
   }
 
-  void _setLabSpeed(double speed) {
-    setState(() => _playbackSpeed = speed);
-    _applyLabTiming();
-  }
-
-  void _toggleLabPlay() {
-    setState(() => _isLabPlaying = !_isLabPlaying);
-    if (_isLabPlaying) {
-      _labController.repeat();
-    } else {
-      _labController.stop();
-    }
-  }
-
-  Future<void> _confirmResetSeed() async {
+  Future<void> _confirmResetSeed(VelaController c) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -240,10 +229,10 @@ class _SettingsScreenState extends State<SettingsScreen>
       ),
     );
     if (confirmed == true) {
-      await widget.controller.resetAllDataToSeed();
+      await c.resetAllDataToSeed();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已重置')),
+          const SnackBar(content: Text('示例数据已恢复（保留 API 配置）')),
         );
       }
     }
@@ -260,67 +249,79 @@ class _SettingsScreenState extends State<SettingsScreen>
         final width = MediaQuery.sizeOf(context).width;
         final isDesktop = width >= 768;
 
+        final warmthPct = (s.warmthLevel * 100).round();
+        final engineLabel = c.isDemoMode ? 'Studio Demo' : 'Gemini Live';
+
         return SafeArea(
           bottom: false,
           child: SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
-              isDesktop ? 32 : 18,
-              isDesktop ? 26 : 16,
-              isDesktop ? 32 : 18,
-              isDesktop ? 44 : 124,
+              isDesktop ? 32 : 20,
+              isDesktop ? 26 : 12,
+              isDesktop ? 32 : 20,
+              isDesktop ? 44 : 112,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Page Editorial Header
+                // 1. Clean Editorial Header (zero eyebrow / dot clutter)
                 Text(
-                  'Studio',
-                  style: Theme.of(context).textTheme.headlineMedium,
+                  '设置',
+                  style: TextStyle(
+                    fontFamily: VelaFonts.sans,
+                    fontFamilyFallback: VelaFonts.cjkFallback,
+                    fontSize: 28,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.7,
+                    color: p.inkPrimary,
+                  ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
 
-                // Section 1: Gemini Live & Proxy Config
-                if (c.settingsError != null) Text(c.settingsError!),
-                _buildConnectionCard(context, c, s, p),
-                const SizedBox(height: 18),
-                if (c.supportsServiceSettings) ...[
-                  TactilePress(
-                    onTap: () => showDialog<void>(
-                      context: context,
-                      builder: (_) => _PersonalServiceDialog(controller: c),
-                    ),
-                    child: VelaSurfaceCard(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 16,
+                if (c.settingsError != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: p.vermilionSoft,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: p.vermilion.withValues(alpha: 0.35),
                       ),
-                      borderRadius: VelaRadius.module,
-                      borderColor: c.personalServiceUrl.isNotEmpty
-                          ? p.jade.withValues(alpha: 0.35)
-                          : p.borderSubtle,
-                      child: Row(
+                    ),
+                    child: Text(
+                      c.settingsError!,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: p.inkPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+
+                // 2. Vessel Identity & Instant Physical Material Switch (白瓷 / 炭石)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: p.surface1,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: p.borderSubtle),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
                         children: [
                           Container(
-                            width: 38,
-                            height: 38,
+                            width: 52,
+                            height: 52,
                             decoration: BoxDecoration(
-                              color: c.personalServiceUrl.isNotEmpty
-                                  ? p.jade.withValues(alpha: 0.14)
-                                  : p.surface2,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: c.personalServiceUrl.isNotEmpty
-                                    ? p.jade.withValues(alpha: 0.4)
-                                    : p.borderSubtle,
-                              ),
+                              color: p.surface2,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: p.borderSubtle),
                             ),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              PhosphorIconsRegular.cloudCheck,
-                              size: 19,
-                              color: c.personalServiceUrl.isNotEmpty
-                                  ? p.jade
-                                  : p.inkMuted,
+                            child: CustomPaint(
+                              painter: _VesselTwinSailMonogramPainter(
+                                isDark: p.isDark,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 14),
@@ -328,118 +329,191 @@ class _SettingsScreenState extends State<SettingsScreen>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 4,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                Row(
                                   children: [
-                                    Text(
-                                      '个人记忆服务',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium,
+                                    Flexible(
+                                      child: Text(
+                                        s.companionName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleLarge
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
                                     ),
+                                    const SizedBox(width: 8),
                                     Container(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 8,
                                         vertical: 2,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: c.personalServiceUrl.isNotEmpty
-                                            ? p.jade.withValues(alpha: 0.14)
-                                            : p.surface2,
+                                        color: p.surface2,
                                         borderRadius: BorderRadius.circular(
                                           VelaRadius.pill,
                                         ),
+                                        border: Border.all(
+                                          color: p.borderSubtle,
+                                        ),
                                       ),
                                       child: Text(
-                                        c.personalServiceUrl.isNotEmpty
-                                            ? '已连接'
-                                            : '未连接',
+                                        s.voiceName,
                                         style: VelaTheme.mono(
-                                          color: c.personalServiceUrl.isNotEmpty
-                                              ? p.jade
-                                              : p.inkMuted,
-                                          fontSize: 10,
+                                          color: p.inkSecondary,
+                                          fontSize: 10.5,
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: 3),
                                 Text(
-                                  c.personalServiceUrl.isEmpty
-                                      ? '连接 Windows 主机同步个人记忆、词单与复习'
-                                      : c.personalServiceUrl,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.copyWith(color: p.inkSecondary),
+                                  engineLabel,
+                                  style: Theme.of(context).textTheme.bodySmall,
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Icon(
-                            PhosphorIconsRegular.caretRight,
-                            size: 18,
-                            color: p.inkMuted,
-                          ),
                         ],
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                ],
+                      const SizedBox(height: 14),
 
-                // Section 2: Companion Persona & Editorial Theme
-                _buildPersonaAndThemeCard(context, c, s, p),
-                const SizedBox(height: 18),
-
-                // Section 3: AE Motion Lab
-                _buildMotionLabCard(context, p, isDesktop),
-                const SizedBox(height: 18),
-
-                // Section 4: Storage Telemetry & Reset
-                VelaSurfaceCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 14,
-                  ),
-                  borderRadius: VelaRadius.module,
-                  child: Wrap(
-                    spacing: 12,
-                    runSpacing: 10,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '本地存储',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            c.storageBackendLabel,
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(color: p.inkPrimary),
-                          ),
-                        ],
-                      ),
-                      VelaButton(
-                        label: 'Reset Demo Data',
-                        icon: PhosphorIconsRegular.arrowsClockwise,
-                        variant: VelaButtonVariant.ghost,
-                        compact: true,
-                        onPressed: _confirmResetSeed,
+                      // 2-Slot Physical Material Switch
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: p.surface2,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: p.borderSubtle),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _MaterialSwitchSlot(
+                                key: const ValueKey<String>('theme_btn_light'),
+                                label: '白瓷',
+                                swatchColor: const Color(0xFFF3F3EE),
+                                swatchBorder: const Color(0xFFC9C8BE),
+                                selected: !s.darkMode,
+                                onTap: () {
+                                  if (s.darkMode) c.toggleDarkMode();
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: _MaterialSwitchSlot(
+                                key: const ValueKey<String>('theme_btn_dark'),
+                                label: '炭石',
+                                swatchColor: const Color(0xFF141615),
+                                swatchBorder: const Color(0xFF3E423D),
+                                selected: s.darkMode,
+                                onTap: () {
+                                  if (!s.darkMode) c.toggleDarkMode();
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 22),
+
+                // 3. Group 1: Companion & Voice (Opal hairline list)
+                const _OpalGroupLabel('搭子与声音'),
+                _OpalGroupCard(
+                  children: [
+                    _OpalRow(
+                      key: const ValueKey<String>('studio_row_voice'),
+                      title: '音色与亲和度',
+                      trailingValue: '${s.voiceName} · $warmthPct%',
+                      onTap: () => _openVoiceWarmthSheet(c),
+                    ),
+                    _OpalRow(
+                      key: const ValueKey<String>('studio_row_correction'),
+                      title: '纠错节奏',
+                      trailingValue: s.correctionStyle.labelZh,
+                      onTap: () => _openCorrectionSheet(c),
+                    ),
+                    _OpalRow(
+                      key: const ValueKey<String>('studio_row_floor'),
+                      title: '每日航行保底',
+                      trailingValue: '${s.floorMinutes} 分钟 / 3 轮',
+                      onTap: () => _openFloorGoalSheet(c),
+                      isLast: true,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+
+                // 4. Group 2: Voice Channel & Sync
+                const _OpalGroupLabel('语音通道与同步'),
+                _OpalGroupCard(
+                  children: [
+                    _OpalRow(
+                      key: const ValueKey<String>('studio_row_engine'),
+                      title: '对话引擎与 API',
+                      subtitle: '密钥、反代主机与模型',
+                      trailingValue: engineLabel,
+                      accentValue: true,
+                      onTap: () => _openEngineConfigSheet(c),
+                      isLast: !c.supportsServiceSettings,
+                    ),
+                    if (c.supportsServiceSettings)
+                      _OpalRow(
+                        key: const ValueKey<String>('studio_row_service'),
+                        title: '个人记忆服务',
+                        subtitle: c.personalServiceUrl.isEmpty
+                            ? '跨设备同步记忆、词单与复习记录'
+                            : c.personalServiceUrl,
+                        trailingValue:
+                            c.personalServiceUrl.isNotEmpty ? '已连接' : '未连接',
+                        accentValue: c.personalServiceUrl.isNotEmpty,
+                        onTap: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => _PersonalServiceDialog(controller: c),
+                        ),
+                        isLast: true,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+
+                // 5. Group 3: Inspection & Data
+                const _OpalGroupLabel('检视与数据'),
+                _OpalGroupCard(
+                  children: [
+                    _OpalRow(
+                      key: const ValueKey<String>('studio_row_prompt'),
+                      title: 'System Instruction 检视',
+                      trailingValue:
+                          '${c.pinnedMemories.length}M · ${c.activeTodayVocab.length}W',
+                      monoValue: true,
+                      onTap: () =>
+                          showActiveContextSheet(context, controller: c),
+                    ),
+                    _OpalRow(
+                      title: '本地存储引擎',
+                      trailingValue: c.storageBackendLabel.contains('SQLite')
+                          ? 'SQLite'
+                          : c.storageBackendLabel,
+                      monoValue: true,
+                    ),
+                    _OpalRow(
+                      key: const ValueKey<String>('studio_row_reset'),
+                      title: '重置示例数据',
+                      subtitle: '恢复初始记忆与词库，保留 API 配置',
+                      danger: true,
+                      onTap: () => _confirmResetSeed(c),
+                      isLast: true,
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -448,965 +522,985 @@ class _SettingsScreenState extends State<SettingsScreen>
       },
     );
   }
+}
 
-  Widget _buildConnectionCard(
-    BuildContext context,
-    VelaController c,
-    AppSettings s,
-    VelaPalette p,
-  ) {
-    final handle = c.sessionResumptionHandle;
-    final maskedHandle = handle == null
-        ? 'Not issued yet'
-        : (handle.length > 18
-              ? '${handle.substring(0, 10)}…${handle.substring(handle.length - 6)}'
-              : handle);
+class _MaterialSwitchSlot extends StatelessWidget {
+  const _MaterialSwitchSlot({
+    super.key,
+    required this.label,
+    required this.swatchColor,
+    required this.swatchBorder,
+    required this.selected,
+    required this.onTap,
+  });
 
-    return VelaSurfaceCard(
-      padding: const EdgeInsets.all(20),
-      borderColor: p.borderHighlight,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    PhosphorIconsRegular.broadcast,
-                    size: 18,
-                    color: p.accent,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Gemini Live',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 3.5,
-                ),
-                decoration: BoxDecoration(
-                  color: c.isDemoMode
-                      ? p.cyan.withValues(alpha: 0.14)
-                      : p.jade.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(VelaRadius.pill),
-                ),
-                child: Text(
-                  c.isDemoMode ? 'DEMO ACTIVE' : 'LIVE READY',
-                  style: VelaTheme.mono(
-                    color: c.isDemoMode ? p.cyan : p.jade,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
+  final String label;
+  final Color swatchColor;
+  final Color swatchBorder;
+  final bool selected;
+  final VoidCallback onTap;
 
-          // Demo vs Live Mode Switcher
-          Row(
-            children: [
-              Expanded(
-                child: _ModeOptionTile(
-                  title: 'Studio Demo',
-                  subtitle: '离线体验',
-                  selected: s.preferDemoMode,
-                  onTap: () => c.updateSettings(s.copyWith(preferDemoMode: true)),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _ModeOptionTile(
-                  title: 'Gemini Live',
-                  subtitle: '实时语音',
-                  selected: !s.preferDemoMode,
-                  onTap: () =>
-                      c.updateSettings(s.copyWith(preferDemoMode: false)),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // API Key
-          TextField(
-            controller: _apiKeyCtrl,
-            obscureText: _obscureApiKey,
-            onSubmitted: (_) => _saveConnectionFields(),
-            decoration: InputDecoration(
-              labelText: 'Gemini API Key',
-              hintText: 'AIzaSy...',
-              suffixIcon: IconButton(
-                tooltip: _obscureApiKey ? '显示 API Key' : '隐藏 API Key',
-                onPressed: () =>
-                    setState(() => _obscureApiKey = !_obscureApiKey),
-                icon: Icon(
-                  _obscureApiKey
-                      ? PhosphorIconsRegular.eye
-                      : PhosphorIconsRegular.eyeSlash,
-                  size: 18,
-                  color: p.inkMuted,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Custom Host / Reverse Proxy
-          TextField(
-            controller: _hostCtrl,
-            onSubmitted: (_) => _saveConnectionFields(),
-            decoration: const InputDecoration(
-              labelText: 'API Host',
-              hintText: 'generativelanguage.googleapis.com',
-              helperText: '可填反代域名或 host:port',
-              helperMaxLines: 2,
-            ),
-          ),
-          const SizedBox(height: 8),
-
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            value: s.useTls,
-            onChanged: (v) => c.updateSettings(s.copyWith(useTls: v)),
-            title: Text(
-              'TLS 加密',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            subtitle: const Text('连接远程 API 时须开启，本机回环地址可关闭。'),
-          ),
-          const SizedBox(height: 10),
-
-          // Live Model quick chips + field
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _liveModelPresets.map((preset) {
-              final active = _liveModelCtrl.text.trim() == preset;
-              return TactilePress(
-                onTap: () {
-                  _liveModelCtrl.text = preset;
-                  _saveConnectionFields(showToast: false);
-                  setState(() {});
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: active ? p.accentSoft : p.surface2,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: active
-                          ? p.accent.withValues(alpha: 0.6)
-                          : p.borderSubtle,
-                    ),
-                  ),
-                  child: Text(
-                    preset,
-                    softWrap: true,
-                    style: VelaTheme.mono(
-                      color: active ? p.inkPrimary : p.inkSecondary,
-                      fontSize: 10.5,
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _liveModelCtrl,
-            onSubmitted: (_) => _saveConnectionFields(),
-            decoration: const InputDecoration(
-              labelText: 'Live 模型',
-            ),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _restModelCtrl,
-            onSubmitted: (_) => _saveConnectionFields(),
-            decoration: const InputDecoration(
-              labelText: 'REST 模型',
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              VelaButton(
-                label: 'Save Config',
-                icon: PhosphorIconsRegular.check,
-                variant: VelaButtonVariant.secondary,
-                compact: true,
-                onPressed: _saveConnectionFields,
-              ),
-              VelaButton(
-                label: 'Test Connection',
-                icon: PhosphorIconsRegular.wifiHigh,
-                variant: VelaButtonVariant.primary,
-                compact: true,
-                loading: _testingConnection,
-                onPressed: _runConnectionTest,
-              ),
-            ],
-          ),
-
-          if (_testResult != null) ...[
-            const SizedBox(height: 12),
+  @override
+  Widget build(BuildContext context) {
+    final p = context.vela;
+    return TactilePress(
+      onTap: onTap,
+      selected: selected,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        height: 40,
+        decoration: BoxDecoration(
+          color: selected ? p.surface1 : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+          border: selected ? Border.all(color: p.borderSubtle) : null,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
             Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
+              width: 14,
+              height: 14,
               decoration: BoxDecoration(
-                color: (_testResult!.ok ? p.jade : p.vermilion)
-                    .withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(VelaRadius.module),
-                border: Border.all(
-                  color: (_testResult!.ok ? p.jade : p.vermilion)
-                      .withValues(alpha: 0.45),
-                ),
+                color: swatchColor,
+                shape: BoxShape.circle,
+                border: Border.all(color: swatchBorder, width: 1),
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    _testResult!.ok
-                        ? PhosphorIconsRegular.checkCircle
-                        : PhosphorIconsRegular.warningCircle,
-                    size: 17,
-                    color: _testResult!.ok ? p.jade : p.vermilion,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _testResult!.message,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: p.inkPrimary,
-                                fontWeight: FontWeight.w500,
-                              ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '${_testResult!.latencyMs}ms · ${_testResult!.endpoint}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: VelaTheme.mono(
-                            color: p.inkSecondary,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+            ),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                fontFamily: VelaFonts.sans,
+                fontFamilyFallback: VelaFonts.cjkFallback,
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? p.inkPrimary : p.inkSecondary,
               ),
             ),
           ],
-
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
-            child: Divider(),
-          ),
-
-          // Continuous Session Controls
-          Text(
-            '长会话',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 6),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            value: s.enableContextCompression,
-            onChanged: (v) =>
-                c.updateSettings(s.copyWith(enableContextCompression: v)),
-            title: Text(
-              '上下文压缩',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            subtitle: Text(
-              '突破 15 分钟上限',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            value: s.enableSessionResumption,
-            onChanged: (v) =>
-                c.updateSettings(s.copyWith(enableSessionResumption: v)),
-            title: Text(
-              '断线自动续连',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            subtitle: Text(
-              '后台凭 Handle 接续',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: p.surface2,
-              borderRadius: BorderRadius.circular(VelaRadius.module),
-              border: Border.all(color: p.borderSubtle),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'RESUMPTION HANDLE',
-                        style: VelaTheme.mono(
-                          color: p.inkMuted,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        maskedHandle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: VelaTheme.mono(
-                          color: handle != null ? p.cyan : p.inkSecondary,
-                          fontSize: 11.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                VelaButton(
-                  label: 'Clear',
-                  variant: VelaButtonVariant.ghost,
-                  compact: true,
-                  onPressed: handle == null
-                      ? null
-                      : () => c.clearSessionResumptionHandle(),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
+}
 
-  Widget _buildPersonaAndThemeCard(
-    BuildContext context,
-    VelaController c,
-    AppSettings s,
-    VelaPalette p,
-  ) {
-    return VelaSurfaceCard(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(PhosphorIconsRegular.sliders, size: 18, color: p.cyan),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '伙伴与主题',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
+class _OpalGroupLabel extends StatelessWidget {
+  const _OpalGroupLabel(this.text);
 
-          // Companion Name
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _nameCtrl,
-                  onSubmitted: (_) => _saveConnectionFields(showToast: false),
-                  decoration: const InputDecoration(
-                    labelText: '伙伴名称',
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              VelaButton(
-                label: 'Apply',
-                variant: VelaButtonVariant.secondary,
-                compact: true,
-                onPressed: () => _saveConnectionFields(),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
+  final String text;
 
-          // Voice Selector Pills
-          Text(
-            '音色',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: AppSettings.availableVoices.map((voice) {
-              final selected = s.voiceName == voice;
-              return TactilePress(
-                onTap: () => c.updateSettings(s.copyWith(voiceName: voice)),
-                child: Container(
-                  key: ValueKey<String>('voice_chip_$voice'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected ? p.accent : p.surface2,
-                    borderRadius: BorderRadius.circular(VelaRadius.pill),
-                    border: Border.all(
-                      color: selected ? p.accent : p.borderSubtle,
-                    ),
-                  ),
-                  child: Text(
-                    voice,
-                    style: VelaTheme.mono(
-                      color: selected ? Colors.white : p.inkPrimary,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 18),
-
-          // Warmth Slider
-          Row(
-            children: [
-              Text(
-                '亲和度',
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              const Spacer(),
-              Text(
-                '${(s.warmthLevel * 100).round()}%',
-                style: VelaTheme.mono(
-                  color: p.cyan,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          Semantics(
-            label: '亲和度',
-            child: Slider(
-              value: s.warmthLevel,
-              min: 0.0,
-              max: 1.0,
-              divisions: 10,
-              label: '${(s.warmthLevel * 100).round()}%',
-              semanticFormatterCallback: (v) => '${(v * 100).round()}%',
-              onChanged: (v) => c.updateSettings(s.copyWith(warmthLevel: v)),
-            ),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('冷静克制', style: Theme.of(context).textTheme.bodySmall),
-              Text('松弛挚友', style: Theme.of(context).textTheme.bodySmall),
-            ],
-          ),
-          const SizedBox(height: 18),
-
-          // Correction Style Selector
-          Text(
-            '纠错节奏',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: CorrectionStyle.values.map((style) {
-              final selected = s.correctionStyle == style;
-              return TactilePress(
-                onTap: () =>
-                    c.updateSettings(s.copyWith(correctionStyle: style)),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 13,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected ? p.accentSoft : p.surface2,
-                    borderRadius: BorderRadius.circular(VelaRadius.pill),
-                    border: Border.all(
-                      color: selected
-                          ? p.accent.withValues(alpha: 0.6)
-                          : p.borderSubtle,
-                    ),
-                  ),
-                  child: Text(
-                    style.labelZh,
-                    style: TextStyle(
-                      fontFamily: VelaFonts.sans,
-                      fontFamilyFallback: VelaFonts.cjkFallback,
-                      fontSize: 12.5,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      color: selected ? p.inkPrimary : p.inkSecondary,
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 18),
-
-          // Editorial Theme Switcher
-          Text(
-            '主题',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _ThemeSwatchCard(
-                  title: 'Nocturne Ceramic',
-                  subtitle: '深空黑',
-                  swatchBg: const Color(0xFF090A0F),
-                  swatchSurface: const Color(0xFF12141C),
-                  swatchAccent: const Color(0xFF2E6BFF),
-                  selected: s.darkMode,
-                  onTap: () => c.updateSettings(s.copyWith(darkMode: true)),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _ThemeSwatchCard(
-                  title: 'Porcelain Editorial',
-                  subtitle: '冷白瓷',
-                  swatchBg: const Color(0xFFF4F6FA),
-                  swatchSurface: const Color(0xFFFFFFFF),
-                  swatchAccent: const Color(0xFF1F57F5),
-                  selected: !s.darkMode,
-                  onTap: () => c.updateSettings(s.copyWith(darkMode: false)),
-                ),
-              ),
-            ],
-          ),
-        ],
+  @override
+  Widget build(BuildContext context) {
+    final p = context.vela;
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontFamily: VelaFonts.sans,
+          fontFamilyFallback: VelaFonts.cjkFallback,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: p.inkMuted,
+        ),
       ),
     );
   }
+}
 
-  Widget _buildMotionLabCard(
-    BuildContext context,
-    VelaPalette p,
-    bool isDesktop,
-  ) {
-    final activeItem = VelaAnimations.catalog[_selectedMotionIndex];
+class _OpalGroupCard extends StatelessWidget {
+  const _OpalGroupCard({required this.children});
 
-    return VelaSurfaceCard(
-      padding: const EdgeInsets.all(20),
-      borderColor: p.borderHighlight,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.vela;
+    return Container(
+      decoration: BoxDecoration(
+        color: p.surface1,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: p.borderSubtle),
+      ),
+      child: Column(children: children),
+    );
+  }
+}
+
+class _OpalRow extends StatelessWidget {
+  const _OpalRow({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.trailingValue,
+    this.accentValue = false,
+    this.monoValue = false,
+    this.danger = false,
+    this.onTap,
+    this.isLast = false,
+  });
+
+  final String title;
+  final String? subtitle;
+  final String? trailingValue;
+  final bool accentValue;
+  final bool monoValue;
+  final bool danger;
+  final VoidCallback? onTap;
+  final bool isLast;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.vela;
+    final rowContent = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        border: isLast
+            ? null
+            : Border(bottom: BorderSide(color: p.borderSubtle)),
+      ),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Icon(PhosphorIconsRegular.planet, size: 18, color: p.cyan),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'AE Motion Lab',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // Obsidian Jewel-Box Gallery Viewport (always deep obsidian so AE glow pops in both themes)
-          Container(
-            key: const ValueKey<String>('motion_lab_viewport'),
-            height: isDesktop ? 260 : 218,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: const Color(0xFF0B0E17),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: p.isDark
-                    ? const Color(0x28FFFFFF)
-                    : const Color(0xFF1D2333),
-                width: 1.2,
-              ),
-              boxShadow: p.isDark
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: const Color(0xFF090A0F).withValues(alpha: 0.14),
-                        blurRadius: 18,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-            ),
-            child: Stack(
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Top-left active asset telemetry
-                Positioned(
-                  top: 12,
-                  left: 14,
-                  right: 14,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          activeItem.title.toUpperCase(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: VelaTheme.mono(
-                            color: const Color(0xFF5CE1E6),
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.7,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          '${activeItem.dimensions} · ${activeItem.fps}FPS · ${activeItem.durationLabel}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.right,
-                          style: VelaTheme.mono(
-                            color: const Color(0xFF989EB3),
-                            fontSize: 10,
-                          ),
-                        ),
-                      ),
-                    ],
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontFamily: VelaFonts.sans,
+                    fontFamilyFallback: VelaFonts.cjkFallback,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w500,
+                    color: danger ? p.vermilion : p.inkPrimary,
                   ),
                 ),
-
-                // Centered AE Lottie Preview
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 14),
-                    child: VelaSafeLottie(
-                      key: ValueKey<String>(activeItem.assetPath),
-                      assetPath: activeItem.assetPath,
-                      width: activeItem.id == 'wave_ribbon' ? 240 : 176,
-                      height: activeItem.id == 'wave_ribbon' ? 70 : 176,
-                      controller: _labController,
-                      onLoaded: (composition) {
-                        _activeBaseDuration = composition.duration;
-                        _applyLabTiming();
-                      },
-                    ),
-                  ),
-                ),
-
-                // Bottom caption inside gallery
-                Positioned(
-                  left: 14,
-                  right: 14,
-                  bottom: 12,
-                  child: Text(
-                    activeItem.subtitleZh,
-                    textAlign: TextAlign.center,
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: VelaFonts.sans,
-                      fontFamilyFallback: VelaFonts.cjkFallback,
-                      fontSize: 12,
-                      color: Color(0xFF989EB3),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: p.inkMuted,
                     ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          if (trailingValue != null) ...[
+            const SizedBox(width: 10),
+            Text(
+              trailingValue!,
+              style: monoValue
+                  ? VelaTheme.mono(
+                      color: accentValue ? p.markerInk : p.inkSecondary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    )
+                  : TextStyle(
+                      fontFamily: VelaFonts.sans,
+                      fontFamilyFallback: VelaFonts.cjkFallback,
+                      fontSize: 13,
+                      fontWeight:
+                          accentValue ? FontWeight.w600 : FontWeight.w400,
+                      color: accentValue ? p.markerInk : p.inkSecondary,
+                    ),
+            ),
+          ],
+          if (onTap != null) ...[
+            const SizedBox(width: 6),
+            Icon(
+              PhosphorIconsRegular.caretRight,
+              size: 15,
+              color: danger ? p.vermilion : p.inkMuted,
+            ),
+          ],
+        ],
+      ),
+    );
 
-          // Playback & Speed Controls
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              alignment: WrapAlignment.spaceBetween,
-              children: [
-                VelaButton(
-                  label: _isLabPlaying ? 'Pause' : 'Play',
-                  icon: _isLabPlaying
-                      ? PhosphorIconsRegular.pause
-                      : PhosphorIconsRegular.play,
-                  variant: VelaButtonVariant.secondary,
-                  compact: true,
-                  onPressed: _toggleLabPlay,
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final speed in const <double>[0.5, 1.0, 1.5]) ...[
-                      const SizedBox(width: 6),
-                      TactilePress(
-                        onTap: () => _setLabSpeed(speed),
+    if (onTap == null) return rowContent;
+    return TactilePress(onTap: onTap, child: rowContent);
+  }
+}
+
+class _StudioSheetFrame extends StatelessWidget {
+  const _StudioSheetFrame({
+    required this.title,
+    required this.child,
+    this.subtitle,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.vela;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final maxH = MediaQuery.sizeOf(context).height * 0.86;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(12, 24, 12, 12 + bottomInset),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 560, maxHeight: maxH),
+          child: SpecularGlass(
+            borderRadius: VelaRadius.card,
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: p.borderHighlight,
+                        borderRadius: BorderRadius.circular(VelaRadius.pill),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle!,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  child,
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _VoiceWarmthSheet extends StatefulWidget {
+  const _VoiceWarmthSheet({
+    required this.controller,
+    required this.voiceTones,
+  });
+
+  final VelaController controller;
+  final Map<String, String> voiceTones;
+
+  @override
+  State<_VoiceWarmthSheet> createState() => _VoiceWarmthSheetState();
+}
+
+class _VoiceWarmthSheetState extends State<_VoiceWarmthSheet> {
+  late final TextEditingController _nameCtrl;
+  static const List<int> _warmthSteps = <int>[40, 60, 78, 90, 100];
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(
+      text: widget.controller.settings.companionName,
+    );
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.vela;
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final s = widget.controller.settings;
+        final currentWarmth = (s.warmthLevel * 100).round();
+
+        return _StudioSheetFrame(
+          title: '音色与亲和度',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Pi-inspired 5-step warmth ruler
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('冷静克制', style: Theme.of(context).textTheme.bodySmall),
+                  Text('温和', style: Theme.of(context).textTheme.bodySmall),
+                  Text('松弛挚友', style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: _warmthSteps.map((step) {
+                  final active = (currentWarmth - step).abs() <= 6;
+                  return Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        right: step == _warmthSteps.last ? 0 : 6,
+                      ),
+                      child: TactilePress(
+                        onTap: () => widget.controller.updateSettings(
+                          s.copyWith(warmthLevel: step / 100.0),
+                        ),
+                        borderRadius: BorderRadius.circular(10),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 7,
-                          ),
+                          height: 36,
+                          alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: _playbackSpeed == speed
-                                ? p.accent
-                                : p.surface2,
-                            borderRadius: BorderRadius.circular(
-                              VelaRadius.pill,
-                            ),
+                            color: active ? p.ctaBackground : p.surface2,
+                            borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: _playbackSpeed == speed
-                                  ? p.accent
-                                  : p.borderSubtle,
+                              color: active ? p.ctaBackground : p.borderSubtle,
                             ),
                           ),
                           child: Text(
-                            '$speed×',
+                            '$step%',
                             style: VelaTheme.mono(
-                              color: _playbackSpeed == speed
-                                  ? Colors.white
-                                  : p.inkSecondary,
-                              fontSize: 11,
+                              color: active ? p.ctaForeground : p.inkSecondary,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
                       ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // All 7 Animation Selector Pills
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: List<Widget>.generate(VelaAnimations.catalog.length, (i) {
-              final item = VelaAnimations.catalog[i];
-              final selected = i == _selectedMotionIndex;
-              return TactilePress(
-                onTap: () => _selectMotion(i),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected ? p.accentSoft : p.surface2,
-                    borderRadius: BorderRadius.circular(VelaRadius.pill),
-                    border: Border.all(
-                      color: selected
-                          ? p.accent.withValues(alpha: 0.65)
-                          : p.borderSubtle,
                     ),
-                  ),
-                  child: Text(
-                    item.title,
-                    style: VelaTheme.mono(
-                      color: selected ? p.inkPrimary : p.inkSecondary,
-                      fontSize: 11,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ModeOptionTile extends StatelessWidget {
-  const _ModeOptionTile({
-    required this.title,
-    required this.subtitle,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String title;
-  final String subtitle;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.vela;
-    return TactilePress(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: selected ? p.accentSoft : p.surface2,
-          borderRadius: BorderRadius.circular(VelaRadius.module),
-          border: Border.all(
-            color: selected ? p.accent : p.borderSubtle,
-            width: selected ? 1.3 : 1,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 3),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: p.inkSecondary,
+                  );
+                }).toList(),
               ),
-            ),
-          ],
-        ),
-      ),
+              const SizedBox(height: 18),
+
+              // 2-column Voice Grid
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  const gap = 8.0;
+                  final tileW = (constraints.maxWidth - gap) / 2;
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: AppSettings.availableVoices.map((voice) {
+                      final selected = s.voiceName == voice;
+                      final tone = widget.voiceTones[voice] ?? '自然声线';
+                      return SizedBox(
+                        width: tileW,
+                        child: TactilePress(
+                          onTap: () => widget.controller.updateSettings(
+                            s.copyWith(voiceName: voice),
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            key: ValueKey<String>('voice_chip_$voice'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: selected ? p.markerBg : p.surface2,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: selected
+                                    ? p.markerBorder
+                                    : p.borderSubtle,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        voice,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleSmall
+                                            ?.copyWith(color: p.inkPrimary),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        tone,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (selected)
+                                  Text(
+                                    '当前',
+                                    style: VelaTheme.mono(
+                                      color: p.markerInk,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  );
+                },
+              ),
+              const SizedBox(height: 18),
+
+              // Companion Name Field
+              TextField(
+                controller: _nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: '搭子称呼',
+                  hintText: 'Vela',
+                ),
+                onSubmitted: (v) {
+                  final trimmed = v.trim();
+                  if (trimmed.isNotEmpty) {
+                    widget.controller.updateSettings(
+                      s.copyWith(companionName: trimmed),
+                    );
+                  }
+                },
+              ),
+              const SizedBox(height: 12),
+              VelaButton(
+                label: '完成',
+                expand: true,
+                onPressed: () {
+                  final trimmed = _nameCtrl.text.trim();
+                  if (trimmed.isNotEmpty && trimmed != s.companionName) {
+                    widget.controller.updateSettings(
+                      s.copyWith(companionName: trimmed),
+                    );
+                  }
+                  Navigator.of(context).pop();
+                },
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
 
-class _ThemeSwatchCard extends StatelessWidget {
-  const _ThemeSwatchCard({
-    required this.title,
-    required this.subtitle,
-    required this.swatchBg,
-    required this.swatchSurface,
-    required this.swatchAccent,
-    required this.selected,
-    required this.onTap,
-  });
+class _EngineConfigSheet extends StatefulWidget {
+  const _EngineConfigSheet({required this.controller});
 
-  final String title;
-  final String subtitle;
-  final Color swatchBg;
-  final Color swatchSurface;
-  final Color swatchAccent;
-  final bool selected;
-  final VoidCallback onTap;
+  final VelaController controller;
+
+  @override
+  State<_EngineConfigSheet> createState() => _EngineConfigSheetState();
+}
+
+class _EngineConfigSheetState extends State<_EngineConfigSheet> {
+  late final TextEditingController _apiKeyCtrl;
+  late final TextEditingController _hostCtrl;
+  late final TextEditingController _liveModelCtrl;
+  late final TextEditingController _restModelCtrl;
+  bool _obscureApiKey = true;
+  bool _testing = false;
+  ConnectionTestResult? _testResult;
+
+  static const List<String> _liveModelPresets = <String>[
+    'gemini-2.5-flash-native-audio-preview-12-2025',
+    'gemini-2.0-flash-live-001',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final s = widget.controller.settings;
+    _apiKeyCtrl = TextEditingController(text: s.apiKey);
+    _hostCtrl = TextEditingController(text: s.customHost);
+    _liveModelCtrl = TextEditingController(text: s.liveModel);
+    _restModelCtrl = TextEditingController(text: s.restModel);
+  }
+
+  @override
+  void dispose() {
+    _apiKeyCtrl.dispose();
+    _hostCtrl.dispose();
+    _liveModelCtrl.dispose();
+    _restModelCtrl.dispose();
+    super.dispose();
+  }
+
+  AppSettings _draft() {
+    final s = widget.controller.settings;
+    return s.copyWith(
+      apiKey: _apiKeyCtrl.text.trim(),
+      customHost: _hostCtrl.text.trim().isEmpty
+          ? AppSettings.defaultHost
+          : _hostCtrl.text.trim(),
+      liveModel: _liveModelCtrl.text.trim().isEmpty
+          ? AppSettings.defaultLiveModel
+          : _liveModelCtrl.text.trim(),
+      restModel: _restModelCtrl.text.trim().isEmpty
+          ? AppSettings.defaultRestModel
+          : _restModelCtrl.text.trim(),
+    );
+  }
+
+  Future<void> _save({bool closeAfter = true}) async {
+    final saved = await widget.controller.updateSettings(_draft());
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          saved
+              ? '引擎配置已保存'
+              : widget.controller.settingsError ?? '保存失败，请稍后重试。',
+        ),
+        duration: Duration(milliseconds: saved ? 1200 : 2800),
+      ),
+    );
+    if (saved && closeAfter) Navigator.of(context).pop();
+  }
+
+  Future<void> _testConnection() async {
+    final draft = _draft();
+    final saved = await widget.controller.updateSettings(draft);
+    if (!mounted || !saved) return;
+    setState(() {
+      _testing = true;
+      _testResult = null;
+    });
+    final res = await widget.controller.testApiConnection(
+      overrideSettings: draft,
+    );
+    if (!mounted) return;
+    setState(() {
+      _testing = false;
+      _testResult = res;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.vela;
-    return TactilePress(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: selected ? p.accentSoft : p.surface2,
-          borderRadius: BorderRadius.circular(VelaRadius.module),
-          border: Border.all(
-            color: selected ? p.accent : p.borderSubtle,
-            width: selected ? 1.4 : 1,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 22,
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: swatchBg,
-                    borderRadius: BorderRadius.circular(7),
-                    border: Border.all(color: p.borderHighlight),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final s = widget.controller.settings;
+        return _StudioSheetFrame(
+          title: '对话引擎与 API',
+          subtitle: '无密钥或开启演示模式时使用本地 Studio Demo。',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Mode Toggle Row
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: p.surface2,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: p.borderSubtle),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TactilePress(
+                        onTap: () => widget.controller.updateSettings(
+                          s.copyWith(preferDemoMode: true),
+                        ),
+                        borderRadius: BorderRadius.circular(9),
                         child: Container(
+                          height: 36,
+                          alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: swatchSurface,
-                            borderRadius: BorderRadius.circular(4),
+                            color: s.preferDemoMode
+                                ? p.surface1
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(9),
+                            border: s.preferDemoMode
+                                ? Border.all(color: p.borderSubtle)
+                                : null,
+                          ),
+                          child: Text(
+                            'Studio Demo',
+                            style: TextStyle(
+                              fontFamily: VelaFonts.sans,
+                              fontSize: 12.5,
+                              fontWeight: s.preferDemoMode
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              color: s.preferDemoMode
+                                  ? p.inkPrimary
+                                  : p.inkSecondary,
+                            ),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 3),
-                      Container(
-                        width: 8,
-                        decoration: BoxDecoration(
-                          color: swatchAccent,
-                          borderRadius: BorderRadius.circular(4),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: TactilePress(
+                        onTap: () => widget.controller.updateSettings(
+                          s.copyWith(preferDemoMode: false),
+                        ),
+                        borderRadius: BorderRadius.circular(9),
+                        child: Container(
+                          height: 36,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: !s.preferDemoMode
+                                ? p.surface1
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(9),
+                            border: !s.preferDemoMode
+                                ? Border.all(color: p.borderSubtle)
+                                : null,
+                          ),
+                          child: Text(
+                            'Gemini Live',
+                            style: TextStyle(
+                              fontFamily: VelaFonts.sans,
+                              fontSize: 12.5,
+                              fontWeight: !s.preferDemoMode
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              color: !s.preferDemoMode
+                                  ? p.inkPrimary
+                                  : p.inkSecondary,
+                            ),
+                          ),
                         ),
                       ),
-                    ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              TextField(
+                controller: _apiKeyCtrl,
+                obscureText: _obscureApiKey,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  labelText: 'Gemini API Key',
+                  hintText: 'AIzaSy…',
+                  suffixIcon: IconButton(
+                    tooltip: _obscureApiKey ? '显示密钥' : '隐藏密钥',
+                    icon: Icon(
+                      _obscureApiKey
+                          ? PhosphorIconsRegular.eye
+                          : PhosphorIconsRegular.eyeSlash,
+                      size: 18,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscureApiKey = !_obscureApiKey),
                   ),
                 ),
-                const Spacer(),
-                if (selected)
-                  Icon(
-                    PhosphorIconsFill.checkCircle,
-                    size: 16,
-                    color: p.accent,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: p.inkSecondary,
               ),
-            ),
-          ],
-        ),
-      ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _hostCtrl,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'API Host / 反代域名',
+                  hintText: AppSettings.defaultHost,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _liveModelCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Live 实时语音模型',
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: _liveModelPresets.map((preset) {
+                  return TactilePress(
+                    onTap: () => setState(() => _liveModelCtrl.text = preset),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: p.surface2,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: p.borderSubtle),
+                      ),
+                      child: Text(
+                        preset,
+                        style: VelaTheme.mono(
+                          color: p.inkSecondary,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _restModelCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'REST 复盘与记忆模型',
+                ),
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                value: s.useTls,
+                onChanged: (v) =>
+                    widget.controller.updateSettings(s.copyWith(useTls: v)),
+                title: Text(
+                  'TLS 加密（HTTPS / WSS）',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: p.inkPrimary,
+                  ),
+                ),
+              ),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                value: s.enableSessionResumption,
+                onChanged: (v) => widget.controller.updateSettings(
+                  s.copyWith(enableSessionResumption: v),
+                ),
+                title: Text(
+                  '断线无感续连（Session Resumption）',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: p.inkPrimary,
+                  ),
+                ),
+              ),
+              if (_testResult != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: _testResult!.ok ? p.markerBg : p.vermilionSoft,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: _testResult!.ok
+                          ? p.markerBorder
+                          : p.vermilion.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Text(
+                    '${_testResult!.message} (${_testResult!.latencyMs}ms)',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: p.inkPrimary,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: VelaButton(
+                      label: '测试连通性',
+                      variant: VelaButtonVariant.secondary,
+                      loading: _testing,
+                      onPressed: _testing ? null : _testConnection,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: VelaButton(
+                      label: '保存配置',
+                      variant: VelaButtonVariant.primary,
+                      onPressed: _save,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
+}
+
+class _PersonalServiceDialog extends StatefulWidget {
+  const _PersonalServiceDialog({required this.controller});
+  final VelaController controller;
+
+  @override
+  State<_PersonalServiceDialog> createState() => _PersonalServiceDialogState();
+}
+
+class _PersonalServiceDialogState extends State<_PersonalServiceDialog> {
+  late final url = TextEditingController(
+    text: widget.controller.personalServiceUrl,
+  );
+  final token = TextEditingController();
+  bool busy = false;
+  String? error;
+
+  @override
+  void dispose() {
+    url.dispose();
+    token.dispose();
+    super.dispose();
+  }
+
+  Future<void> save({bool clear = false}) async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await widget.controller.configurePersonalService(
+        url: clear ? null : url.text,
+        token: clear ? '' : token.text,
+      );
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = clear
+              ? '清除失败，请在通话结束后重试。'
+              : '连接失败。请核对服务地址、访问令牌和主机状态，并在通话结束后重试。';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('个人记忆服务'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: url,
+            enabled: !busy,
+            keyboardType: TextInputType.url,
+            decoration: const InputDecoration(labelText: '服务地址'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: token,
+            enabled: !busy,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: const InputDecoration(labelText: '个人服务访问令牌'),
+          ),
+          if (error != null) ...[
+            const SizedBox(height: 10),
+            Text(error!, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: busy ? null : () => save(clear: true),
+        child: const Text('清除此设备连接'),
+      ),
+      TextButton(
+        onPressed: busy ? null : () => Navigator.pop(context),
+        child: const Text('取消'),
+      ),
+      FilledButton(
+        onPressed: busy ? null : () => save(),
+        child: Text(busy ? '处理中…' : '验证并保存'),
+      ),
+    ],
+  );
+}
+
+/// Unified minimalist twin-sail monogram matching the prototype Studio vessel
+/// plate (`.vt-mark`) across both Porcelain Light and Obsidian Dark themes.
+class _VesselTwinSailMonogramPainter extends CustomPainter {
+  const _VesselTwinSailMonogramPainter({required this.isDark});
+
+  final bool isDark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sx = size.width / 64.0;
+    final sy = size.height / 64.0;
+    canvas.save();
+    canvas.scale(sx, sy);
+
+    final jib = Path()
+      ..moveTo(31.5, 16)
+      ..cubicTo(25.5, 25, 19.5, 34.5, 15, 43.5)
+      ..quadraticBezierTo(23, 41.5, 31.5, 43)
+      ..close();
+    final main = Path()
+      ..moveTo(33.5, 11)
+      ..cubicTo(41.5, 20.5, 47.5, 31.5, 49.5, 43.5)
+      ..quadraticBezierTo(41, 41.2, 33.5, 43)
+      ..close();
+
+    canvas.drawPath(
+      jib,
+      Paint()
+        ..color = isDark ? const Color(0xFF68A798) : const Color(0xFF9AC8BA),
+    );
+    canvas.drawPath(
+      main,
+      Paint()
+        ..color = isDark ? const Color(0xFFD6CBB5) : const Color(0xFFE7E2D6),
+    );
+
+    canvas.drawLine(
+      const Offset(32.5, 10),
+      const Offset(32.5, 44.5),
+      Paint()
+        ..color = isDark ? const Color(0xFF9AA5A0) : const Color(0xFF8C8B84)
+        ..strokeWidth = 1.1
+        ..strokeCap = StrokeCap.round,
+    );
+
+    final keel = Path()
+      ..moveTo(13, 46.2)
+      ..quadraticBezierTo(32, 48.2, 51, 46.2);
+    canvas.drawPath(
+      keel,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..color = isDark ? const Color(0xFFD0CFC7) : const Color(0xFF2B2B28)
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round,
+    );
+
+    canvas.drawLine(
+      const Offset(10, 49.5),
+      const Offset(54, 49.5),
+      Paint()
+        ..color = (isDark ? const Color(0xFF7BC4AA) : const Color(0xFF5D9285))
+            .withValues(alpha: 0.55)
+        ..strokeWidth = 0.9
+        ..strokeCap = StrokeCap.round,
+    );
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _VesselTwinSailMonogramPainter oldDelegate) =>
+      oldDelegate.isDark != isDark;
 }
