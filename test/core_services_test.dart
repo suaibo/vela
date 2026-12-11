@@ -1349,6 +1349,16 @@ void main() {
       final result = await closing;
       expect(result!.episode.memoriesExtractedCount, 2);
       expect(result.generatedPolishCards, isEmpty);
+      if (localUrl.isNotEmpty) {
+        final history = await controller.loadSharedCalls();
+        final saved = history.calls.singleWhere((call) => 'ep_${call.id}' == result.episode.id);
+        expect(saved.saved, 2);
+        expect(saved.turns, 1);
+        expect(saved.seconds, result.episode.durationSeconds);
+        final progress = await controller.loadSharedFloor();
+        expect(progress.days, hasLength(7));
+        expect(progress.days.last.turns, greaterThanOrEqualTo(1));
+      }
       await controller.startSession(voiceEnabled: false, playGreeting: false);
       final channel = channels.last;
       channel.emitServerFrame('{"setupComplete":{}}');

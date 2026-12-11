@@ -8,6 +8,7 @@ import '../theme/vela_theme.dart';
 import '../widgets/active_context_sheet.dart';
 import '../widgets/create_fact_dialog.dart';
 import '../widgets/personal_fact_sheet.dart';
+import '../widgets/shared_logbook_sheet.dart';
 import '../widgets/specular_glass.dart';
 import '../widgets/tactile_button.dart';
 import '../widgets/vela_voyage_marks.dart';
@@ -400,7 +401,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                       Expanded(
                         child: _TelemetryStat(
                           value: '${c.episodes.length}',
-                          label: '场航行',
+                          label: '场本机通话',
                         ),
                       ),
                       Container(width: 1, height: 26, color: p.borderSubtle),
@@ -461,8 +462,24 @@ class _MemoryScreenState extends State<MemoryScreen> {
                 // 4. Active Sub-View
                 if (_subTab == _MemorySubTab.anchors)
                   _buildAnchorsView(context, c, p)
-                else if (_subTab == _MemorySubTab.logbook)
-                  _buildLogbookView(context, c, p)
+                else if (_subTab == _MemorySubTab.logbook) ...[
+                  if (c.usesPersonalService)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => showModalBottomSheet<void>(
+                          context: context,
+                          isScrollControlled: true,
+                          useSafeArea: true,
+                          backgroundColor: p.surface1,
+                          builder: (_) => SharedLogbookSheet(controller: c),
+                        ),
+                        icon: const Icon(PhosphorIconsRegular.cloud, size: 18),
+                        label: const Text('跨设备通话与保底'),
+                      ),
+                    ),
+                  _buildLogbookView(context, c, p),
+                ]
                 else
                   _buildCloudFactsView(context, c, p),
               ],

@@ -1,5 +1,7 @@
 # Vela 后端推进记录
 
+**12 月 11 日 · 跨设备通话和保底。** 原航行轨迹没有共享入口。新增按需打开的跨设备通话与保底，采用 [游标分页](https://google.aip.dev/158) 和按需列表，原样传回时间与会话 ID。按北京时间统计，采用本机设置的分钟数或 3 轮，未计时且不足以判定时显示待核实，本机记录保持独立。`flutter test --no-pub -j 1 test/shared_logbook_test.dart test/personal_facts_ui_test.dart backend/eval/call_release_test.dart` 13/13。`python -B backend/eval/client_smoke.py` 14/14，新增实际 Flutter → HTTP → PostgreSQL 写完按同一会话 ID 读取用时、轮数、记忆数和七天进度的断言。没有双真机验收，系统时区与上海不同的用户需注意日期口径。
+
 **12 月 11 日 · 云端事实加号。** 旧页点加号误入本机编辑器。已按 [幂等重试](https://docs.stripe.com/api/idempotent_requests) 复用 POST /v1/facts 和现有八类约束，同一弹窗内同内容复用 UUID，改内容换 UUID。明确 409/410/422，版本冲突时重读列表。`flutter test --no-pub -j 1 test/personal_facts_ui_test.dart` 基线 0 个云端新增入口，现通过模拟 503 → 200 后的同键重试，Dublin 显示在云端，核心记忆本地条数不变，原有编辑和永久删除流程通过。服务端真实创建和已删除重放保护另由 fact_management 验证，不支持自由笔记。
 
 **12 月 11 日 · 主机按需启动。** 参考 [Flutter 离线优先架构](https://docs.flutter.dev/app-architecture/design-patterns/offline-first)，本机配置、恢复句柄和音频准备完就显示界面，词单和挂断回执并行核对。新请求覆盖旧请求，词单状态单列，不用演示数据代替个人内容。`flutter test --no-pub -j 1 test/offline_start_test.dart test/v1_contract_client_test.dart test/personal_service_test.dart test/vocab_evidence_ui_test.dart` 通过 11/11。同一阻塞请求下推进 480 ms 模拟时间，基线找不到词库导航，修后可进入，能看到读取中、503 后重试和恢复的词条。本试验不计真机启动秒数。词单整体数据仍向后翻页读取，以保持重复词判断与今日选词的完整性。

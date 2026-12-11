@@ -1620,6 +1620,22 @@ class VelaController extends ChangeNotifier {
     return _memoryBackend.factHistory(ref, limit: limit, before: before);
   }
 
+  Future<SharedCalls> loadSharedCalls({CallCursor? cursor}) async {
+    if (!_usesSharedVocab) throw StateError('个人服务未连接');
+    final backend = _memoryBackend;
+    final page = await backend.sharedCalls(cursor: cursor);
+    if (!_usesSharedVocab || backend != _memoryBackend) throw StateError('个人服务已切换');
+    return page;
+  }
+
+  Future<SharedFloor> loadSharedFloor() async {
+    if (!_usesSharedVocab) throw StateError('个人服务未连接');
+    final backend = _memoryBackend;
+    final floor = await backend.sharedFloor(settings.floorMinutes);
+    if (!_usesSharedVocab || backend != _memoryBackend) throw StateError('个人服务已切换');
+    return floor;
+  }
+
   Future<void> createPersonalFact({
     required String subject,
     required String field,

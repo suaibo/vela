@@ -347,6 +347,49 @@ class MemoryBackend {
     return PersonalFactPage(items: items, next: (next == null || next.isEmpty) ? null : next);
   }
 
+  Future<SharedCalls> sharedCalls({CallCursor? cursor}) async {
+    final uri = Uri(path: '/v1/episodes', queryParameters: {
+      'limit': '25',
+      if (cursor != null) ...{'before': cursor.before, 'before_id': cursor.id},
+    });
+    final data = _json(await _send('GET', uri.toString(), const Duration(seconds: 5)));
+    final next = data['next'] as Map<String, dynamic>?;
+    return (
+      calls: [
+        for (final row in (data['items'] as List).cast<Map<String, dynamic>>())
+          (
+            id: row['session_id'] as String,
+            at: DateTime.parse(row['sort_at'] as String),
+            seconds: row['duration_seconds'] as int?,
+            turns: row['user_turns'] as int,
+            saved: row['saved'] as int,
+            limited: row['limited_turns'] as int? ?? 0,
+          ),
+      ],
+      next: next == null ? null : (before: next['before'] as String, id: next['before_id'] as String),
+    );
+  }
+
+  Future<SharedFloor> sharedFloor(int minutes) async {
+    final uri = Uri(path: '/v1/progress/daily', queryParameters: {
+      'timezone': 'Asia/Shanghai', 'floor_minutes': '$minutes',
+    });
+    final data = _json(await _send('GET', uri.toString(), const Duration(seconds: 5)));
+    return (
+      streak: data['confirmed_streak_days'] as int,
+      days: [
+        for (final row in (data['items'] as List).cast<Map<String, dynamic>>())
+          (
+            day: row['day'] as String,
+            turns: row['turns'] as int,
+            knownSeconds: row['known_seconds'] as int,
+            untimedCalls: row['untimed_calls'] as int,
+            met: row['floor_met'] as bool?,
+          ),
+      ],
+    );
+  }
+
   Future<PersonalFact> createFact({
     required String subject,
     required String field,

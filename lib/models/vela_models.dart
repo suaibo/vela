@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 export 'personal_service_models.dart';
+export 'shared_logbook.dart';
 
 /// Long-term memory taxonomy for Vela's persistent companion brain.
 enum MemoryCategory {
