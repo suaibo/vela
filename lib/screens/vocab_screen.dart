@@ -687,9 +687,31 @@ class _VocabScreenState extends State<VocabScreen> {
             child: CustomScrollView(
               slivers: [
                 SliverToBoxAdapter(child: header),
-                if (_subTab == _VocabSubTab.lexicon)
-                  _buildLexiconSheet(context, c, p, words)
-                else
+                if (_subTab == _VocabSubTab.lexicon) ...[
+                  if (c.loadingVocab || c.vocabUnavailable)
+                    SliverToBoxAdapter(
+                      child: Center(
+                        child: c.loadingVocab
+                            ? const Text('正在读取个人词单…')
+                            : Column(
+                                children: [
+                                  Text(
+                                    words.isEmpty
+                                        ? '暂时连不上个人词单，请检查主机。'
+                                        : '词单未能更新，下面是上次读取的内容。',
+                                  ),
+                                  TextButton(
+                                    onPressed: c.refreshSharedVocab,
+                                    child: const Text('重试读取词单'),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ),
+                  if (words.isNotEmpty ||
+                      (!c.loadingVocab && !c.vocabUnavailable))
+                    _buildLexiconSheet(context, c, p, words),
+                ] else
                   SliverToBoxAdapter(
                     child: _subTab == _VocabSubTab.polish
                         ? _buildPolishList(context, c, p)

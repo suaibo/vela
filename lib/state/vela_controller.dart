@@ -117,6 +117,11 @@ class VelaController extends ChangeNotifier {
   String? _factsError;
   List<VocabItem> _vocab = <VocabItem>[];
   List<VocabItem> _sharedVocab = [];
+  int _vocabRequest = 0;
+  bool _loadingVocab = false;
+  bool _vocabUnavailable = false;
+  bool get loadingVocab => _usesSharedVocab && _loadingVocab;
+  bool get vocabUnavailable => _usesSharedVocab && _vocabUnavailable;
   List<BorrowedPhrase> _pendingBorrowed = const <BorrowedPhrase>[];
   bool _borrowedLoaded = false;
   bool _isLoadingBorrowed = false;
@@ -337,10 +342,6 @@ class VelaController extends ChangeNotifier {
         _lastError = '无法读取个人服务配置，请在设置中重新连接。';
       }
     }
-    if (_usesSharedVocab) {
-      await _refreshSharedVocab();
-      await _reconcilePendingReceipts();
-    }
     final stored = await _storage.loadSessionResumptionHandle();
     if (stored != null) {
       try {
@@ -363,8 +364,13 @@ class VelaController extends ChangeNotifier {
     // Pre-warm browser voice catalog early so voices are ready before first tap.
     _speechSynthesizer.prime();
 
+    // The personal host can be switched off. Local navigation is ready now.
     _isInitialized = true;
     _safeNotify();
+    if (_usesSharedVocab && !_isDisposed) {
+      await Future.wait([_refreshSharedVocab(), _reconcilePendingReceipts()]);
+      _safeNotify();
+    }
   }
 
   Future<void> _reconcilePendingReceipts() async {
@@ -1807,14 +1813,24 @@ class VelaController extends ChangeNotifier {
   }
 
   Future<void> _refreshSharedVocab() async {
+    if (!_usesSharedVocab || _isDisposed) return;
     final backend = _memoryBackend;
+    final request = ++_vocabRequest;
+    bool current() => request == _vocabRequest && backend == _memoryBackend && !_isDisposed;
+    _loadingVocab = true;
+    _vocabUnavailable = false;
+    _safeNotify();
     try {
       final items = await backend.vocabularyTargets();
-      if (backend == _memoryBackend) _sharedVocab = items;
+      if (current()) _sharedVocab = items;
     } catch (_) {
-      if (backend == _memoryBackend) _lastError = '个人词单暂时无法读取，可以继续聊天。';
+      if (current()) _vocabUnavailable = true;
+    } finally {
+      if (current()) {
+        _loadingVocab = false;
+        _safeNotify();
+      }
     }
-    _safeNotify();
   }
 
   Future<VocabItem> addVocab({
@@ -1944,6 +1960,8 @@ class VelaController extends ChangeNotifier {
       _useBackend = false;
       _sessionVocab = const [];
       _sharedVocab = [];
+      _vocabRequest++;
+      _loadingVocab = _vocabUnavailable = false;
       _pendingBorrowed = const <BorrowedPhrase>[];
       _borrowedLoaded = false;
       _personalFacts = <PersonalFact>[];

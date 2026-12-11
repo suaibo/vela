@@ -1,5 +1,7 @@
 # Vela 后端推进记录
 
+**12 月 11 日 · 主机按需启动。** 参考 [Flutter 离线优先架构](https://docs.flutter.dev/app-architecture/design-patterns/offline-first)，本机配置、恢复句柄和音频准备完就显示界面，词单和挂断回执并行核对。新请求覆盖旧请求，词单状态单列，不用演示数据代替个人内容。`flutter test --no-pub -j 1 test/offline_start_test.dart test/v1_contract_client_test.dart test/personal_service_test.dart test/vocab_evidence_ui_test.dart` 通过 11/11。同一阻塞请求下推进 480 ms 模拟时间，基线找不到词库导航，修后可进入，能看到读取中、503 后重试和恢复的词条。本试验不计真机启动秒数。词单整体数据仍向后翻页读取，以保持重复词判断与今日选词的完整性。
+
 **12 月 11 日 · 词库首屏。** [SliverList.builder](https://api.flutter.dev/flutter/widgets/SliverList/SliverList.builder.html) 按可视区和缓存区构建，沿用原来的行内容、卡片边框、切换和留白。`flutter test --no-pub -j 1 test/vocab_viewport_test.dart test/vocab_evidence_ui_test.dart test/vocab_borrow_review_ui_test.dart test/talk_v2_ui_test.dart` 在 390×844、300 个词的同一合成词单上，首屏已挂载词条从 300 行降到 10 行，词单 getter 的全量复制从 604 次降到 1 次。滚到底可点开第 300 条，包含 put off 原句、借半句和四页导航。这里测量 Flutter 构建量，不代表网络下载或真机耗时。
 
 **12 月 11 日 · 暂停离屏动画。** [TickerMode](https://api.flutter.dev/flutter/widgets/TickerMode-class.html) 隔离四页时钟，Flutter 页面和生命周期信号与 WebView 的文档可见性共同控制 [动画帧取消](https://developer.mozilla.org/en-US/docs/Web/API/Window/cancelAnimationFrame)。保留场景、主题和导航状态。`node test/stage_visibility_test.mjs` 运行页面实际调度脚本，模拟调度器和渲染器，隐藏时 120 次机会从渲染 120 帧变为 0，回前台渲染 10/10，重复恢复无多重循环。`flutter test --no-pub -j 1 test/talk_v2_ui_test.dart` 核对切到记忆页后舞台 TickerMode 关闭。未测手机 GPU 和耗电。
