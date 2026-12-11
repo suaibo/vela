@@ -154,6 +154,8 @@ void main() {
         await tester.tap(find.byKey(const ValueKey<String>('nav_tab_memory')));
         await pumpFrames(tester, count: 4);
         expect(find.text('核心记忆'), findsOneWidget);
+        final offstageBoat = find.byType(VelaSailboatStage, skipOffstage: false);
+        expect(TickerMode.of(tester.element(offstageBoat)), isFalse);
         await tester.tap(find.byKey(const ValueKey<String>('mem_subtab_logbook')));
         await pumpFrames(tester, count: 3);
         await tester.tap(find.byKey(const ValueKey<String>('mem_subtab_facts')));

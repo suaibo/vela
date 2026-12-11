@@ -90,7 +90,10 @@ class _HomeShellState extends State<HomeShell> {
 
     final stage = IndexedStack(
       index: _selectedIndex,
-      children: pages,
+      children: [
+        for (int i = 0; i < pages.length; i++)
+          TickerMode(enabled: i == _selectedIndex, child: pages[i]),
+      ],
     );
 
     return Scaffold(

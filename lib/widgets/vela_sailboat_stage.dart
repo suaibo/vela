@@ -51,7 +51,19 @@ class VelaSailboatStage extends StatefulWidget {
   State<VelaSailboatStage> createState() => _VelaSailboatStageState();
 }
 
-class _VelaSailboatStageState extends State<VelaSailboatStage> {
+class _VelaSailboatStageState extends State<VelaSailboatStage> with WidgetsBindingObserver {
+  bool _tabActive = true;
+  bool _foreground = true;
+  bool get _visible => _tabActive && _foreground;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    if (_foreground == active) return;
+    _foreground = active;
+    _pushStateToWeb(force: true);
+  }
+
   WebViewController? _webController;
   bool _webReady = false;
   bool _webFailed = false;
@@ -72,6 +84,9 @@ class _VelaSailboatStageState extends State<VelaSailboatStage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final state = WidgetsBinding.instance.lifecycleState;
+    _foreground = state == null || state == AppLifecycleState.resumed;
     widget.amplitude.addListener(_onVoice);
     if (_canUseNativeWebGL) {
       _initWebView();
@@ -79,12 +94,13 @@ class _VelaSailboatStageState extends State<VelaSailboatStage> {
   }
 
   void _onVoice() {
-    if (_webReady && !_webFailed) _pushStateToWeb();
+    if (_visible && _webReady && !_webFailed) _pushStateToWeb();
   }
 
   @override
   void dispose() {
     widget.amplitude.removeListener(_onVoice);
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
@@ -151,7 +167,8 @@ class _VelaSailboatStageState extends State<VelaSailboatStage> {
 
   void _pushStateToWeb({bool force = false}) {
     final ctrl = _webController;
-    if (ctrl == null || !_webReady || !mounted) return;
+    if (ctrl == null || !_webReady || _webFailed || !mounted) return;
+    if (!_visible && !force) return;
 
     final isDark = context.vela.isDark;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
@@ -184,6 +201,7 @@ class _VelaSailboatStageState extends State<VelaSailboatStage> {
       'voice': widget.amplitude.value.clamp(0.0, 1.0),
       'dropToken': widget.wordInfusedToken,
       'reduceMotion': reduceMotion,
+      'visible': _visible,
     });
     ctrl.runJavaScript('window.velaUpdateState && window.velaUpdateState($payload);');
   }
@@ -201,6 +219,7 @@ class _VelaSailboatStageState extends State<VelaSailboatStage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _tabActive = TickerMode.of(context);
     _pushStateToWeb(force: true);
   }
 
