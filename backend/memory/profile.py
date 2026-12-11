@@ -1,10 +1,12 @@
-"""Two current learner preferences. Keep short, attributable values and their revisions."""
+"""Current learner preferences. Keep short, attributable values and their revisions."""
 import re
 
 
 # Fields are stable; the goal or topic itself is open vocabulary.
-GOAL = re.compile(r"(?:(?i:my (?:current |new )?(?:English )?speaking goal is (?:to )?)|"
-                  r"我(?:现在|目前)?的(?:英语)?口语目标(?:改成|改为|是))\s*(.+)")
+REMEMBER = re.compile(r"^(?:(?:please )?remember that |(?:请)?记住[，,]\s*)", re.I)
+GOAL = re.compile(r"(?:my (?:current |new )?(?:English )?speaking goal is (?:to )?|"
+                  r"I(?:['’]ve| have)? changed my speaking goal to |我练(?:英语)?口语是为了|"
+                  r"我把(?:英语)?口语目标改(?:成|为)了?|我(?:现在|目前)?的(?:英语)?口语目标(?:改成了?|改为了?|是))\s*(.+)", re.I)
 TOPIC = re.compile(r"(?:(?i:my (?:current )?favou?rite (?:conversation|discussion) topic is )|"
                    r"我(?:平时)?最喜欢聊(?:的(?:话题|主题)是)?)\s*(.+)")
 WITHDRAW_GOAL = re.compile(r"I (?:no longer have|don't (?:currently )?have) (?:a |a fixed )?speaking goal|"
@@ -40,17 +42,26 @@ def learner_update(sentence, utterance):
     if WITHDRAW_TOPIC.fullmatch(sentence):
         return "user", "preferred_topic", None
     for field, pattern in (("speaking_goal", GOAL), ("preferred_topic", TOPIC)):
-        match = pattern.fullmatch(sentence)
+        match = pattern.fullmatch(REMEMBER.sub("", sentence, count=1))
         if not match:
             continue
         value = match[1].strip()
         if (not value or len(value) > 100 or len(value.split()) > 16 or
                 any(c in value for c in ',，:：/“”"') or
-                re.search(r"\b(?:because|unless|instead|for now|just for today|no longer|anything but)\b|"
+                re.search(r"\b(?:because|unless|instead|for now|just for today|no longer|anything but|"
+                          r"just for this (?:call|chat)|for this (?:call|chat) only|undecided)\b|"
+                          r"^(?:what|where|which|why|who|whether)\b|还没(?:想好|决定|确定)|能不能|是否|"
                           r"因为|暂定|只限今天|^(?:什么|谁|哪[个些]|不是|不再)|[吗呢]$", value, re.I)):
             return None
         return "user", field, value
     return None
+
+
+def asks_original_goal(question):
+    text = question.strip().rstrip(".?？。").strip()
+    return bool(re.fullmatch(
+        r"what was my (?:original|first) (?:English )?speaking goal|"
+        r"我(?:最初|一开始)(?:的(?:英语)?口语目标是什么|练(?:英语)?口语是为了什么)", text, re.I))
 
 
 def profile_question(question):
@@ -59,8 +70,9 @@ def profile_question(question):
                     r"do I (?:want|prefer) (?:feedback|corrections))|"
                     r"我(?:希望|想让)你什么时候(?:给我反馈|纠错)", text, re.I):
         return "user/feedback_timing"
-    if re.fullmatch(r"what(?: is|'s) my (?:current )?(?:English )?speaking goal|"
-                    r"我(?:现在|目前)?的(?:英语)?口语目标是什么", text, re.I):
+    if asks_original_goal(text) or re.fullmatch(
+            r"what(?: is|'s) my (?:current )?(?:English )?speaking goal|"
+            r"我(?:现在|目前)?(?:的(?:英语)?口语目标是什么|练(?:英语)?口语是为了什么)", text, re.I):
         return "user/speaking_goal"
     if re.fullmatch(r"what(?: is|'s) my favou?rite (?:conversation|discussion) topic|"
                     r"what do I most like (?:talking|to talk) about|我(?:平时)?最喜欢聊什么|"

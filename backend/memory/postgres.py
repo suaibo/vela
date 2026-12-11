@@ -3,7 +3,7 @@
 import json
 import re
 
-from .profile import profile_question
+from .profile import asks_original_goal, profile_question
 from .practice_dates import personal_date_question
 from .residence_intent import PARTNER, named_resident, partner_residence_intent
 
@@ -111,7 +111,8 @@ def structured_answer(db, question, at):
             r"\b(?:status|finished|over)\b|状态|考完", question, re.I) and re.search(r"\bmy\b|我的", question, re.I):
         key = "user/database_exam"
     if key:
-        if key == "user/practice_date" and re.search(r"\boriginal(?:ly)?\b|最初|原本", question, re.I):
+        if ((key == "user/practice_date" and re.search(r"\boriginal(?:ly)?\b|最初|原本", question, re.I))
+                or (key == "user/speaking_goal" and asks_original_goal(question))):
             row = db.execute("SELECT source_session_id, fact_key, fact_value FROM vela.fact_event "
                              "WHERE fact_key=%s AND effective_at <= %s AND fact_value IS NOT NULL "
                              "ORDER BY effective_at LIMIT 1", (key, at)).fetchone()

@@ -1,5 +1,7 @@
 # Vela 后端推进记录
 
+**12 月 11 日 · 生活场景中的学习目标。** 参考 [LangGraph 用户档案](https://docs.langchain.com/oss/python/concepts/memory) 和 [LongMemEval](https://arxiv.org/abs/2410.10813) 的更新与拒答检查。`python -B backend/eval/learner_profile.py`，沿用原有字段，新增 18 条中英对照。固定提取样例 28/37 → 37/37。真实 FastAPI 路由、临时 PostgreSQL、乱序提交及核对来源的七项检查 1/7 → 7/7。能区分最初的聊通勤与当前介绍项目，明确撤回后当前未知。临时设想、别人的目标、未确定和疑问不写。本组为窄域回归，不能外推历史公开题或任意生活事件。相邻验证在 `backend/eval/` 下依次运行 `hybrid.py`、`feedback_timing.py`、`quoted_facts.py`、`practice_dates.py`、`long/check_corrections.py`、`long/dense_hour.py`（另跑 `--full-shelf`）、`vocab_{practice,review,examples,quotes,recall}.py` 和 `fact_management.py`，13 组通过。240 条双语发言 26/26，4,802 词场景保存 5.64 秒，8 条限量原句含本人先说的 I kept putting it off。
+
 **12 月 11 日 · 自然带词复评。** 依照 [Live 提示词建议](https://ai.google.dev/gemini-api/docs/live-api/best-practices)，用实际渲染的三词提示和本机 Qwen 逐句复核。`python -B backend/eval/vocab_followups.py <临时结果.json> --checks --revision e73e5c2`，去掉 revision 复跑工作版。保持旧 12 题，再加报名、通勤、买菜、换题、安慰、本人先用、纯转述、再追问 8 题。按“本人问义 / 接着聊 / 仅转述 / 转述后亲自问 / 新增八题”的顺序，基准为 1/3、3/3、0/3、2/3、4/8。角色对话示例为 2、1、2、3、5，去掉示例强化指令为 0、2、1、1、4，中文追问示例为 1、1、2、1、4。第一版把 commute 误解为示例的班次，复述原句也可能被关键词判对。三版都未在报名场景带出 put off，且继续讲故事的信号变差，全部淘汰，保留原提示。基准中通勤和买菜能带词，安慰时有唐突追问。此处评估的是生成，词条证据归属另测。真实 Gemini Live 仍待验证，不能用本机模型推断实机效果。
 
 **12 月 11 日 · 自选词排序。** 参考 [Anki 排序选项](https://docs.ankiweb.net/deck-options.html)，仅借用熟练度参与同批排序的思路，未引入间隔复习算法。`python -B backend/eval/vocab_targets.py`，临时 PostgreSQL 和两端 TestClient。四个词均未入选过，把 sleep on it 标为已内化后，旧版仍把它放进前三，挤掉 sustain。新版本返回 address、adapt、sustain。剩三个勾选项时熟词照常入选，改回待练后重回前三。没有自动取消选择或把用过一次认作掌握。
