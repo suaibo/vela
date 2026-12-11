@@ -1,5 +1,21 @@
 # Vela 后端推进记录
 
+## 生产验收边界
+
+**2026-12-11 · 可进入两端联调，暂不具备正式发布条件。** 独立分支 `mint/backend-frontend-followups` 在 `d7ca891` 合入前端 `7b7642c`，本轮最终代码 `40cd7bd`。未改主工作区，未推送或部署。个人主机与 Gemini 均可按需启用的设计保持不变。以下证据对应不同层次，不相加计算通过率。
+
+| 检查 | 证据 | 仍须核对 |
+| --- | --- | --- |
+| 服务与恢复 | 合并期间运行 `python -B backend/eval/suite.py --pg-container vela-check-pg-1211 --with-voice-replay --with-personal-stack`，60/60 组，1473.8 秒。临时 pgvector 和本机模型，含六种中英语音回放、原句读回、回执幂等、离线安装、重启、恢复接管、模型及数据库中断再试。 | 日常主机的受保护 HTTPS 入口，另一物理介质的备份和实际还原。本机 C、D 均属磁盘 0，Tailscale 为 NoState。 |
+| 长聊 | 加速的 240 条双语发言，26/26 个预期事件，4,802 词场景写入用时 7.57 秒，保留 8 条有上限的原句。模拟传输另测上下文、短暂停顿与恢复点。 | **没有进行真实一小时通话。** 用户当前不方便开口。未使用真实项目额度，未验证真实音频理解、断续网络、模型实际续接、耗电与原生麦克风指示。 |
+| 共享数据 | 后续更新客户端后重跑 `python -B backend/eval/client_smoke.py`，14/14。新增按会话 ID 从实际 HTTP 读回结束用时与七天进度。云端新增、删除冲突与同秒游标在页面上用模拟 HTTP 验证。 | 两端发布构建连接同一主机，互相修改同一条记忆和原句，核对待确认、部分提取、未计时、重启和撤回。 |
+| 最终前端 | `flutter analyze --no-pub` 无问题。`flutter test --no-pub -j 1 --reporter expanded` 126 通过、9 跳过。首次并行基线因内存耗尽中断，最终限制为 1 路。单独启动临时服务的 14 项见上行。`node test/stage_visibility_test.mjs` 通过。最终挂断与相邻交互专项 18/18。 | 依据 [Flutter 性能分析](https://docs.flutter.dev/perf/ui-performance) 在目标手机以 profile 模式测滚动和切页帧耗时，Android WebView、手机后台切回和 Windows 实机分别核对。构建次数不等于帧率。 |
+| 发布构建 | 最后一次 `flutter build apk --release --no-pub` 成功，56.3 MB，SHA-256 为 `a1d32fd13d55de4905ac3155c04915a5b9d3cc7ec1d7d3225ab410288786c2d5`。未配置 release 签名，`apksigner verify --print-certs build/app/outputs/flutter-apk/app-release.apk` 返回 1，缺少签名清单。 | 当前 APK 不可作为正式安装包。未安装到已连接手机。Windows 的 Flutter doctor 未检测到 Visual Studio C++ 工具链。需要正式签名与 Windows 发布构建后才可签收。 |
+
+**质量边界。** 用 `python -B backend/eval/wording_short.py` 的既有标准，本轮全中文求表达动作题 8/8，留出 1/4，迁移 2/6。逐条看，get a ticket、be raw、fill out the form、taste sour 和 feel sore 含目标词，但多了动词或上下文，未通过短片段格式约束。陌生的“生”给 live、浅色的“淡”给 dye，词义确实错误。保留原分母与评分，单独标为质量风险。现阶段不能承诺任意中文单字都能可靠补全。此前少见的多重修饰、引语结束不明导致少收一张卡，维持只记录。开放域个人事实、润色卡跨端和 Android 备份范围仍按原决策边界处理。
+
+**发布顺序。** 先补齐设备构建、签名、私网和异盘还原，确保两端看到相同回执。本人方便且确认 [模型与项目额度](BACKEND_PLAN.md#单人生产-v1-的收尾范围) 后，先短通话，实测麦克风启动、打断、挂断释放、中文识别与自然带词。短测通过后才能安排真实长聊，期间跨一次恢复点，前面提两个人，几十轮后说“刚才那个名字说错了”。要先澄清，未确认时原记录保持不变，确认后仅改目标人物。再核对最后一句、原句归属、挂断完成和重启读回。只记录计数、时长、模型、结果和异常分类，不留整通录音或逐字稿。
+
 **12 月 11 日 · 等待回执时的对话页。** 4,802 词长聊样例在本机写入耗时 7.57 秒。用实际控制器挂断并阻塞模拟 HTTP，再推进界面 8 秒，旧版有 1 个可拨打入口，控制器却不接受新通话。按 [Flutter 不定时进度](https://api.flutter.dev/flutter/material/CircularProgressIndicator-class.html) 和 [无障碍提示](https://api.flutter.dev/flutter/semantics/SemanticsProperties/liveRegion.html) 显示整理状态，关闭帆船点按与发送，保留草稿和导航。回执到达前无拨打和输入控件，完成后恢复，只有一次 PUT。`flutter test --no-pub -j 1 backend/eval/call_release_test.dart test/talk_v2_ui_test.dart test/talk_reliability_ui_test.dart` 18/18。这项处理不缩短后端写入时间。
 
 **12 月 11 日 · 跨设备通话和保底。** 原航行轨迹没有共享入口。新增按需打开的跨设备通话与保底，采用 [游标分页](https://google.aip.dev/158) 和按需列表，原样传回时间与会话 ID。按北京时间统计，采用本机设置的分钟数或 3 轮，未计时且不足以判定时显示待核实，本机记录保持独立。`flutter test --no-pub -j 1 test/shared_logbook_test.dart test/personal_facts_ui_test.dart backend/eval/call_release_test.dart` 13/13。`python -B backend/eval/client_smoke.py` 14/14，新增实际 Flutter → HTTP → PostgreSQL 写完按同一会话 ID 读取用时、轮数、记忆数和七天进度的断言。没有双真机验收，系统时区与上海不同的用户需注意日期口径。
@@ -771,5 +787,5 @@ Live 尚未就绪时，在第一通等待文字回复期间挂断。第二通得
 - 实际通话的 Android 真机与一小时续聊验证需要可用设备、本人网络和模型额度，在上述条件确定后进行。
 - 此轮本机检查中，ADB 列表为空，测试进程也没有 Gemini API 环境密钥。用户此前在 Windows 成功通话的反馈仍有效。真实验收先用已确认零自费的项目和独立测试库做一场短通话。观察模型是否主动调用澄清工具、实际问出了哪些候选，以及未确认就挂断后两人事实是否保留。首次二选一及选人后追问正确姓名都支持已测的中英改述。真实模型换用其他措辞时，简短确认仍可能漏记。短通话通过后再测约一小时和短暂停顿。只记录模型版本、调用结果、事实数与通过情况。[免费层核对](BACKEND_PLAN.md#进度和验收)
 - 已验证无需本人开麦的短测输入。Windows 脚本从原有冻结样例读取模糊更名句，用系统自带的英语或普通话音色在内存中合成。运行 `powershell.exe -NoProfile -File backend/eval/long/synthesize_cue.ps1 -Language zh` 输出音频规格；改用 `en` 可复测英文，加 `-Raw` 可向调用进程提供二进制 PCM。实测“刚才那个名字说错了。”为 91,200 字节、2.85 秒，“I got one of those names wrong.” 为 80,320 字节、2.51 秒。已独立检查二进制管道，两段均为非静音 16 kHz 单声道 PCM16，符合应用的发送格式。真实项目额度、模型主动调用、真人网络和长通话仍待验收。[复跑脚本](../backend/eval/long/synthesize_cue.ps1) · [微软合成流](https://learn.microsoft.com/en-us/dotnet/api/system.speech.synthesis.speechsynthesizer.setoutputtoaudiostream) · [语音引擎选择](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ms722624(v=vs.85)) · [应用发送格式](../lib/services/gemini_live_service.dart)
-- 当前 Flutter 记忆页仍管理设备内旧记忆。服务已提供单人跨端读写接口。旧演示数据是否挑选迁入、界面如何区分撤回和永久删除，留给本人和前端工作线决定。
+- Flutter 记忆页已分开本机记忆和云端事实，支持撤回与永久删除，跨端回执在航行轨迹按需查看。旧演示数据未自动迁入个人服务。
 - 安卓本地录音的 M4A 格式已记录在后端约定，手机端实现与回放验收属于客户端工作。服务端不接收录音。
