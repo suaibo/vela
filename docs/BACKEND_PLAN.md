@@ -41,6 +41,8 @@
 
 删除原句时把列表中显示的 revision 以一个带双引号的正整数放进 `If-Match`（例如 `"2"`）。匹配返回 204，旧版或已被另一端删除返回 409，重新读取后交由用户决定。原句接口沿用编辑冲突的 409；个人事实的条件写继续使用 412。旧版无请求头删除继续按原契约执行。
 
+`GET /v1/vocab/plan` 最多返回三个勾选词，未入选过的优先，随后按上次入选时间从早到晚轮换。同一时间组内把自评已内化的词放到后面，再按最近编辑、词条顺序排列。
+
 个人词单 `GET /v1/vocab/targets` 接受可组合的 `q`（英文词条或中文释义子串）、`selected`（true/false）和 `self_status`（queued/spokenInChat/naturalized）。首屏请求一页，后续沿用相同筛选条件把 `next` 传到 `after`；切换筛选时从第一页开始。
 
 记忆页手动新增用 `POST /v1/facts`，请求示例 `{"subject":"user","field":"feedback_timing","value":"after_chat"}`。field 的八个选项为 home_city、practice_partner、practice_date、database_exam、feedback_timing、speaking_goal、preferred_topic、used_expression；subject 默认 user，home_city 也可指定人名。每次新增生成一个 UUID 作为 `Idempotency-Key` 并在重试时复用。201 返回事实、Location 和 ETag，重试返回 200 和当前版本。409 时重读现有事实再编辑，410 表示此前创建的事实已删除，422 包含字段和原因。

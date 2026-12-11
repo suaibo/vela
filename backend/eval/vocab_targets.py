@@ -22,6 +22,20 @@ def check(db):
         assert first.put(path + "/sustain", json={}).json() == original
         assert second.get("/v1/vocab/plan").json()["items"][0]["term"] == "sleep on it"
         assert len(second.get("/v1/vocab/plan").json()["items"]) == 3
+        # Changing the learner's own rating also changes updated_at. That edit
+        # must not promote a familiar entry over an equally recent study word.
+        first.put(path + "/sleep on it", json={"self_status": "naturalized"}).raise_for_status()
+
+        def planned():
+            return {row["term"] for row in second.get("/v1/vocab/plan").json()["items"]}
+
+        assert planned() == {"address", "adapt", "sustain"}, planned()
+        assert second.get(path, params={"q": "sleep on it"}).json()["items"][0]["selected"]
+        first.put(path + "/sustain", json={"selected": False}).raise_for_status()
+        assert planned() == {"address", "adapt", "sleep on it"}
+        first.put(path + "/sustain", json={}).raise_for_status()
+        first.put(path + "/sleep on it", json={"self_status": "queued"}).raise_for_status()
+        assert "sleep on it" in planned()
         assert first.put(path + "/sleep on it", json={"selected": False}).status_code == 200
         assert {r["term"] for r in second.get("/v1/vocab/plan").json()["items"]} == {"address","adapt","sustain"}
         stock = next(r for r in second.get("/v1/vocab/plan").json()["items"] if r["term"] == "sustain")

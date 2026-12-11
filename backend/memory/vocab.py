@@ -116,7 +116,8 @@ def targets(limit: Annotated[int, Query(ge=1, le=100)] = 50,
 def plan():
     with connection() as db:
         rows = db.execute("""SELECT * FROM vela.vocab_progress WHERE selected
-                          ORDER BY last_practiced_at ASC NULLS FIRST, updated_at DESC, term LIMIT 3""").fetchall()
+                          ORDER BY last_practiced_at ASC NULLS FIRST,
+                                   (self_status = 'naturalized'), updated_at DESC, term LIMIT 3""").fetchall()
     return {"items": [target_item(r) for r in rows]}
 
 

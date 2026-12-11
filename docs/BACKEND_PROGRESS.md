@@ -1,5 +1,7 @@
 # Vela 后端推进记录
 
+**12 月 11 日 · 自选词排序。** 参考 [Anki 排序选项](https://docs.ankiweb.net/deck-options.html)，仅借用熟练度参与同批排序的思路，未引入间隔复习算法。`python -B backend/eval/vocab_targets.py`，临时 PostgreSQL 和两端 TestClient。四个词均未入选过，把 sleep on it 标为已内化后，旧版仍把它放进前三，挤掉 sustain。新版本返回 address、adapt、sustain。剩三个勾选项时熟词照常入选，改回待练后重回前三。没有自动取消选择或把用过一次认作掌握。
+
 **12 月 11 日 · 连续换线。** 参考 [Gemini 会话恢复](https://ai.google.dev/gemini-api/docs/live-session) 和 [fake_async](https://pub.dev/packages/fake_async)。有新输入输出或工具消息时不立即使用上一轮恢复点，保留旧标识供到期兜底。沿用已锁定测试依赖。对照 e73e5c2 与当前代码，固定一小时模拟时钟、12 次换线，交错文字输入、两端字幕和音频输出，每次都让新恢复点晚于 GoAway 到达 1 秒。提前使用旧标识从 12/12 降到 0/12，每条连接复核同一角色指令与上下文压缩。`flutter test --no-pub -j 1 test/core_services_test.dart test/live_transport_test.dart test/talk_reliability_ui_test.dart test/working_context_test.dart` 45 通过、7 跳过，需要临时服务的用例另跑。含换线到期兜底、真实回环连接、取回结尾及早期话题。测试的是协议和应用状态，不能证明真实模型人格、网络或整小时音频表现。
 
 ## 生产验收边界
