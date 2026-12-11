@@ -1,5 +1,21 @@
 # Vela 后端推进记录
 
+## 生产验收边界
+
+**2026-12-11 · 代码 `811f498` 可进入 Windows 和 Android 联调。** 分支 `mint/backend-frontend-followups` 在 `d7ca891` 合入前端 `7b7642c`。未进行真实一小时通话，尚未签收生产。服务器选型和启停排除在本次任务之外。
+
+| 当前证据 | 解释和限制 |
+| --- | --- |
+| Flutter 静态分析、舞台脚本通过，常规 127 通过、9 跳过。另跑通话与词汇专项 31/31。 | 专项与常规有重叠。模拟音频测通知次数，真实滚动与切页用 [Flutter profile](https://docs.flutter.dev/perf/ui-performance) 在目标机单独测。 |
+| `python -B backend/eval/client_smoke.py` 单启临时服务，Flutter → HTTP → PostgreSQL 14/14。 | 已验证跨场、未确认更名、回执丢失后核对。两台设备交叉操作仍待验。 |
+| 学习档案、词单排序独立实测，相邻回归 13 组。自然带词三版均淘汰。 | 生成、用户归属和持久化分别计分。提示词未改。 |
+| 一小时模拟时钟、12 次换线，文本长聊另测。 | 未测真实语音识别、耗电、模型续接、词汇自然度或网络。Windows 延迟和语音识别问题按要求暂缓。 |
+| `flutter build apk --release --no-pub` 成功，59,081,437 字节。SHA-256 为 `65a384e60387a70ba7b177f3cfe5c7325f4e78417467d09cdb03da51ec9f0895`。 | `apksigner verify --print-certs` 返回 1，缺少 META-INF/MANIFEST.MF。未配置正式签名，未安装。Windows 发布工具链及异盘恢复待验证。 |
+
+### 本轮修改与复跑
+
+**12 月 11 日 · 交接与清理。** [按相对路径组织引用](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#relative-links)。保留原始需求正文、九个反馈编号、记忆实验、接口样例与各项复跑证据，合并早期重复交接和已失效的待办。旧稿可在 `811f498` 查看。按 `git ls-files` 逐个解析 9 份 Markdown 的本地链接及小节，精简前 373、精简后 267，均无断链。仅清理系统临时目录中本项目 12 月 9 至 11 日的 53 份测试日志与 11 份合成评测 JSON，共 715,447 字节，清单复查无残留。测试容器已回收，仓库冻结用例、个人数据和构建产物保留。
+
 **12 月 11 日 · 音频流与字幕。** 按 [Flutter 构建开销建议](https://docs.flutter.dev/perf/best-practices)，播放器仍逐包接收，音量沿用独立通知。说话状态只在切换时全局通知。收起记录时读取条数和最后两句，展开才生成不可变快照。同一段 300 个模拟 PCM 分片，全局通知 300 → 1，按序播放入队 300/300。下一轮、打断后静音、双端字幕交错和快照独立性均通过。`flutter test --no-pub -j 1 backend/eval/call_release_test.dart backend/eval/vocab_live_test.dart test/talk_v2_ui_test.dart test/talk_reliability_ui_test.dart` 31/31。`flutter analyze --no-pub` 无问题，`node test/stage_visibility_test.mjs` 通过，`flutter test --no-pub -j 1 --reporter expanded` 127 通过、9 跳过。通知数与真机帧率分开验收，布局、配色未变。
 
 **12 月 11 日 · 生活场景中的学习目标。** 参考 [LangGraph 用户档案](https://docs.langchain.com/oss/python/concepts/memory) 和 [LongMemEval](https://arxiv.org/abs/2410.10813) 的更新与拒答检查。`python -B backend/eval/learner_profile.py`，沿用原有字段，新增 18 条中英对照。固定提取样例 28/37 → 37/37。真实 FastAPI 路由、临时 PostgreSQL、乱序提交及核对来源的七项检查 1/7 → 7/7。能区分最初的聊通勤与当前介绍项目，明确撤回后当前未知。临时设想、别人的目标、未确定和疑问不写。本组为窄域回归，不能外推历史公开题或任意生活事件。相邻验证在 `backend/eval/` 下依次运行 `hybrid.py`、`feedback_timing.py`、`quoted_facts.py`、`practice_dates.py`、`long/check_corrections.py`、`long/dense_hour.py`（另跑 `--full-shelf`）、`vocab_{practice,review,examples,quotes,recall}.py` 和 `fact_management.py`，13 组通过。240 条双语发言 26/26，4,802 词场景保存 5.64 秒，8 条限量原句含本人先说的 I kept putting it off。
@@ -10,16 +26,13 @@
 
 **12 月 11 日 · 连续换线。** 参考 [Gemini 会话恢复](https://ai.google.dev/gemini-api/docs/live-session) 和 [fake_async](https://pub.dev/packages/fake_async)。有新输入输出或工具消息时不立即使用上一轮恢复点，保留旧标识供到期兜底。沿用已锁定测试依赖。对照 e73e5c2 与当前代码，固定一小时模拟时钟、12 次换线，交错文字输入、两端字幕和音频输出，每次都让新恢复点晚于 GoAway 到达 1 秒。提前使用旧标识从 12/12 降到 0/12，每条连接复核同一角色指令与上下文压缩。`flutter test --no-pub -j 1 test/core_services_test.dart test/live_transport_test.dart test/talk_reliability_ui_test.dart test/working_context_test.dart` 45 通过、7 跳过，需要临时服务的用例另跑。含换线到期兜底、真实回环连接、取回结尾及早期话题。测试的是协议和应用状态，不能证明真实模型人格、网络或整小时音频表现。
 
-## 生产验收边界
+### 之前的联调和构建基线
 
-**2026-12-11 · 可进入两端联调，暂不具备正式发布条件。** 独立分支 `mint/backend-frontend-followups` 在 `d7ca891` 合入前端 `7b7642c`，本轮最终代码 `40cd7bd`。未改主工作区，未推送或部署。个人主机与 Gemini 均可按需启用的设计保持不变。以下证据对应不同层次，不相加计算通过率。
+以下是前次代码 `40cd7bd` 及合并过程的历史结果。本次重建的发布包见页首，服务端复跑限于相关用例。
 
 | 检查 | 证据 | 仍须核对 |
 | --- | --- | --- |
 | 服务与恢复 | 合并期间运行 `python -B backend/eval/suite.py --pg-container vela-check-pg-1211 --with-voice-replay --with-personal-stack`，60/60 组，1473.8 秒。临时 pgvector 和本机模型，含六种中英语音回放、原句读回、回执幂等、离线安装、重启、恢复接管、模型及数据库中断再试。 | 日常主机的受保护 HTTPS 入口，另一物理介质的备份和实际还原。本机 C、D 均属磁盘 0，Tailscale 为 NoState。 |
-| 长聊 | 加速的 240 条双语发言，26/26 个预期事件，4,802 词场景写入用时 7.57 秒，保留 8 条有上限的原句。模拟传输另测上下文、短暂停顿与恢复点。 | **没有进行真实一小时通话。** 用户当前不方便开口。未使用真实项目额度，未验证真实音频理解、断续网络、模型实际续接、耗电与原生麦克风指示。 |
-| 共享数据 | 后续更新客户端后重跑 `python -B backend/eval/client_smoke.py`，14/14。新增按会话 ID 从实际 HTTP 读回结束用时与七天进度。云端新增、删除冲突与同秒游标在页面上用模拟 HTTP 验证。 | 两端发布构建连接同一主机，互相修改同一条记忆和原句，核对待确认、部分提取、未计时、重启和撤回。 |
-| 最终前端 | `flutter analyze --no-pub` 无问题。`flutter test --no-pub -j 1 --reporter expanded` 126 通过、9 跳过。首次并行基线因内存耗尽中断，最终限制为 1 路。单独启动临时服务的 14 项见上行。`node test/stage_visibility_test.mjs` 通过。最终挂断与相邻交互专项 18/18。 | 依据 [Flutter 性能分析](https://docs.flutter.dev/perf/ui-performance) 在目标手机以 profile 模式测滚动和切页帧耗时，Android WebView、手机后台切回和 Windows 实机分别核对。构建次数不等于帧率。 |
 | 发布构建 | 最后一次 `flutter build apk --release --no-pub` 成功，56.3 MB，SHA-256 为 `a1d32fd13d55de4905ac3155c04915a5b9d3cc7ec1d7d3225ab410288786c2d5`。未配置 release 签名，`apksigner verify --print-certs build/app/outputs/flutter-apk/app-release.apk` 返回 1，缺少签名清单。 | 当前 APK 不可作为正式安装包。未安装到已连接手机。Windows 的 Flutter doctor 未检测到 Visual Studio C++ 工具链。需要正式签名与 Windows 发布构建后才可签收。 |
 
 **质量边界。** 用 `python -B backend/eval/wording_short.py` 的既有标准，本轮全中文求表达动作题 8/8，留出 1/4，迁移 2/6。逐条看，get a ticket、be raw、fill out the form、taste sour 和 feel sore 含目标词，但多了动词或上下文，未通过短片段格式约束。陌生的“生”给 live、浅色的“淡”给 dye，词义确实错误。保留原分母与评分，单独标为质量风险。现阶段不能承诺任意中文单字都能可靠补全。此前少见的多重修饰、引语结束不明导致少收一张卡，维持只记录。开放域个人事实、润色卡跨端和 Android 备份范围仍按原决策边界处理。
@@ -43,8 +56,6 @@
 **12 月 11 日 · 同一通话的时长与回执。** 沿用 [Stopwatch](https://api.dart.dev/dart-core/Stopwatch-class.html) 在挂断瞬间停止计时，保存 UTC 结束时刻。可选 timing 先进入原始请求再计算摘要，重试沿用相同字节，超过服务一天计时上限的异常会话保留旧请求兼容。三轮短通话基线本机 1 秒、请求无时长，修后本机历史、今日进度和提交均 1 秒。V2 的历史验收改为实际点进航行轨迹，核对 +0、待确认、+2 与部分提取说明。`flutter test --no-pub -j 1 backend/eval/call_release_test.dart test/memory_recovery_test.dart` 用模拟 Live 与 HTTP 通过，需临时服务的用例由全套联调另跑。实际一小时及两机联动待验收。
 
 **12 月 11 日 · 新版词库原句删除。** 合并 `7b7642c` 后按 [If-Match](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/If-Match) 给 DELETE 发送看到的 revision。用 put off 详情页模拟另一端在确认前改第 3 版为第 4 版，旧客户端误删（剩 0 句），现返回 409 并保留和刷新第 4 版，用户再次确认才删除。`flutter test --no-pub -j 1 test/vocab_evidence_ui_test.dart test/v1_contract_client_test.dart` 通过 5/5。页面用模拟 HTTP 和实际响应样例，未做双真机互删。
-
-**联调分支验收边界。** 在独立 worktree 将 `backend/eval/api_smoke.py`、`write_recovery.py`、`transcript_boundary.py` 和 `client_smoke.py` 合跑通过。Flutter 经真实本机 HTTP 的既有流程 14/14 通过，契约测试文件静态分析通过。本轮验证使用临时 PostgreSQL 与本机模型，覆盖分支改动和相邻路径；Windows/Android 页面实机联调、新端点在页面上的调用以及公网环境均待相应阶段验收。
 
 **前端联调 · 共享契约。** `backend/eval/client_smoke.py --frontend-contract docs/V1_API_EXAMPLES.json` 已生成 44 组真实本机 HTTP 交换，逐项与 FastAPI 路由比对，覆盖全部 30 个方法/路径组合。首次换一批样例时 Flutter 4 个契约用例有 3 个因写死旧 UUID 或假定事实顺序而失败；改为从对应响应和路径读取 ID、按语义定位事实，重新生成样例后 4/4 通过。前端业务代码由 Antigravity 接入，九项结论和待决定项已写回[原反馈](BACKEND_FOLLOWUPS_FROM_FRONTEND.md)。
 
@@ -110,13 +121,7 @@ Android 已按候选 `c29640d` 重新生成 [release APK](../build/app/outputs/f
 
 ### 后端候选与设备验证
 
-**2026-12-10 当前联调候选 `63c869b`。** 在 `11109e1` 的同一套验收上复跑，56/56 组通过，耗时 1,094.1 秒。Flutter 静态分析通过，常规测试 100 项通过、9 项需专用环境；真实 Flutter → HTTP → PostgreSQL 单独 14/14，六组中英语音协议回放通过。另在隔离的 PostgreSQL 18.6 上通过 8/8 项时态 SQL 验收。近期三个功能提交为 `0fbad8a`（设备连接个人服务）、`b2a2ba5`（迁移 Gemini 密钥）和 `63c869b`（保护传输）。评测栈及其临时数据已清理，未调用 Google 或使用个人数据库。[验收入口](../backend/eval/suite.py)
-
-240 条中英发言写对 26/26 个事实。在 4,802 个目标词的另一场 240 条发言里，挂断保存耗时 5.35 秒，8 条保留原句中正确标注本人先说的 “I kept putting it off.”。更名只给模糊提示、指明对象、最终确认三种结束位置均核对了数据库，未确认时保留旧事实。协议与存储验收通过后，生成质量仍有已知边界：借半句的八个缓存对照与迁移样例命中 6/8，“拼车”回答了打车，“系鞋带”的回答未命中预设表达。真实 Gemini 通话、跨设备读写和实际备份介质仍按发布清单验收。[借半句对照条件](../backend/eval/wording_cache.py) · [发布停止线](BACKEND_PLAN.md#单人生产-v1-的收尾范围)
-
-**2026-12-10 联调前设备与备份检查。** 候选 `63c869b` 生成了 53.8 MB 的 Android release APK。解包检查全部 433 个条目，未检出编译时传入的合成令牌；三个 ABI 的原生库均检出预期的个人服务、Gemini 配置键名及 REST 鉴权头。用 aapt2 确认安全存储已从云备份及设备迁移排除。apksigner 验证通过，证书为 Android Debug。该包可供工程联调，生产签收需本人长期签名。APK 的 SHA-256 为 `8c861b93e2b140ab7df07413eedbd5ed0e62c8a13e766b85454c3e02ae030c14`。
-
-Windows C、D 盘实际同属磁盘 0。目标环境恢复验收需提供独立介质及允许的恢复点；本机分区间复制无法验证整盘故障恢复。前端可使用既有 38 组请求响应接入，记忆页的个人服务数据和词汇页的原句、借词待接页面。[前端接口和设备分工](BACKEND_PLAN.md#给前端的-v1-接口样例)
+前次候选 `11109e1`、`63c869b` 的验收快照已归并到本节。取旧版可运行 `git show 811f498:docs/BACKEND_PROGRESS.md`。
 
 **2026-12-10 Gemini 凭据的传输。** 之前关闭 TLS 后仍能把密钥发送到远程域名，且 REST 请求的 URL 含密钥。现有语音和文字入口统一在连接前验证主机，只有回环地址可走明文。REST 按 Google 的接口约定把密钥放进 `x-goog-api-key` 请求头，并关闭自动跳转。自建反代需转发该请求头。Live 继续采用原有 WebSocket 握手，所选代理须避免记录含凭据的完整握手 URL；真实代理列入签收。[Google API 密钥实践](https://docs.cloud.google.com/docs/authentication/api-keys-best-practices) · [OWASP 网络要求](https://mas.owasp.org/MASVS/controls/MASVS-NETWORK-1/)
 
@@ -130,19 +135,7 @@ Windows C、D 盘实际同属磁盘 0。目标环境恢复验收需提供独立�
 
 Windows 测试使用真实 DPAPI 与独立临时目录，经过本机 HTTP 检查首次保存、保存在磁盘上的内容、错误令牌、轮换、重建控制器读取和清除后重开。Flutter 静态分析通过，常规 95 项通过、9 项需专用环境。Android release APK 已实际构建。解包检查 433 个条目和 3 份 Dart 原生库，均未找到作为编译令牌传入的合成标记，三份库均找到安全存储键名作正对照。清单包含云备份与设备迁移排除配置。APK 沿用工程的调试签名，正式签名密钥由本人保管。Windows 桌面发布构建因缺少 Flutter 可用的 Visual Studio C++ 工具链未生成，两端真实设备上的配置、清除与访问仍待联调。[可复跑用例](../test/personal_service_test.dart)
 
-**2026-12-10 联调候选 `11109e1`。** 在同一干净 Git 提交上执行 `backend/eval/suite.py --pg-container vela-rc-pg-1210 --with-voice-replay --with-personal-stack`，全部 **56/56 组通过，1121.2 秒**。Flutter 静态分析通过，常规测试 93 项通过、9 项有专用环境要求；另跑真实 Flutter → HTTP → PostgreSQL 的 14/14 项集成。另在隔离 PostgreSQL 18.6 实例复跑 8 项时态 SQL 检查，全部通过。临时测试栈及专用评测容器已清理。
-
-240 条中英发言中的事实准确写入 26/26。在含 4,802 个词条的独立通话里，保存用时 5.43 秒，八条保留原句包含本人先说的 “I kept putting it off.”。词条原句的角色、措辞、来源或未知 14/14。37 轮后的模糊更名、六组中英语音协议回放、挂断等待写入时停机、恢复库接管与退回、已撤销令牌拒绝读写、模型和数据库离线两类故障都通过。生产代码提交依次为 `a77ecf0`（恢复库切换）、`9c200d4`（固定模型安装）、`ef50c82`（令牌轮换）、`efe1862`（模型断线）和 `11109e1`（发布依赖）。合成语音对端运行在本机。目标主机异盘副本、手机私网入口、两端凭据保管、真实 Gemini 及约一小时通话列为待签收。[收尾范围与剩余估算](BACKEND_PLAN.md#单人生产-v1-的收尾范围) · [全量验收入口](../backend/eval/suite.py)
-
-根据现有部署、存储实现和 Flutter 调用逐项核对，发布前只推进[四项收尾工作](BACKEND_PLAN.md#单人生产-v1-的收尾范围)。词性微调已移至后续迭代；已对照的提示在部分新词上把意思说反，正式提示继续使用原版。现有服务同时具备个人事实管理和词条原句管理接口。Flutter 记忆页尚读写本机数据，手机的日常访问路径和凭据交付仍需打通。
-
-联调样例从空的临时 PostgreSQL 库、真实 FastAPI 进程及本机模型生成。38 个 HTTP 请求验证了 27 个已声明方法与路径组合均有成功样例，以及 401、404、409、412、422、428 的代表性错误。样例包含两个会话的三种原句归属、借词待收/收入/忽略、更名澄清、挂断回执、干净空库、人工修订冲突与删除。两场在同一次本机验收中发起；跨天效果另由原冻结词汇用例验证。没有调用 Google 或操作个人数据卷。[前端联调材料](BACKEND_PLAN.md#给前端的-v1-接口样例) · [请求与响应](V1_API_EXAMPLES.json)
-
-同一工作树的既有 Flutter → FastAPI → PostgreSQL 集成测试另跑 **14/14**，包括跨通话取回搭档住址、只有完整确认才保存更名、回包丢失后重开核对，以及原句与借词归属。完整发布回归安排在部署和恢复工作完成后的固定候选上。
-
 2026-12-10 固定了 Linux 发布镜像的直接及间接 Python 依赖。旧构建在新主机上仍会重新选择间接包版本。按已测容器的 `pip freeze` 固定 33 个版本，构建阶段执行 `pip check`。在干净发布目录重新从包索引安装依赖并启动镜像，全部 33 个实际版本与清单一致，带令牌的就绪检查通过。清单适用于当前测试的 Linux x86-64、Python 3.11 容器；宿主 Windows 上的开发依赖单独安装。清单固定版本，尚未锁定每个 wheel 的文件哈希。[pip 的可重复安装方案](https://pip.pypa.io/en/stable/topics/repeatable-installs/) · [发布依赖](../backend/requirements-linux.lock) · [安装与就绪验收](../backend/eval/model_assets.py)
-
-目标是让 Windows 和 Android 的真实会话能共享用户确认或明确表达的事实，保留来源与变更历史；遇到记不清的事，允许回答不知道。长期记忆不存录音、逐字稿。语音延迟与识别质量按用户要求暂缓排查。
 
 ## 2026-12-09 恢复开发
 
@@ -312,26 +305,7 @@ Live 短测加入 `checkup` 分支。在现有连接上先发 “I knew I should
 
 在隔离库保持迁移历史完整，依次把原句表和借词候选表临时改名。此前两次都报告 HTTP 200。现在检查个人词汇进度、会话记录、原句、候选及复习表的实际列，用 `LIMIT 0` 避免读取学习内容。两条故障均返回 503 并标记 database 不可用，恢复表名后均重新返回 200。原有模型、向量、断库及鉴权检查也通过。参考就绪探针判断能否实际服务请求的原则。[就绪探针](https://kubernetes.io/docs/concepts/workloads/pods/probes/) · [损坏与恢复演练](../backend/eval/readiness.py)
 
-## 2026-12-09 暂停交接
-
-- **词汇任务之前的主线。** 首版选定 PostgreSQL + pgvector。已接入带来源的事实提取、更正与撤回、搭档关系查询、混合检索、会后幂等提交和按需启停。37 轮中英干扰后说“刚才那个名字说错了”，七条分支都先澄清；十二场本机语音协议回放中，十场未完成确认都保留了原值。加入个人服务启停的阶段已连续通过 37/37 组本机验收。开放生活话题仍有覆盖缺口，公开小样本中十二道可答题均未找回所需证据。[记忆与长聊记录](MEMORY_CONTEXT.md) · [此前验收台账](#后端首版验收台账2026-12-09)
-- **指定的词汇任务。** 已接入考研词库、自选词、开聊选词、会后用词证据和复习。之后六次本地提交依次完成语境释义基线、本人问义归属、语音文字共用提示的改进、连续对话对照、Live 短测入口及备份恢复核验。最后一笔功能提交为 `43a3471`。小模型在买菜、通勤时能用上合适的词，聊小猫时跳过了全部候选；转述他人问词时仍会主动讲词。[逐句对照](#从助手实际说出的词继续聊天)
-- **暂停时的改动。** [统计实现](../backend/memory/vocab_practice.py) 与[数据库回归](../backend/eval/vocab_practice.py) 尚未提交。它们区分句中自然使用、主动教词和仅仅提到词名。相同十三例从 6/13 到 13/13；原用户侧 10/10、助手侧 9/9、问义归属 13/13 与另七例 7/7 均通过。包含这次改动的整套回归因暂停而中止，专用测试容器已关闭。此前的 41 组分段成绩对应较早版本。
-- **收到继续指令后。** 从以上两个文件和中止的整套回归接回；核对结果后单独提交该功能。保留真实 Gemini 免费项目短测、Android 真机及一小时续聊的验收项。滚动摘要与识别延迟仍按本人意愿暂缓。首版服务人群、角色可定制的范围以及它们对优先级的影响正在讨论，等本人决定后再调整实现。
-
-加入词汇功能后，**41 组本机验收分段通过**。从头运行通过前 33 组，包含四组词汇检查、真实 HTTP 的 11 个 Flutter 用例和静态分析。常规 Flutter 测试发现一条旧断言没有计入词单和开场选词的 GET 请求；更新请求序列后，常规 82 项通过、8 项需专用环境。同组验收剩余的六组中英语音回放和一组 Compose 停启、持卷重建随后通过。助手在句中用词的改动又单独复跑了用户侧 10/10、助手侧 9/9、复习和真实 HTTP 集成。提示词的本地模型质量单列评分。[词汇指标](#考研词库与-vocab-接口) · [提示词实测](#vela-的对话系统提示)
-
-最新行为实现 `c61cba9` 连续通过 **36/36 组本机验收，504.4 秒**，含 30 组核心检查和 6 组中英语音回放。37 轮干扰后的七条模糊更名分支均先询问两人。十二场回放中，十场未确认均保留原值，两场明确更名均只更新选中的人。Flutter 静态分析通过，常规测试 79 项通过、8 项需专用环境跳过，另在真实本机 HTTP 和数据库上跑过 10 项集成检查。240 条话轮的合成一小时保存 26/26 条事实，用时 4.34 秒。[完整验收命令](#随整套后端验收复跑语音场景)
-
-本轮提交为 `494032f`（损坏回执）、`4a63d12`（备份恢复发布）、`8ae58b6`（练习归属）、`c61cba9`（同轮分句改期）。上一轮的 `ddff370`（迟到答复）、`80c0c20`（握手停滞）、`80cc9b5`（文字诊断）和 `ec7f48a`（英文序号选人）也在整套回归内。独立公开英文 14 题首次检查中，12 道可答题均未找回来源，2 道拒答题均返回未知。当前 ADB 设备列表为空，验收进程未配置 Gemini API Key，真实 Google 与 Android 长通话仍待实测。[独立公开样本](MEMORY_CONTEXT.md#longmemeval-公开小样本的首次来源检查) · [待本人决定或参与](#待本人决定或参与)
-
-更名追问修复 `bf0b445` 和 Live 错误提示修复 `d03ff2f` 已通过本机核心验收 **28/28 组，315.8 秒**，包括已有数据的旧库升级。Flutter 静态分析通过，常规测试 54 项通过、7 项因需专用服务跳过。真实本机 HTTP 服务上的 8 项集成检查全部通过。上述检查包括 PostgreSQL、pgvector 和本地模型。真实 Gemini 主动调用及真人一小时通话仍待验证。[验收命令](#重跑跨会话验证) · [旧库升级](#第-7-版个人库升级演练) · [长聊逐分支成绩](MEMORY_CONTEXT.md)
-
-再从头跑核心检查和六组中英语音回放，同一次运行 **34/34 组，434.8 秒**。十二场语音回放中，十场未完成确认，挂断后均只有原来的两条事实。两场明确更名都只更新选中的人。回放端模拟 Google，客户端、个人服务和 PostgreSQL 均用实际实现。语音探针分别在 `17e8521`、`d7d6058` 提交。[完整运行命令](#随整套后端验收复跑语音场景)
-
-针对语音中的同一句“对”，交错字幕的归属在 `11c25bc` 修正，输入结束前的口头确认在 `263ed97` 修正。练习安排查询优化在 `81d23c6`，无需本人开麦的本机语音样例生成在 `567d504`。语音生成单独检查了普通话、英语和二进制管道。[交错字幕](MEMORY_CONTEXT.md#双方字幕交错时的更名确认) · [何时确认](MEMORY_CONTEXT.md#用户还在说话时工具可以返回什么) · [SQL 计数](#长聊中每段闲话触发的数据库查询)
-
-## 已完成
+## 早期选型与接口接入
 
 | 步骤 | 证据与决定 |
 | --- | --- |
@@ -348,7 +322,7 @@ Live 短测加入 `checkup` 分支。在现有连接上先发 “I knew I should
 | 6. 后端接口 | `9e6ecae`。会话结束时在内存里按人、时间和话轮提取事实。数据库保存事实、来源会话、向量及幂等回执。重复提交同一会话只生效一次，改动已提交内容会收到冲突。真实 PostgreSQL、Qwen 和 E5 已通过鉴权、两跳查询、向量检索和幂等检查；更换搭档后缺住址时返回未知。撤回本身由时态回归覆盖。 |
 | 7. 接入 Vela | `e6d62a5`。配置个人服务后，通话结束提交记忆，Gemini Live 可通过工具召回，REST 文字回退也使用同一服务。两场 Flutter 控制器会话通过真实 HTTP 连到临时库，第一场写入一次，第二场问「我现在的口语搭档住哪儿？」返回 Lima 和两条来源事实。Gemini WebSocket 使用模拟对端。Flutter 全量 33 项通过，静态分析通过。 |
 
-此前第 5 步的修复提交为 `a57011d`。目前服务在结束会话时同步提取，长通话后的等待时间、真实 Gemini 主动调工具的时机及网络断开时的体验尚未实测。服务离线时仍可聊天；如果结束通话时提交失败，界面报告未确认保存。长文逐字稿不加入磁盘重试队列。
+早期第 5 步的修复提交为 `a57011d`。目前服务在结束会话时同步提取，长通话后的等待时间、真实 Gemini 主动调工具的时机及网络断开时的体验尚未实测。服务离线时仍可聊天；如果结束通话时提交失败，界面报告未确认保存。长文逐字稿不加入磁盘重试队列。
 
 ## Vela 的对话系统提示
 
@@ -550,13 +524,6 @@ flutter test --no-pub
 ## 后端首版验收台账（2026-12-09）
 
 复跑原七条模糊更名分支均通过。追加按身份选择当事人的七条分支，查到本地模型曾将“my practice partner”当作真实姓名入库。修复后，七条的首次追问、后续澄清、通话中两跳查询与会后整库状态均通过。未确认或对象不属于本人的五条只保存最初三条事实。命令为 `.bench-env/Scripts/python.exe -B backend/eval/long/partner_repair.py <新结果文件> --by-role`。[逐步测量与选用的成熟方案](MEMORY_CONTEXT.md#用户以身份选择当事人)
-
-| 必须能力 | 目前可核验的状态 |
-| --- | --- |
-| 提取、时态冲突与检索 | 实现与冻结回归见记忆文档。多人物澄清基线 `9f02110`、`b5f0272`，正常入口与事务更正 `f102717`。[澄清成绩](MEMORY_CONTEXT.md#多人物澄清2026-12-09) |
-| 会后写入与故障恢复 | 真实 PostgreSQL 故障注入、三请求并发、提交后重放及回执鉴权均通过。客户端九项回归由 4/9 提升至 9/9。见下节。 |
-| 维护和数据管理 | 本机启停命令、三项就绪检查与备份恢复演练见本文。备份实现 `4956480`。跨端个人记忆管理界面及旧条目迁移仍待决定。 |
-| 端到端 | 本机跨场 HTTP 链路已验证。[一小时跨度和短暂停顿的协议测试](MEMORY_CONTEXT.md#一小时上下文与短暂停顿的协议测试)已覆盖连接轮换。真实长通话、设备和实际网络仍需单列验收。 |
 
 会后保存与重试提交为 `c3a1d02`。另测更正后直接问现在的搭档住哪儿，通话中两跳证据由 0/7 提升到 7/7，会后由 4/7 提升到 7/7。[更正后的关系查询](MEMORY_CONTEXT.md#更正之后再问口语搭档住哪儿)
 
@@ -793,9 +760,8 @@ Live 尚未就绪时，在第一通等待文字回复期间挂断。第二通得
 
 - 是否希望系统自动长期保存开放生活话题，例如器材偏好、工作事件和社交习惯，留待本人决定。当前能明确验证的是这类覆盖有限。公开英文小样本的 12 道可答题均没有取回所需证据，2 道应答未知的题均正确拒答。送入全部 25 个证据会话后写出 0 条事实。原始合成对话只在评测期间处理，仓库保留匿名题号和计数。[LongMemEval 来源检查](MEMORY_CONTEXT.md#longmemeval-公开小样本的首次来源检查)
 - 纠错时机已经可以跨会话存取和查回本人原先的偏好。设备设置仍独立控制当前提示词。本人在另一端说出的长期偏好与本机手选的纠错模式冲突时，哪一方优先，留待产品与前端确定。[存取验收](MEMORY_CONTEXT.md#谁要求在什么时候纠错)
-- 真机跨设备常用的连接方式：Windows 主机开机时使用本地服务，或在需要时启动 GCP VM。先按零新增费用验证本机链路，公网部署等待决定。
-- 实际通话的 Android 真机与一小时续聊验证需要可用设备、本人网络和模型额度，在上述条件确定后进行。
-- 此轮本机检查中，ADB 列表为空，测试进程也没有 Gemini API 环境密钥。用户此前在 Windows 成功通话的反馈仍有效。真实验收先用已确认零自费的项目和独立测试库做一场短通话。观察模型是否主动调用澄清工具、实际问出了哪些候选，以及未确认就挂断后两人事实是否保留。首次二选一及选人后追问正确姓名都支持已测的中英改述。真实模型换用其他措辞时，简短确认仍可能漏记。短通话通过后再测约一小时和短暂停顿。只记录模型版本、调用结果、事实数与通过情况。[免费层核对](BACKEND_PLAN.md#进度和验收)
+
+- 润色卡含本人原话，当前仅本机保存。是否同步收藏的单卡、Android 数据是否允许云备份及换机迁移，分别待本人决定。[联调清单](BACKEND_FOLLOWUPS_FROM_FRONTEND.md)
+- 首次真实短测先核对项目额度、模型与费用，再验证“说错名字”是否先追问，未确认挂断时不得更改两人事实。短测通过后再安排约一小时。仅记模型、调用结果、计数与结论。[免费层核对](BACKEND_PLAN.md#进度和验收)
 - 已验证无需本人开麦的短测输入。Windows 脚本从原有冻结样例读取模糊更名句，用系统自带的英语或普通话音色在内存中合成。运行 `powershell.exe -NoProfile -File backend/eval/long/synthesize_cue.ps1 -Language zh` 输出音频规格；改用 `en` 可复测英文，加 `-Raw` 可向调用进程提供二进制 PCM。实测“刚才那个名字说错了。”为 91,200 字节、2.85 秒，“I got one of those names wrong.” 为 80,320 字节、2.51 秒。已独立检查二进制管道，两段均为非静音 16 kHz 单声道 PCM16，符合应用的发送格式。真实项目额度、模型主动调用、真人网络和长通话仍待验收。[复跑脚本](../backend/eval/long/synthesize_cue.ps1) · [微软合成流](https://learn.microsoft.com/en-us/dotnet/api/system.speech.synthesis.speechsynthesizer.setoutputtoaudiostream) · [语音引擎选择](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ms722624(v=vs.85)) · [应用发送格式](../lib/services/gemini_live_service.dart)
-- Flutter 记忆页已分开本机记忆和云端事实，支持撤回与永久删除，跨端回执在航行轨迹按需查看。旧演示数据未自动迁入个人服务。
 - 安卓本地录音的 M4A 格式已记录在后端约定，手机端实现与回放验收属于客户端工作。服务端不接收录音。
