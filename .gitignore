@@ -43,3 +43,34 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Windows OS junk
+Thumbs.db
+Desktop.ini
+
+# Python backend & caches
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local models, benchmark env & database artifacts
+/.bench-env/
+*.gguf
+*.onnx
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+
+# Local environment & secrets
+.env
+.env.*
+!.env.example
+
+# Local design prototypes & preview screenshots
+/design_prototype/
+/screenshots/
