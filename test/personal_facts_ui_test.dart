@@ -58,6 +58,7 @@ void main() {
         },
       ];
       final seenIfMatch = <String>[];
+      final creates = <http.Request>[];
 
       final backend = MemoryBackend(
         baseUrl: 'http://127.0.0.1:56441',
@@ -65,6 +66,17 @@ void main() {
         client: MockClient((request) async {
           if (request.method == 'GET' && request.url.path == '/v1/vocab/targets') {
             return http.Response('{"items":[],"next":null}', 200);
+          }
+          if (request.method == 'POST' && request.url.path == '/v1/facts') {
+            creates.add(request);
+            if (creates.length == 1) return http.Response('{}', 503);
+            return http.Response(jsonEncode({
+              'version': cityVersion,
+              'key': 'user/home_city',
+              'value': 'Dublin',
+              'effective_at': '2026-12-11T14:30:00Z',
+              'source': 'owner',
+            }), 200, headers: {'ETag': '"$cityVersion"'});
           }
           if (request.method == 'GET' && request.url.path == '/v1/facts') {
             final after = request.url.queryParameters['after'];
@@ -248,6 +260,23 @@ void main() {
       await pumpFrames(tester);
       expect(cityDeleted, isTrue);
       expect(find.text('Mae 的居住城市'), findsNothing);
+
+      final localCount = controller.memories.length;
+      await tester.tap(find.byKey(const ValueKey('memory_add_btn')));
+      await pumpFrames(tester);
+      expect(find.text('新增云端事实'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('fact_value')), 'Dublin');
+      await tester.tap(find.text('保存到个人服务'));
+      await pumpFrames(tester);
+      expect(creates, hasLength(1));
+      await tester.tap(find.text('保存到个人服务'));
+      await pumpFrames(tester);
+      expect(creates, hasLength(2));
+      expect(creates.first.headers['Idempotency-Key'], isNotEmpty);
+      expect(creates.last.headers['Idempotency-Key'], creates.first.headers['Idempotency-Key']);
+      expect(jsonDecode(creates.last.body), {'field':'home_city','value':'Dublin','subject':'user'});
+      expect(find.text('Dublin'), findsOneWidget);
+      expect(controller.memories.length, localCount);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

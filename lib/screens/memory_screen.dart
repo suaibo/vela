@@ -6,6 +6,7 @@ import '../models/vela_models.dart';
 import '../state/vela_controller.dart';
 import '../theme/vela_theme.dart';
 import '../widgets/active_context_sheet.dart';
+import '../widgets/create_fact_dialog.dart';
 import '../widgets/personal_fact_sheet.dart';
 import '../widgets/specular_glass.dart';
 import '../widgets/tactile_button.dart';
@@ -242,6 +243,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
         final width = MediaQuery.sizeOf(context).width;
         final isDesktop = width >= 768;
 
+        final addCloud = _subTab == _MemorySubTab.facts && c.usesPersonalService;
         final storageLabel = c.usesPersonalService
             ? '云端同步'
             : (c.storageBackendLabel.contains('SQLite') ? '本地同步' : '本地存储');
@@ -304,8 +306,22 @@ class _MemoryScreenState extends State<MemoryScreen> {
                     const SizedBox(width: 6),
                     TactilePress(
                       key: const ValueKey<String>('memory_add_btn'),
-                      onTap: () => _openMemoryEditor(),
-                      semanticLabel: '新增记忆',
+                      onTap: () async {
+                        if (!addCloud) {
+                          _openMemoryEditor();
+                          return;
+                        }
+                        final saved = await showDialog<bool>(
+                          context: context,
+                          barrierDismissible: false,
+                          builder: (_) => CreateFactDialog(controller: c),
+                        );
+                        if (saved == true && mounted) {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        }
+                      },
+                      semanticLabel: addCloud ? '新增云端事实' : '新增本机记忆',
                       borderRadius: BorderRadius.circular(VelaRadius.pill),
                       child: Container(
                         width: 36,

@@ -347,6 +347,21 @@ class MemoryBackend {
     return PersonalFactPage(items: items, next: (next == null || next.isEmpty) ? null : next);
   }
 
+  Future<PersonalFact> createFact({
+    required String subject,
+    required String field,
+    required String value,
+    required String requestId,
+  }) async {
+    final response = await _send(
+      'POST', '/v1/facts', const Duration(seconds: 8),
+      headers: {'Idempotency-Key': requestId},
+      body: utf8.encode(jsonEncode({'subject': subject, 'field': field, 'value': value})),
+      okStatuses: const {200, 201},
+    );
+    return PersonalFact.fromJson(_json(response), etag: _header(response, 'etag'));
+  }
+
   Future<PersonalFact> getFact(String ref) async {
     final response = await _send(
       'GET',

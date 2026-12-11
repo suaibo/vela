@@ -1620,6 +1620,26 @@ class VelaController extends ChangeNotifier {
     return _memoryBackend.factHistory(ref, limit: limit, before: before);
   }
 
+  Future<void> createPersonalFact({
+    required String subject,
+    required String field,
+    required String value,
+    required String requestId,
+  }) async {
+    if (!_usesSharedVocab) throw StateError('当前未连接个人记忆服务。');
+    final backend = _memoryBackend;
+    final fact = await backend.createFact(
+      subject: subject, field: field, value: value, requestId: requestId,
+    );
+    if (_isDisposed || backend != _memoryBackend) return;
+    _personalFacts = [
+      if (!fact.isWithdrawn || _includeWithdrawnFacts) fact,
+      for (final row in _personalFacts)
+        if (row.key != fact.key) row,
+    ];
+    _safeNotify();
+  }
+
   Future<PersonalFact> patchPersonalFact(
     String ref, {
     required String? value,
