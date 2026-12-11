@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -1381,6 +1382,57 @@ void main() {
       }
       await controller.endSession();
     }, timeout: const Timeout(Duration(minutes: 2)));
+
+    test('one simulated hour waits for the current turn on twelve connection changes', () {
+      fakeAsync((time) {
+        final sockets = <_FakeWebSocketChannel>[];
+        final live = GeminiLiveService(channelFactory: (_) {
+          final socket = _FakeWebSocketChannel();
+          sockets.add(socket);
+          return socket;
+        });
+        unawaited(live.connect(settings: const AppSettings(), systemInstruction: 'Vela'));
+        time.flushMicrotasks();
+        int stale = 0;
+        for (var i = 0; i < 12; i++) {
+          final peer = sockets.last;
+          peer.emitServerFrame('{"setupComplete":{}}');
+          peer.emitServerFrame('{"sessionResumptionUpdate":{"resumable":true,"newHandle":"past-$i"}}');
+          time.flushMicrotasks();
+          time.elapse(const Duration(seconds: 298));
+          switch (i % 4) {
+            case 0:
+              live.sendTextTurn('今天又聊到灯塔了。');
+            case 1:
+              peer.emitServerFrame('{"serverContent":{"inputTranscription":{"text":"I put it off."}}}');
+            case 2:
+              peer.emitServerFrame('{"serverContent":{"outputTranscription":{"text":"What happened?"}}}');
+            case 3:
+              peer.emitServerFrame('{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm","data":"AAA="}}]}}}');
+          }
+          peer.emitServerFrame('{"goAway":{"timeLeft":"4s"}}');
+          time.elapse(const Duration(seconds: 1));
+          peer.emitServerFrame('{"serverContent":{"turnComplete":true}}');
+          peer.emitServerFrame('{"sessionResumptionUpdate":{"resumable":true,"newHandle":"current-$i"}}');
+          // The real transport bounds closing the old socket at one second.
+          time.elapse(const Duration(seconds: 1));
+          expect(sockets, hasLength(i + 2), reason: 'change $i');
+          final setup = jsonDecode(sockets.last.sentFrames.single)['setup'];
+          if (setup['sessionResumption']['handle'] != 'current-$i') stale++;
+          expect(setup['contextWindowCompression']['slidingWindow'], isEmpty);
+          expect(setup['systemInstruction']['parts'].single['text'], 'Vela');
+        }
+        expect(time.elapsed, const Duration(hours: 1));
+        unawaited(live.disconnect());
+        time.elapse(const Duration(seconds: 10));
+        unawaited(live.dispose());
+        time.flushMicrotasks();
+        expect(sockets, hasLength(13));
+        debugPrint('stale checkpoints: $stale/12');
+        expect(time.nonPeriodicTimerCount, 0);
+        expect(stale, 0);
+      });
+    });
 
     test('goAway deadline falls back to the last usable checkpoint', () async {
       final channels = <_FakeWebSocketChannel>[];

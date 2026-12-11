@@ -500,6 +500,18 @@ class GeminiLiveService {
 
   void _handleIncomingFrame(dynamic raw) {
     final parsedEvents = parseServerMessage(raw);
+    // A checkpoint only covers the turn known when it was issued. Retain its
+    // handle for a forced reconnect, but wait for a newer one on a graceful
+    // handoff. A resumption update in this same frame can mark it ready again.
+    if (_checkpointReady && parsedEvents.any((event) =>
+        event is GeminiLiveInputTranscriptEvent ||
+        event is GeminiLiveOutputTranscriptEvent ||
+        event is GeminiLiveAudioChunkEvent ||
+        event is GeminiLiveTextPartEvent ||
+        event is GeminiLiveToolEvent ||
+        event is GeminiLiveInterruptedEvent)) {
+      _checkpointReady = false;
+    }
     for (final event in parsedEvents) {
       if (event is GeminiLiveToolEvent) {
         for (final id in event.cancelled) {
@@ -564,6 +576,7 @@ class GeminiLiveService {
     _pendingTools.remove(id);
     if (_channel != channel || _manualDisconnect) return;
     try {
+      _checkpointReady = false;
       channel.sink.add(jsonEncode({'toolResponse': {'functionResponses': [
         {'id': id, 'name': name, 'response': result}
       ]}}));
@@ -668,6 +681,9 @@ class GeminiLiveService {
   /// Streams a 16kHz little-endian PCM16 microphone audio chunk to Gemini Live.
   void sendAudioChunk(Uint8List pcm16k) {
     if (pcm16k.isEmpty || _channel == null || !_setupComplete) return;
+    if (_checkpointReady && pcm16k.any((byte) => byte != 0)) {
+      _checkpointReady = false;
+    }
     final frame = <String, dynamic>{
       'realtimeInput': <String, dynamic>{
         'mediaChunks': <Map<String, dynamic>>[
@@ -689,6 +705,7 @@ class GeminiLiveService {
   void sendTextTurn(String text) {
     final trimmed = text.trim();
     if (trimmed.isEmpty || _channel == null || !_setupComplete) return;
+    _checkpointReady = false;
     final frame = <String, dynamic>{
       'clientContent': <String, dynamic>{
         'turns': <Map<String, dynamic>>[

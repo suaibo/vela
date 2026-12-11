@@ -1,5 +1,7 @@
 # Vela 后端推进记录
 
+**12 月 11 日 · 连续换线。** 参考 [Gemini 会话恢复](https://ai.google.dev/gemini-api/docs/live-session) 和 [fake_async](https://pub.dev/packages/fake_async)。有新输入输出或工具消息时不立即使用上一轮恢复点，保留旧标识供到期兜底。沿用已锁定测试依赖。对照 e73e5c2 与当前代码，固定一小时模拟时钟、12 次换线，交错文字输入、两端字幕和音频输出，每次都让新恢复点晚于 GoAway 到达 1 秒。提前使用旧标识从 12/12 降到 0/12，每条连接复核同一角色指令与上下文压缩。`flutter test --no-pub -j 1 test/core_services_test.dart test/live_transport_test.dart test/talk_reliability_ui_test.dart test/working_context_test.dart` 45 通过、7 跳过，需要临时服务的用例另跑。含换线到期兜底、真实回环连接、取回结尾及早期话题。测试的是协议和应用状态，不能证明真实模型人格、网络或整小时音频表现。
+
 ## 生产验收边界
 
 **2026-12-11 · 可进入两端联调，暂不具备正式发布条件。** 独立分支 `mint/backend-frontend-followups` 在 `d7ca891` 合入前端 `7b7642c`，本轮最终代码 `40cd7bd`。未改主工作区，未推送或部署。个人主机与 Gemini 均可按需启用的设计保持不变。以下证据对应不同层次，不相加计算通过率。
