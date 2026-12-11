@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../state/vela_controller.dart';
 import '../theme/vela_theme.dart';
@@ -32,9 +33,11 @@ class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
     required this.controller,
+    this.offerFirstRun = false,
   });
 
   final VelaController controller;
+  final bool offerFirstRun;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -42,6 +45,37 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _selectedIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.offerFirstRun && widget.controller.settings.apiKey.trim().isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _offerFirstRun());
+    }
+  }
+
+  Future<void> _offerFirstRun() async {
+    const seen = 'vela.firstRun.seen';
+    SharedPreferences? prefs;
+    try {
+      prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(seen) == true) return;
+    } catch (_) {
+      // A missing optional preference must not block startup.
+      return;
+    }
+    if (!mounted || _selectedIndex != 0 || widget.controller.isSessionActive ||
+        widget.controller.settings.apiKey.trim().isNotEmpty ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    await showEngineConfigSheet(context, widget.controller, forVoice: true, firstRun: true);
+    try {
+      await prefs.setBool(seen, true);
+    } catch (_) {
+      // Dismissal is still valid for this run.
+    }
+  }
   // The tabs already listen to the controller. A navigation change only
   // changes visibility and ticker activity, not the contents of every page.
   late List<Widget> _pages = _createPages();

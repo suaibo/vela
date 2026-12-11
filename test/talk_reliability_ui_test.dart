@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:record/record.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vela/main.dart';
 import 'package:vela/data/vela_storage.dart';
 import 'package:vela/models/vela_models.dart';
 import 'package:vela/screens/talk_screen.dart';
@@ -182,6 +184,36 @@ void main() {
     }
   }
 
+  testWidgets('first run explains voice and words once, and skip never starts a call', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final c = VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: _SilentPlayer()),
+    );
+    addTearDown(c.dispose);
+    await c.initialize();
+    Future<void> launch() async {
+      await tester.pumpWidget(VelaApp(controller: c, offerFirstRun: true));
+      await pumpFrames(tester, count: 9);
+    }
+    await launch();
+    expect(find.text('初次使用 Vela'), findsOneWidget);
+    expect(find.textContaining('What made you put it off?'), findsOneWidget);
+    expect(find.text('语音模型'), findsNothing);
+    expect(find.text('Gemini API Key'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('live_api_key')), 'discard-this-draft');
+    await tester.ensureVisible(find.text('跳过'));
+    await tester.tap(find.text('跳过'));
+    await pumpFrames(tester);
+    expect(c.isSessionActive, isFalse);
+    expect(c.settings.apiKey, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await launch();
+    expect(find.text('初次使用 Vela'), findsNothing);
+    expect(find.text('设置语音'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('voice entry opens Live setup instead of an unrecorded demo call', (tester) async {
     final c = VelaController(
       storage: InMemoryVelaStorage(),
@@ -202,6 +234,12 @@ void main() {
     expect(TickerMode.of(tester.element(stage)), isFalse);
     expect(find.text('设置语音'), findsWidgets);
     expect(find.text('测试文字接口'), findsNothing);
+    expect(find.text('语音模型'), findsNothing);
+    await tester.tap(find.text('主机与模型'));
+    await pumpFrames(tester);
+    expect(find.text('语音模型'), findsOneWidget);
+    await tester.tap(find.text('主机与模型'));
+    await pumpFrames(tester);
     expect(find.text('复盘与记忆模型'), findsNothing);
     final save = find.text('保存配置');
     await tester.ensureVisible(save);

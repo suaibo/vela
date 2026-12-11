@@ -10,7 +10,7 @@ import 'widgets/vela_voyage_marks.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const VelaApp());
+  runApp(const VelaApp(offerFirstRun: true));
 }
 
 /// Root Vela application hosting Nocturne Ceramic & Porcelain Editorial themes
@@ -19,10 +19,12 @@ class VelaApp extends StatefulWidget {
   const VelaApp({
     super.key,
     this.controller,
+    this.offerFirstRun = false,
   });
 
   /// Optional external controller for deterministic widget tests.
   final VelaController? controller;
+  final bool offerFirstRun;
 
   @override
   State<VelaApp> createState() => _VelaAppState();
@@ -82,7 +84,7 @@ class _VelaAppState extends State<VelaApp> {
       themeMode: _isDark ? ThemeMode.dark : ThemeMode.light,
       themeAnimationDuration: Duration.zero,
       home: _ready
-          ? HomeShell(controller: _controller)
+          ? HomeShell(controller: _controller, offerFirstRun: widget.offerFirstRun)
           : const _VelaHydrationView(),
     );
   }

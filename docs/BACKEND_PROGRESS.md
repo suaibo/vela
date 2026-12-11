@@ -14,6 +14,10 @@
 
 ### 本轮修改与复跑
 
+**12 月 11 日 · 首次使用。** 根据[首次使用指引](https://developer.apple.com/design/human-interface-guidelines/onboarding)和 [Flutter 偏好存储](https://docs.flutter.dev/cookbook/persistence/key-value)，复用应用内语音配置。首次打开且没有密钥时用 put off 举例说明词单和麦克风。直接粘贴密钥保存，或跳过用文字演示。主机和模型默认折叠，已有自定义配置时展开。偏好里只增加看过指引的布尔标志，跳过时丢弃草稿，无浏览器入口及新增依赖。
+
+`flutter analyze --no-pub` 与舞台脚本通过，`flutter test --no-pub -j 1 test/talk_reliability_ui_test.dart test/widget_test.dart` 11/11。验证首次出现、跳过不存草稿、重新启动不再出现、空密钥拦截、手动展开高级设置和保存后仍需点按通话。未代用户录入密钥。
+
 **12 月 11 日 · 设置语音弹出卡顿。** 35e3f3c 原包，V2307A 冷启动后留在文字演示首页 4.2 秒，在主按钮中心打开再关闭三次。用 `dumpsys SurfaceFlinger --latency` 只读 Vela 主 SurfaceView 的实际显示时间戳，采样至点按后 650 毫秒。三次最长相邻显示间隔 55.49、22.20、33.29 毫秒，图层报告刷新周期 11.11 毫秒。数字包含调度和背景变化，不能直接归因为 GPU。
 
 原面板打开时背景 TickerMode 仍然启用。按 [Flutter modal route](https://api.flutter.dev/flutter/widgets/ModalRoute/isCurrentOf.html)、[弹层动画](https://api.flutter.dev/flutter/material/showModalBottomSheet.html) 和 [重绘隔离](https://api.flutter.dev/flutter/widgets/RepaintBoundary-class.html) 处理。仅帆船订阅遮挡变化，沿用切页暂停 WebGL 的路径。面板跟随系统减少动画，正常入场 220 毫秒、退出 120 毫秒。新增断言验证打开暂停、返回恢复，旧版失败，新版通过。静态分析、舞台脚本和 `flutter test --no-pub -j 1 test/talk_reliability_ui_test.dart test/talk_v2_ui_test.dart test/ui_ux_accessibility_test.dart test/widget_test.dart` 23/23。真机与指引和首页一起复测，暂停后的静止区间不按漏帧统计。

@@ -997,6 +997,7 @@ Future<void> showEngineConfigSheet(
   BuildContext context,
   VelaController controller, {
   bool forVoice = false,
+  bool firstRun = false,
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
@@ -1007,15 +1008,16 @@ Future<void> showEngineConfigSheet(
     reverseDuration: VelaMotion.resolve(context, VelaMotion.fast),
   ),
   builder: (_) => RepaintBoundary(
-    child: _EngineConfigSheet(controller: controller, forVoice: forVoice),
+    child: _EngineConfigSheet(controller: controller, forVoice: forVoice, firstRun: firstRun),
   ),
 );
 
 class _EngineConfigSheet extends StatefulWidget {
-  const _EngineConfigSheet({required this.controller, required this.forVoice});
+  const _EngineConfigSheet({required this.controller, required this.forVoice, required this.firstRun});
 
   final VelaController controller;
   final bool forVoice;
+  final bool firstRun;
 
   @override
   State<_EngineConfigSheet> createState() => _EngineConfigSheetState();
@@ -1028,6 +1030,7 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
   late final TextEditingController _restModelCtrl;
   bool _obscureApiKey = true;
   late bool _demo;
+  late bool _advanced;
   bool _keyMissing = false;
   bool _testing = false;
   ConnectionTestResult? _testResult;
@@ -1038,6 +1041,8 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
     final s = widget.controller.settings;
     _apiKeyCtrl = TextEditingController(text: s.apiKey);
     _demo = !widget.forVoice && s.isDemoModeEffective;
+    _advanced = s.customHost.trim() != AppSettings.defaultHost ||
+        s.liveModel != AppSettings.defaultLiveModel || !s.useTls;
     _hostCtrl = TextEditingController(text: s.customHost);
     _liveModelCtrl = TextEditingController(text: s.liveModel);
     _restModelCtrl = TextEditingController(text: s.restModel);
@@ -1117,10 +1122,10 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
       builder: (context, _) {
         final s = widget.controller.settings;
         return _StudioSheetFrame(
-          title: widget.forVoice ? '设置语音' : '模型与 API',
-          subtitle: widget.forVoice
-              ? '语音通话需要 Gemini Live API 密钥。'
-              : '语音通话请选择 Gemini Live。',
+          title: widget.firstRun ? '初次使用 Vela' : (widget.forVoice ? '设置语音' : '模型与 API'),
+          subtitle: widget.firstRun
+              ? '想练的词放进词单。比如你选了 put off，聊到拖延时，Vela 可能会问 “What made you put it off?”'
+              : widget.forVoice ? null : '语音通话请选择 Gemini Live。',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1206,6 +1211,11 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
               ),
               const SizedBox(height: 14),
 
+              if (widget.firstRun) ...[
+                Text('粘贴密钥并保存，首次通话时允许使用麦克风。跳过可先试用文字演示。',
+                    style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(height: 16),
+              ],
               TextField(
                 key: const ValueKey('live_api_key'),
                 controller: _apiKeyCtrl,
@@ -1232,22 +1242,31 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _hostCtrl,
-                keyboardType: TextInputType.url,
-                decoration: const InputDecoration(
-                  labelText: 'API 主机地址',
-                  hintText: AppSettings.defaultHost,
+              if (widget.forVoice)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => setState(() => _advanced = !_advanced),
+                    icon: Icon(_advanced ? Icons.expand_less : Icons.expand_more),
+                    label: const Text('主机与模型'),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _liveModelCtrl,
-                decoration: const InputDecoration(
-                  labelText: '语音模型',
+              if (!widget.forVoice || _advanced) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _hostCtrl,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'API 主机地址',
+                    hintText: AppSettings.defaultHost,
+                  ),
                 ),
-              ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _liveModelCtrl,
+                  decoration: const InputDecoration(labelText: '语音模型'),
+                ),
+              ],
               if (!widget.forVoice) ...[
                 const SizedBox(height: 10),
                 TextField(
@@ -1311,6 +1330,16 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
               const SizedBox(height: 14),
               Row(
                 children: [
+                  if (widget.firstRun) ...[
+                    Expanded(
+                      child: VelaButton(
+                        label: '跳过',
+                        variant: VelaButtonVariant.secondary,
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
                   if (!widget.forVoice) ...[
                     Expanded(
                       child: VelaButton(
