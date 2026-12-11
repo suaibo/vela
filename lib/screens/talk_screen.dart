@@ -71,7 +71,7 @@ class _TalkScreenState extends State<TalkScreen> {
   }
 
   void _onControllerChanged() {
-    final turns = widget.controller.currentTranscript.length;
+    final turns = widget.controller.transcriptLength;
     if (turns != _lastTurnCount) {
       _lastTurnCount = turns;
       if (_showTranscript && _transcriptScroll.hasClients) {
@@ -351,12 +351,8 @@ class _TalkScreenState extends State<TalkScreen> {
         final isDesktop = width >= 768;
         final isActive = c.isSessionActive;
 
-        final latestTurn = c.currentTranscript.isNotEmpty
-            ? c.currentTranscript.last
-            : null;
-        final prevTurn = c.currentTranscript.length >= 2
-            ? c.currentTranscript[c.currentTranscript.length - 2]
-            : null;
+        final latestTurn = c.latestTranscriptTurn;
+        final prevTurn = c.previousTranscriptTurn;
 
         final saving = c.isFinalizingSession;
         final showScenarioStrip = !saving && (!isActive || c.isTextInputMode);
@@ -1196,14 +1192,14 @@ class _TalkScreenState extends State<TalkScreen> {
                   semanticLabel: 'Replay voice',
                   onTap: () => c.replayMessageVoice(latestTurn.text),
                 ),
-              if (c.currentTranscript.isNotEmpty)
+              if (c.transcriptLength > 0)
                 _InlineToolChip(
                   icon: _showTranscript
                       ? PhosphorIconsRegular.caretUp
                       : PhosphorIconsRegular.caretDown,
                   label: _showTranscript
                       ? '收起记录'
-                      : '${c.currentTranscript.length} 条记录',
+                      : '${c.transcriptLength} 条记录',
                   active: _showTranscript,
                   semanticLabel: _showTranscript ? '收起对话记录' : '展开对话记录',
                   onTap: () =>

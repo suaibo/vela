@@ -22,8 +22,11 @@ import 'package:vela/widgets/session_reflection_sheet.dart';
 class SilentPlayer implements VelaPcmPlayer {
   @override
   Future<void> dispose() async {}
+  final samples = <int>[];
   @override
-  Future<void> enqueuePcm24k(Uint8List data) async {}
+  Future<void> enqueuePcm24k(Uint8List data) async {
+    if (data.length >= 2) samples.add(data[0] + 256 * data[1]);
+  }
   @override
   Future<void> flush() async {}
   @override
@@ -113,6 +116,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   Future<VelaController> open({
     AudioRecorder? recorder,
+    LocalLive? transport,
+    SilentPlayer? player,
     VelaStorage? storage,
     Map<String, dynamic>? committedReceipt,
     Future<void>? saveGate,
@@ -120,8 +125,8 @@ void main() {
   }) async {
     final c = VelaController(
       storage: storage ?? InMemoryVelaStorage(),
-      liveService: LocalLive(),
-      audioEngine: VelaAudioEngine(player: SilentPlayer(), recorder: recorder),
+      liveService: transport ?? LocalLive(),
+      audioEngine: VelaAudioEngine(player: player ?? SilentPlayer(), recorder: recorder),
       memoryBackend: MemoryBackend(
         baseUrl: 'http://localhost',
         token: 'test',
@@ -160,6 +165,68 @@ void main() {
     await c.updateSettings(c.settings.copyWith(apiKey: 'synthetic', preferDemoMode: false));
     return c;
   }
+
+  test('continuous audio notifies once per speaking run and preserves PCM order', () async {
+    final live = LocalLive();
+    final player = SilentPlayer();
+    final c = await open(saves: [], transport: live, player: player);
+    addTearDown(c.dispose);
+    await c.startSession(voiceEnabled: false, playGreeting: false);
+    var notifications = 0;
+    void onNotify() => notifications++;
+    c.addListener(onNotify);
+    void chunk(int i) => live.frames.add(GeminiLiveAudioChunkEvent(
+          pcmBytes: Uint8List.fromList([i & 255, i >> 8]),
+          mimeType: 'audio/pcm;rate=24000',
+        ));
+
+    for (var i = 0; i < 300; i++) {
+      chunk(i);
+    }
+    expect(player.samples, List.generate(300, (i) => i));
+    expect(c.orbState, OrbState.speaking);
+    expect(notifications, 1);
+    live.frames.add(const GeminiLiveTurnCompleteEvent());
+    expect(c.orbState, OrbState.listening);
+    notifications = 0;
+    chunk(300);
+    chunk(301);
+    expect(notifications, 1);
+    expect(player.samples.last, 301);
+    live.frames.add(const GeminiLiveInterruptedEvent());
+    expect(c.orbState, OrbState.listening);
+    await c.toggleSpeakerMute();
+    notifications = 0;
+    chunk(302);
+    chunk(303);
+    expect(c.orbState, OrbState.speaking);
+    expect(notifications, 1);
+    expect(player.samples.length, 302);
+    c.removeListener(onNotify);
+    await c.endSession();
+  });
+
+  test('compact captions stay current and older snapshots remain stable', () async {
+    final live = LocalLive();
+    final c = await open(saves: [], transport: live);
+    addTearDown(c.dispose);
+    await c.startSession(voiceEnabled: false, playGreeting: false);
+    expect(c.latestTranscriptTurn, isNull);
+    expect(c.previousTranscriptTurn, isNull);
+    live.frames.add(const GeminiLiveInputTranscriptEvent('我拖到'));
+    final original = c.currentTranscript;
+    expect(c.previousTranscriptTurn, isNull);
+    live.frames.add(const GeminiLiveOutputTranscriptEvent('What made you'));
+    live.frames.add(const GeminiLiveInputTranscriptEvent('我拖到最后一天'));
+    live.frames.add(const GeminiLiveOutputTranscriptEvent('What made you put it off?'));
+    expect(c.transcriptLength, 2);
+    expect(c.latestTranscriptTurn?.text, 'What made you put it off?');
+    expect(c.previousTranscriptTurn?.text, '我拖到最后一天');
+    expect(original.single.text, '我拖到');
+    live.frames.add(const GeminiLiveTurnCompleteEvent());
+    expect(c.latestTranscriptTurn?.isStreaming, isFalse);
+    await c.endSession();
+  });
 
   test('resume only with the issuing account and endpoint after restart', () async {
     final storage = InMemoryVelaStorage();

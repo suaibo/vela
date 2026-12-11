@@ -215,6 +215,11 @@ class VelaController extends ChangeNotifier {
   String? get lastError => _lastError;
   String? get settingsError => _settingsError;
   DemoScenario get activeDemoScenario => _activeDemoScenario;
+  int get transcriptLength => _currentTranscript.length;
+  TranscriptTurn? get latestTranscriptTurn => _currentTranscript.lastOrNull;
+  TranscriptTurn? get previousTranscriptTurn => _currentTranscript.length < 2
+      ? null
+      : _currentTranscript[_currentTranscript.length - 2];
   List<TranscriptTurn> get currentTranscript =>
       List<TranscriptTurn>.unmodifiable(_currentTranscript);
 
@@ -696,11 +701,13 @@ class VelaController extends ChangeNotifier {
         _safeNotify();
 
       case GeminiLiveAudioChunkEvent():
+        final startedSpeaking = _orbState != OrbState.speaking;
         _orbState = OrbState.speaking;
         if (!_isSpeakerMuted) {
           unawaited(_audioEngine.playOutputPcm24k(event.pcmBytes));
         }
-        _safeNotify();
+        // The audio engine streams amplitude separately from page state.
+        if (startedSpeaking) _safeNotify();
 
       case GeminiLiveInputTranscriptEvent():
         _appendStreamingTurn(isUser: true, delta: event.text);
