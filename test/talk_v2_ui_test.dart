@@ -124,7 +124,7 @@ void main() {
         );
         expect(stageFinder, findsOneWidget);
         final idleStageRect = tester.getRect(stageFinder);
-        expect(find.text('本地演示'), findsOneWidget);
+        expect(find.text('文字演示'), findsOneWidget);
         expect(find.text('How did your exam go?'), findsOneWidget);
         expect(find.textContaining('不用准备稿子'), findsNothing);
         expect(idleStageRect.height, closeTo(248.0, 0.5));
@@ -164,9 +164,14 @@ void main() {
         expect(tester.takeException(), isNull);
 
         // 4. Start session -> stage stays constant 248px & mobile bottom nav auto-hides
-        final ctaFinder = find.byKey(const ValueKey<String>('talk_primary_cta'));
+        final ctaFinder = find.byKey(const ValueKey<String>('talk_keyboard_toggle'));
         await tester.ensureVisible(ctaFinder);
         await tester.tap(ctaFinder);
+        await pumpFrames(tester, count: 6);
+        expect(controller.isSessionActive, isFalse);
+        final quickStarter = find.byKey(const ValueKey<String>('quick_starter_0'));
+        await tester.ensureVisible(quickStarter);
+        await tester.tap(quickStarter);
         await pumpFrames(tester, count: 6);
         expect(controller.isSessionActive, isTrue);
         expect(
@@ -179,11 +184,7 @@ void main() {
         );
         expect(tester.takeException(), isNull);
 
-        // 5. Send a quick starter turn and end session -> reflection sheet -> bottom nav restores
-        final quickStarter = find.byKey(const ValueKey<String>('quick_starter_0'));
-        await tester.ensureVisible(quickStarter);
-        await tester.tap(quickStarter);
-        await pumpFrames(tester, count: 6);
+        // 5. End the text session and check navigation returns.
         expect(controller.currentTranscript.length, greaterThanOrEqualTo(2));
 
         await tester.ensureVisible(find.text('结束并复盘'));

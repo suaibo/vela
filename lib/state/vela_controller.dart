@@ -104,6 +104,7 @@ class VelaController extends ChangeNotifier {
   bool _isDisposed = false;
   bool _isSessionActive = false;
   bool _isMicMuted = false;
+  String? _micIssue;
   bool _isSpeakerMuted = false;
   bool _isTextInputMode = false;
   bool _isFinalizingSession = false;
@@ -167,6 +168,10 @@ class VelaController extends ChangeNotifier {
   bool get isInitialized => _isInitialized;
   bool get isSessionActive => _isSessionActive;
   bool get isMicMuted => _isMicMuted;
+  String? get micIssue => _micIssue;
+  bool get isMicReady =>
+      _isSessionActive && !isDemoMode && !_isTextInputMode &&
+      !_isMicMuted && _audioEngine.isRecording && _liveService.isSetupComplete;
   bool get isSpeakerMuted => _isSpeakerMuted;
   bool get isTextInputMode => _isTextInputMode;
   bool get isFinalizingSession => _isFinalizingSession;
@@ -441,6 +446,8 @@ class VelaController extends ChangeNotifier {
     _trackedProgressSecondsInSession = 0;
     _isSessionActive = true;
     _isMicMuted = false;
+    _micIssue = null;
+    _audioEngine.setMuted(false);
     _orbState = OrbState.connecting;
     _audioAmplitude = 0.0;
     _safeNotify();
@@ -623,21 +630,30 @@ class VelaController extends ChangeNotifier {
     final request = ++_micRequest;
     bool current() => request == _micRequest && !_isDisposed && _isSessionActive &&
         _closingSession == null && !_isTextInputMode;
-    await _micSub?.cancel();
-    if (!current()) return;
-    final started = await _audioEngine.startMicrophone();
-    if (!current()) return;
-    if (!started) {
-      _connectionBanner = '麦克风未授权，已切换至文字输入通道（可随时重新开启）';
-      _isTextInputMode = true;
-      _safeNotify();
-      return;
+    void unavailable() {
+      if (!current()) return;
+      _micIssue = _audioEngine.permissionDenied
+          ? '未获麦克风权限。请在系统设置中允许 Vela 录音。'
+          : '麦克风不可用，请检查设备后重试。';
+      unawaited(setTextInputMode(true));
     }
+    _micIssue = null;
+    final previous = _micSub;
+    _micSub = null;
+    await previous?.cancel();
+    if (!current()) return;
     _micSub = _audioEngine.micPcmStream.listen((pcm16k) {
       if (current() && !_isMicMuted && !isDemoMode) {
         _liveService.sendAudioChunk(pcm16k);
       }
-    });
+    }, onError: (_) => unavailable());
+    final started = await _audioEngine.startMicrophone();
+    if (!current()) return;
+    if (!started) {
+      unavailable();
+      return;
+    }
+    _safeNotify();
   }
 
   void _handleLiveEvent(GeminiLiveEvent event) {
@@ -1134,8 +1150,15 @@ class VelaController extends ChangeNotifier {
     _isTextInputMode = enabled;
     if (enabled) {
       _micRequest++;
-      await _audioEngine.stopMicrophone();
+      final stopped = _audioEngine.stopMicrophone();
+      final previous = _micSub;
+      _micSub = null;
+      _safeNotify();
+      await previous?.cancel();
+      await stopped;
     } else if (_isSessionActive && !isDemoMode) {
+      _isMicMuted = false;
+      _audioEngine.setMuted(false);
       await _attachMicrophoneToLive();
     }
     _safeNotify();
@@ -1201,6 +1224,8 @@ class VelaController extends ChangeNotifier {
     _orbState = OrbState.idle;
     _audioAmplitude = 0.0;
     _connectionBanner = null;
+    _micIssue = null;
+    _isTextInputMode = false;
     _isFinalizingSession = userTurns.isNotEmpty;
     _safeNotify();
 

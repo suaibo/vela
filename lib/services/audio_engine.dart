@@ -39,6 +39,7 @@ class VelaAudioEngine {
   StreamSubscription<double>? _playerAmpSub;
 
   bool _isRecording = false;
+  bool _permissionDenied = false;
   int _micGeneration = 0;
   Future<void> _recorderIdle = Future<void>.value();
   bool _isMuted = false;
@@ -48,6 +49,7 @@ class VelaAudioEngine {
   Stream<Uint8List> get micPcmStream => _micPcmController.stream;
   Stream<double> get amplitudeStream => _amplitudeController.stream;
   bool get isRecording => _isRecording;
+  bool get permissionDenied => _permissionDenied;
   bool get isMuted => _isMuted;
 
   /// Unlocks audio playback (must be called during a user interaction on Web).
@@ -80,10 +82,15 @@ class VelaAudioEngine {
     if (_isRecording) return true;
 
     final generation = _micGeneration;
+    _permissionDenied = false;
     try {
       final recorder = _recorder ??= AudioRecorder();
       final permitted = await recorder.hasPermission();
-      if (!permitted || generation != _micGeneration) return false;
+      if (generation != _micGeneration) return false;
+      if (!permitted) {
+        _permissionDenied = true;
+        return false;
+      }
       return await _withRecorder(() async {
         if (generation != _micGeneration) return false;
         if (_isRecording) return true;
@@ -102,6 +109,11 @@ class VelaAudioEngine {
           return false; // Queued stop owns cleanup.
         }
         _isRecording = true;
+        void captureEnded() {
+          if (generation != _micGeneration || !_isRecording || _disposed) return;
+          _isRecording = false;
+          _micPcmController.addError(StateError('Microphone stream stopped'));
+        }
 
         _micSub = stream.listen(
           (Uint8List chunk) {
@@ -118,12 +130,9 @@ class VelaAudioEngine {
               _amplitudeController.add(_smoothedMicAmp);
             }
           },
-          onError: (_) {
-            _isRecording = false;
-          },
-          onDone: () {
-            _isRecording = false;
-          },
+          onError: (_) => captureEnded(),
+          onDone: captureEnded,
+          cancelOnError: true,
         );
         return true;
       });

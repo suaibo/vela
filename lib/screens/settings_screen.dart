@@ -202,12 +202,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _openEngineConfigSheet(VelaController c) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _EngineConfigSheet(controller: c),
-    );
+    showEngineConfigSheet(context, c);
   }
 
   Future<void> _confirmResetSeed(VelaController c) async {
@@ -998,10 +993,22 @@ class _VoiceWarmthSheetState extends State<_VoiceWarmthSheet> {
   }
 }
 
+Future<void> showEngineConfigSheet(
+  BuildContext context,
+  VelaController controller, {
+  bool forVoice = false,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  backgroundColor: Colors.transparent,
+  builder: (_) => _EngineConfigSheet(controller: controller, forVoice: forVoice),
+);
+
 class _EngineConfigSheet extends StatefulWidget {
-  const _EngineConfigSheet({required this.controller});
+  const _EngineConfigSheet({required this.controller, required this.forVoice});
 
   final VelaController controller;
+  final bool forVoice;
 
   @override
   State<_EngineConfigSheet> createState() => _EngineConfigSheetState();
@@ -1013,6 +1020,8 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
   late final TextEditingController _liveModelCtrl;
   late final TextEditingController _restModelCtrl;
   bool _obscureApiKey = true;
+  late bool _demo;
+  bool _keyMissing = false;
   bool _testing = false;
   ConnectionTestResult? _testResult;
 
@@ -1026,6 +1035,7 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
     super.initState();
     final s = widget.controller.settings;
     _apiKeyCtrl = TextEditingController(text: s.apiKey);
+    _demo = !widget.forVoice && s.isDemoModeEffective;
     _hostCtrl = TextEditingController(text: s.customHost);
     _liveModelCtrl = TextEditingController(text: s.liveModel);
     _restModelCtrl = TextEditingController(text: s.restModel);
@@ -1043,6 +1053,7 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
   AppSettings _draft() {
     final s = widget.controller.settings;
     return s.copyWith(
+      preferDemoMode: _demo,
       apiKey: _apiKeyCtrl.text.trim(),
       customHost: _hostCtrl.text.trim().isEmpty
           ? AppSettings.defaultHost
@@ -1057,6 +1068,10 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
   }
 
   Future<void> _save({bool closeAfter = true}) async {
+    if (!_demo && _apiKeyCtrl.text.trim().isEmpty) {
+      setState(() => _keyMissing = true);
+      return;
+    }
     final saved = await widget.controller.updateSettings(_draft());
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -1074,8 +1089,10 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
 
   Future<void> _testConnection() async {
     final draft = _draft();
-    final saved = await widget.controller.updateSettings(draft);
-    if (!mounted || !saved) return;
+    if (draft.apiKey.isEmpty) {
+      setState(() => _keyMissing = true);
+      return;
+    }
     setState(() {
       _testing = true;
       _testResult = null;
@@ -1098,13 +1115,14 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
       builder: (context, _) {
         final s = widget.controller.settings;
         return _StudioSheetFrame(
-          title: '模型与 API',
-          subtitle: '没有 API 密钥时使用本地演示。',
+          title: widget.forVoice ? '设置语音' : '模型与 API',
+          subtitle: widget.forVoice
+              ? '语音通话需要 Gemini Live API 密钥。'
+              : '本地演示仅支持打字。语音通话需选择 Gemini Live。',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Mode Toggle Row
-              Container(
+              if (!widget.forVoice) Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
                   color: p.surface2,
@@ -1115,19 +1133,20 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
                   children: [
                     Expanded(
                       child: TactilePress(
-                        onTap: () => widget.controller.updateSettings(
-                          s.copyWith(preferDemoMode: true),
-                        ),
+                        onTap: () => setState(() {
+                          _demo = true;
+                          _keyMissing = false;
+                        }),
                         borderRadius: BorderRadius.circular(9),
                         child: Container(
                           height: 36,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: s.preferDemoMode
+                            color: _demo
                                 ? p.surface1
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(9),
-                            border: s.preferDemoMode
+                            border: _demo
                                 ? Border.all(color: p.borderSubtle)
                                 : null,
                           ),
@@ -1136,10 +1155,10 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
                             style: TextStyle(
                               fontFamily: VelaFonts.sans,
                               fontSize: 12.5,
-                              fontWeight: s.preferDemoMode
+                              fontWeight: _demo
                                   ? FontWeight.w600
                                   : FontWeight.w500,
-                              color: s.preferDemoMode
+                              color: _demo
                                   ? p.inkPrimary
                                   : p.inkSecondary,
                             ),
@@ -1150,19 +1169,17 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
                     const SizedBox(width: 4),
                     Expanded(
                       child: TactilePress(
-                        onTap: () => widget.controller.updateSettings(
-                          s.copyWith(preferDemoMode: false),
-                        ),
+                        onTap: () => setState(() => _demo = false),
                         borderRadius: BorderRadius.circular(9),
                         child: Container(
                           height: 36,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: !s.preferDemoMode
+                            color: !_demo
                                 ? p.surface1
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(9),
-                            border: !s.preferDemoMode
+                            border: !_demo
                                 ? Border.all(color: p.borderSubtle)
                                 : null,
                           ),
@@ -1171,10 +1188,10 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
                             style: TextStyle(
                               fontFamily: VelaFonts.sans,
                               fontSize: 12.5,
-                              fontWeight: !s.preferDemoMode
+                              fontWeight: !_demo
                                   ? FontWeight.w600
                                   : FontWeight.w500,
-                              color: !s.preferDemoMode
+                              color: !_demo
                                   ? p.inkPrimary
                                   : p.inkSecondary,
                             ),
@@ -1188,12 +1205,17 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
               const SizedBox(height: 14),
 
               TextField(
+                key: const ValueKey('live_api_key'),
                 controller: _apiKeyCtrl,
+                onChanged: (_) {
+                  if (_keyMissing) setState(() => _keyMissing = false);
+                },
                 obscureText: _obscureApiKey,
                 autocorrect: false,
                 enableSuggestions: false,
                 decoration: InputDecoration(
                   labelText: 'Gemini API Key',
+                  errorText: _keyMissing ? '请输入 Gemini API 密钥' : null,
                   hintText: 'AIzaSy…',
                   suffixIcon: IconButton(
                     tooltip: _obscureApiKey ? '显示密钥' : '隐藏密钥',
@@ -1312,7 +1334,7 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
                 children: [
                   Expanded(
                     child: VelaButton(
-                      label: '测试连接',
+                      label: '测试文字接口',
                       variant: VelaButtonVariant.secondary,
                       loading: _testing,
                       onPressed: _testing ? null : _testConnection,

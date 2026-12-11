@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:record/record.dart';
 import 'package:vela/data/vela_storage.dart';
 import 'package:vela/models/vela_models.dart';
 import 'package:vela/screens/talk_screen.dart';
@@ -27,6 +29,43 @@ class _SilentPlayer implements VelaPcmPlayer {
   Future<void> unlock() async {}
   @override
   Stream<double> get outputAmplitudeStream => const Stream.empty();
+}
+
+class _TestMic implements AudioRecorder {
+  bool allowed = false;
+  bool active = false;
+  final samples = StreamController<Uint8List>.broadcast();
+
+  @override
+  Future<bool> hasPermission({bool request = true}) async => allowed;
+
+  @override
+  Future<Stream<Uint8List>> startStream(RecordConfig config) async {
+    active = true;
+    return samples.stream;
+  }
+
+  @override
+  Future<bool> isRecording() async => active;
+
+  @override
+  Future<String?> stop() async {
+    active = false;
+    return null;
+  }
+
+  @override
+  Future<void> dispose() => samples.close();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CapturingPlayer extends _SilentPlayer {
+  final chunks = <Uint8List>[];
+
+  @override
+  Future<void> enqueuePcm24k(dynamic data) async => chunks.add(data as Uint8List);
 }
 
 class _FakeSupportedSpeechSynthesizer implements VelaSpeechSynthesizer {
@@ -141,6 +180,126 @@ void main() {
       await tester.pump(const Duration(milliseconds: 60));
     }
   }
+
+  testWidgets('voice entry opens Live setup instead of an unrecorded demo call', (tester) async {
+    final c = VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: _SilentPlayer()),
+    );
+    await c.initialize();
+    addTearDown(c.dispose);
+    await tester.pumpWidget(MaterialApp(
+      theme: VelaTheme.dark(),
+      home: Scaffold(body: TalkScreen(controller: c)),
+    ));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('talk_primary_cta')));
+    await pumpFrames(tester);
+    expect(c.isSessionActive, isFalse);
+    expect(find.text('Gemini API Key'), findsOneWidget);
+    expect(find.text('设置语音'), findsWidgets);
+    final save = find.text('保存配置');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await pumpFrames(tester);
+    expect(find.text('请输入 Gemini API 密钥'), findsOneWidget);
+    expect(c.isDemoMode, isTrue);
+    final field = find.byKey(const ValueKey('live_api_key'));
+    await tester.ensureVisible(field);
+    await tester.enterText(field, 'synthetic-test');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await pumpFrames(tester);
+    expect(c.isDemoMode, isFalse);
+    expect(c.isSessionActive, isFalse);
+    expect(find.text('开始说话'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('voice entry shows a denied mic, retries, and sends and plays audio', (tester) async {
+    final recorder = _TestMic();
+    final output = _CapturingPlayer();
+    final socket = _FakeWebSocketChannel(onSend: (data, ch) {
+      final message = jsonDecode(data as String);
+      if (message['setup'] != null) {
+        ch.emitServerFrame('{"setupComplete":{}}');
+      } else if (message['realtimeInput'] != null) {
+        ch.emitServerFrame('{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"AQIDBA=="}}]},"turnComplete":true}}');
+      }
+    });
+    final c = VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: output, recorder: recorder),
+      liveService: GeminiLiveService(channelFactory: (_) => socket),
+    );
+    await c.initialize();
+    await c.updateSettings(c.settings.copyWith(apiKey: 'synthetic-test', preferDemoMode: false));
+    await tester.pumpWidget(MaterialApp(
+      theme: VelaTheme.dark(),
+      home: Scaffold(body: TalkScreen(controller: c)),
+    ));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('talk_primary_cta')));
+    await pumpFrames(tester);
+    expect(c.isTextInputMode, isTrue);
+    expect(find.textContaining('麦克风权限'), findsOneWidget);
+    expect(find.text('在听'), findsNothing);
+    expect(recorder.active, isFalse);
+    recorder.allowed = true;
+    await tester.tap(find.text('重试麦克风'));
+    await pumpFrames(tester);
+    expect(c.isTextInputMode, isFalse);
+    expect(recorder.active, isTrue);
+    expect(find.textContaining('麦克风权限'), findsNothing);
+    recorder.samples.add(Uint8List.fromList([1, 2, 3, 4]));
+    await pumpFrames(tester);
+    expect(socket.sentFrames.last, contains('audio/pcm;rate=16000'));
+    expect(output.chunks.single, [1, 2, 3, 4]);
+    recorder.samples.addError(StateError('lost recording device'));
+    await pumpFrames(tester);
+    expect(find.text('重试麦克风'), findsOneWidget);
+    expect(c.isTextInputMode, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    c.dispose();
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  test('muting and hanging up does not silence the next Live call', () async {
+    final recorder = _TestMic()..allowed = true;
+    final sockets = <_FakeWebSocketChannel>[];
+    final c = VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: _SilentPlayer(), recorder: recorder),
+      liveService: GeminiLiveService(channelFactory: (_) {
+        final socket = _FakeWebSocketChannel(onSend: (data, ch) {
+          if (jsonDecode(data as String)['setup'] != null) {
+            ch.emitServerFrame('{"setupComplete":{}}');
+          }
+        });
+        sockets.add(socket);
+        return socket;
+      }),
+    );
+    await c.initialize();
+    addTearDown(c.dispose);
+    await c.updateSettings(c.settings.copyWith(apiKey: 'synthetic-test', preferDemoMode: false));
+    for (var call = 0; call < 2; call++) {
+      await c.startSession();
+      await Future<void>.delayed(Duration.zero);
+      expect(recorder.active, isTrue);
+      expect(c.isMicReady, isTrue);
+      recorder.samples.add(Uint8List.fromList([1, 2, 3, 4]));
+      await Future<void>.delayed(Duration.zero);
+      expect(sockets[call].sentFrames.last, contains('audio/pcm;rate=16000'));
+      c.toggleMute();
+      final sent = sockets[call].sentFrames.length;
+      recorder.samples.add(Uint8List.fromList([1, 2, 3, 4]));
+      await Future<void>.delayed(Duration.zero);
+      expect(sockets[call].sentFrames, hasLength(sent));
+      await c.endSession().timeout(const Duration(seconds: 3));
+      expect(recorder.active, isFalse);
+    }
+  });
 
   test(
     'GeminiLiveService clears stale resumption handle after repeated pre-setup failures and connects fresh',

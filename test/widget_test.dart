@@ -86,7 +86,9 @@ void main() {
         await tester.pumpWidget(VelaApp(controller: controller));
         await pumpFrames(tester, count: 6);
         expectNoException(tester);
-        expect(find.text('开始说话'), findsOneWidget);
+        expect(find.text('设置语音'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('talk_keyboard_toggle')));
+        await pumpFrames(tester);
 
         // Regression Check #3B: Quick starter prompt pills render complete text
         // without ellipsis truncation.
@@ -106,9 +108,7 @@ void main() {
         }
 
         // 1. Start Demo Talk session and send an active-vocabulary utterance
-        await tester.tap(find.text('开始说话'));
-        await pumpFrames(tester, count: 5);
-        expect(controller.isSessionActive, isTrue);
+        expect(controller.isSessionActive, isFalse);
         expectNoException(tester);
 
         final composerFinder = find.byKey(
@@ -133,7 +133,10 @@ void main() {
         await pumpFrames(tester, count: 5);
 
         expectNoException(tester);
-        expect(controller.currentTranscript.length, greaterThanOrEqualTo(3));
+        expect(controller.isSessionActive, isTrue);
+        expect(controller.currentTranscript.length, greaterThanOrEqualTo(2));
+        expect(find.byKey(const ValueKey('talk_speaker_toggle')), findsNothing);
+        expect(find.byTooltip('静音麦克风'), findsNothing);
         expect(
           controller.vocab
               .firstWhere((v) => v.word == 'procrastinate')
@@ -154,6 +157,7 @@ void main() {
         expect(toastRect.top, greaterThanOrEqualTo(64.0));
 
         // 2. End session -> opens Session Reflection Sheet cleanly
+        await tester.ensureVisible(find.text('结束并复盘'));
         await tester.tap(find.text('结束并复盘'));
         await pumpFrames(tester, count: 6);
         expectNoException(tester);

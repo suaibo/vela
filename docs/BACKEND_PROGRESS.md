@@ -14,6 +14,12 @@
 
 ### 本轮修改与复跑
 
+**12 月 11 日 · Android 语音入口。** V2307A 安装的是 16:07 的 debug 包，摘要与电脑旧 APK 一致。真机可见旧场景、旧引导和「Studio Demo」。系统显示 RECORD_AUDIO 未授权。该演示走本地文本脚本，原生端无语音合成，不会启动麦克风。旧入口却显示「开始说话」，另有 Live 录音失败时只填写未显示的状态字段。组件基线两例均复现，分别误入通话、找不到授权提示。
+
+按 [Android 权限降级](https://developer.android.com/training/permissions/requesting) 和 [Gemini Live 音频格式](https://ai.google.dev/gemini-api/docs/live-guide) 调整。帆船和主按钮在演示模式打开语音配置，密钥必填，保存后再点开始。键盘可直接打字。文字接口的测试结果不能证明语音已连通。采集和 Live 均就绪后才提示可以说话。权限被拒、采集启动失败或中途断流时提供文字输入和重试。重拨同步清除上通的麦克风静音。未替用户授权、改模式或发起真实通话。
+
+`flutter analyze --no-pub` 及舞台脚本通过。`flutter test --no-pub -j 1 test/talk_reliability_ui_test.dart test/widget_test.dart test/talk_v2_ui_test.dart backend/eval/call_release_test.dart` 28/28。前两例已通过，模拟 16 kHz 输入和 24 kHz 回包到播放器，另用异步单测覆盖静音、挂断、重拨及第二通重新发送数据。未验证外放音质、真实识别及模型响应。
+
 **12 月 11 日 · 文案精简与最终真机对照。** 参考 [Anthropic ux-copy](https://github.com/anthropics/knowledge-work-plugins/blob/main/design/skills/ux-copy/SKILL.md) 核对按钮、空状态和失败后的操作，用 [kjmagnan1s/anti-slop](https://github.com/kjmagnan1s/anti-slop/blob/main/SKILL.md) 排查重复解释、夸张承诺和套话。按中文口语改写，未引入运行依赖。
 
 - 首页只留一句开场，演示标明「本地演示」。移除五个场景的中文引导和三个菜单副标题，八段合计 160 字符。五条内置记忆的标题和正文含标点从 313 缩至 102 字符，仅初始化或主动恢复示例时使用。保留帆船、主题、色板和四页导航。

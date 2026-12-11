@@ -17,6 +17,7 @@ import '../widgets/specular_glass.dart';
 import '../widgets/tactile_button.dart';
 import '../widgets/vela_sailboat_stage.dart';
 import '../widgets/vocab_detail_sheet.dart';
+import 'settings_screen.dart' show showEngineConfigSheet;
 
 /// Hero page — Vela Talk Studio (V2 Editorial & Sculptural Craft).
 /// Anchors the sculptural sailboat + real-time optical translucent mirror-river,
@@ -104,10 +105,12 @@ class _TalkScreenState extends State<TalkScreen> {
   }
 
   String _rulerStatusLabel(VelaController c) {
+    if (c.isDemoMode) return '文字演示';
+    if (c.isTextInputMode) return '打字中';
     return switch (c.orbState) {
       OrbState.idle => '',
       OrbState.connecting => '正在连接…',
-      OrbState.listening => c.isMicMuted ? '麦克风已静音' : '在听',
+      OrbState.listening => c.isMicMuted ? '麦克风已静音' : (c.isMicReady ? '在听' : '正在开启麦克风…'),
       OrbState.thinking => '正在想…',
       OrbState.speaking => '${c.settings.companionName} 在说话',
       OrbState.reconnecting => '正在重连 · 第 ${c.reconnectCount} 次',
@@ -145,9 +148,18 @@ class _TalkScreenState extends State<TalkScreen> {
     final c = widget.controller;
     if (c.isFinalizingSession) return;
     if (!c.isSessionActive) {
+      if (c.isDemoMode) {
+        await showEngineConfigSheet(context, c, forVoice: true);
+        return;
+      }
+      if (c.isTextInputMode) await c.setTextInputMode(false);
       await c.startSession();
     } else if (c.orbState == OrbState.speaking) {
       await c.interruptSpeaking();
+    } else if (c.isDemoMode) {
+      return;
+    } else if (c.isTextInputMode) {
+      await c.setTextInputMode(false);
     } else {
       c.toggleMute();
     }
@@ -368,6 +380,14 @@ class _TalkScreenState extends State<TalkScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             _buildTopBar(context, c, p, isActive),
+                            if (c.micIssue != null) ...[
+                              const SizedBox(height: 8),
+                              _ErrorBanner(
+                                message: c.micIssue!,
+                                actionLabel: '重试麦克风',
+                                onAction: () => c.setTextInputMode(false),
+                              ),
+                            ],
                             if (c.lastError != null) ...[
                               const SizedBox(height: 8),
                               _ErrorBanner(
@@ -399,7 +419,7 @@ class _TalkScreenState extends State<TalkScreen> {
                                 ? '通话已结束'
                                 : isActive
                                 ? 'Vela 帆船主视觉，${_rulerStatusLabel(c)}'
-                                : 'Vela 帆船主视觉，轻触开始说话',
+                                : c.isDemoMode ? '设置语音' : '开始说话',
                           ),
 
                           Padding(
@@ -410,7 +430,7 @@ class _TalkScreenState extends State<TalkScreen> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 // Inline muted-mic reminder banner (tap to restore mic)
-                                if (isActive && c.isMicMuted) ...[
+                                if (isActive && !c.isDemoMode && c.isMicMuted) ...[
                                   const SizedBox(height: 6),
                                   Center(
                                     child: TactilePress(
@@ -713,13 +733,13 @@ class _TalkScreenState extends State<TalkScreen> {
           ),
           const SizedBox(width: 2),
         ],
-        if (isActive)
+        if (isActive && (!c.isDemoMode || c.supportsVoiceReplay))
           VelaIconButton(
             key: const ValueKey<String>('talk_speaker_toggle'),
             icon: c.isSpeakerMuted
                 ? PhosphorIconsRegular.speakerSlash
                 : PhosphorIconsRegular.speakerHigh,
-            tooltip: '外放开关',
+            tooltip: c.isSpeakerMuted ? '打开声音' : '关闭声音',
             size: 36,
             active: c.isSpeakerMuted,
             activeColor: p.vermilion,
@@ -818,7 +838,7 @@ class _TalkScreenState extends State<TalkScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          c.isDemoMode ? '本地演示' : c.settings.companionName,
+          c.isDemoMode ? '文字演示' : c.settings.companionName,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -1002,7 +1022,7 @@ class _TalkScreenState extends State<TalkScreen> {
           // Current Turn Unboxed Editorial Body
           if (latestTurn == null)
             Text(
-              '可以说话了',
+              c.isMicReady ? '可以说话了' : _rulerStatusLabel(c),
               style: TextStyle(
                 fontFamily: VelaFonts.sans,
                 fontFamilyFallback: VelaFonts.cjkFallback,
@@ -1257,8 +1277,8 @@ class _TalkScreenState extends State<TalkScreen> {
           Expanded(
             child: TactilePress(
               key: const ValueKey<String>('talk_primary_cta'),
-              onTap: () => c.startSession(),
-              semanticLabel: 'Start Talking',
+              onTap: _handleSailTap,
+              semanticLabel: c.isDemoMode ? '设置语音' : '开始说话',
               excludeChildSemantics: true,
               borderRadius: BorderRadius.circular(VelaRadius.pill),
               child: Container(
@@ -1291,7 +1311,7 @@ class _TalkScreenState extends State<TalkScreen> {
                     const SizedBox(width: 10),
                     Flexible(
                       child: Text(
-                        '开始说话',
+                        c.isDemoMode ? '设置语音' : '开始说话',
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
@@ -1322,19 +1342,21 @@ class _TalkScreenState extends State<TalkScreen> {
       );
     }
 
-    // Active Call 3-Control Dock: [Mic] [■ End & Reflect] [Keyboard]
+    // Only offer capture controls when this session can send audio.
     return Row(
       children: [
-        _DockCircleButton(
-          icon: c.isMicMuted
-              ? PhosphorIconsRegular.microphoneSlash
-              : PhosphorIconsRegular.microphone,
-          tooltip: c.isMicMuted ? '取消静音' : '静音麦克风',
-          active: c.isMicMuted,
-          activeFill: p.vermilion,
-          onPressed: c.toggleMute,
-        ),
-        const SizedBox(width: 10),
+        if (!c.isDemoMode && !c.isTextInputMode) ...[
+          _DockCircleButton(
+            icon: c.isMicMuted
+                ? PhosphorIconsRegular.microphoneSlash
+                : PhosphorIconsRegular.microphone,
+            tooltip: c.isMicMuted ? '取消静音' : '静音麦克风',
+            active: c.isMicMuted,
+            activeFill: p.vermilion,
+            onPressed: c.toggleMute,
+          ),
+          const SizedBox(width: 10),
+        ],
         Expanded(
           child: TactilePress(
             onTap: c.isFinalizingSession ? null : _handleEndSession,
@@ -1394,15 +1416,17 @@ class _TalkScreenState extends State<TalkScreen> {
             ),
           ),
         ),
-        const SizedBox(width: 10),
-        _DockCircleButton(
-          icon: PhosphorIconsRegular.keyboard,
-          tooltip: '切换到打字',
-          active: c.isTextInputMode,
-          activeFill: p.ctaBackground,
-          activeForeground: p.ctaForeground,
-          onPressed: () => c.setTextInputMode(!c.isTextInputMode),
-        ),
+        if (!c.isDemoMode) ...[
+          const SizedBox(width: 10),
+          _DockCircleButton(
+            icon: c.isTextInputMode ? PhosphorIconsRegular.microphone : PhosphorIconsRegular.keyboard,
+            tooltip: c.isTextInputMode ? '切换到语音' : '切换到打字',
+            active: c.isTextInputMode,
+            activeFill: p.ctaBackground,
+            activeForeground: p.ctaForeground,
+            onPressed: () => c.setTextInputMode(!c.isTextInputMode),
+          ),
+        ],
       ],
     );
   }
