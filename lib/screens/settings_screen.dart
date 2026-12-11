@@ -1001,7 +1001,14 @@ Future<void> showEngineConfigSheet(
   context: context,
   isScrollControlled: true,
   backgroundColor: Colors.transparent,
-  builder: (_) => _EngineConfigSheet(controller: controller, forVoice: forVoice),
+  requestFocus: false,
+  sheetAnimationStyle: AnimationStyle(
+    duration: VelaMotion.resolve(context, VelaMotion.normal),
+    reverseDuration: VelaMotion.resolve(context, VelaMotion.fast),
+  ),
+  builder: (_) => RepaintBoundary(
+    child: _EngineConfigSheet(controller: controller, forVoice: forVoice),
+  ),
 );
 
 class _EngineConfigSheet extends StatefulWidget {

@@ -14,6 +14,7 @@ import 'package:vela/services/gemini_live_service.dart';
 import 'package:vela/services/speech_synthesizer.dart';
 import 'package:vela/state/vela_controller.dart';
 import 'package:vela/theme/vela_theme.dart';
+import 'package:vela/widgets/vela_sailboat_stage.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 class _SilentPlayer implements VelaPcmPlayer {
@@ -197,6 +198,8 @@ void main() {
     await pumpFrames(tester);
     expect(c.isSessionActive, isFalse);
     expect(find.text('Gemini API Key'), findsOneWidget);
+    final stage = find.byType(VelaSailboatStage, skipOffstage: false);
+    expect(TickerMode.of(tester.element(stage)), isFalse);
     expect(find.text('设置语音'), findsWidgets);
     expect(find.text('测试文字接口'), findsNothing);
     expect(find.text('复盘与记忆模型'), findsNothing);
@@ -214,6 +217,7 @@ void main() {
     await pumpFrames(tester);
     expect(c.isDemoMode, isFalse);
     expect(c.isSessionActive, isFalse);
+    expect(TickerMode.of(tester.element(stage)), isTrue);
     expect(find.text('开始说话'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });

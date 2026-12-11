@@ -386,20 +386,22 @@ class _TalkScreenState extends State<TalkScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          VelaSailboatStage(
-                            key: const ValueKey<String>('vela_sailboat_stage'),
-                            orbState: c.orbState,
-                            amplitude: c.voiceLevel,
-                            isActiveSession: isActive,
-                            isDesktop: isDesktop,
-                            wordInfusedToken: _wordInfusedToken,
-                            statusLabel: isActive ? _rulerStatusLabel(c) : null,
-                            onTap: saving ? null : _handleSailTap,
-                            semanticLabel: saving
-                                ? '通话已结束'
-                                : isActive
-                                ? 'Vela 帆船主视觉，${_rulerStatusLabel(c)}'
-                                : c.isDemoMode ? '设置语音' : '开始说话',
+                          _StageVisibility(
+                            child: VelaSailboatStage(
+                              key: const ValueKey<String>('vela_sailboat_stage'),
+                              orbState: c.orbState,
+                              amplitude: c.voiceLevel,
+                              isActiveSession: isActive,
+                              isDesktop: isDesktop,
+                              wordInfusedToken: _wordInfusedToken,
+                              statusLabel: isActive ? _rulerStatusLabel(c) : null,
+                              onTap: saving ? null : _handleSailTap,
+                              semanticLabel: saving
+                                  ? '通话已结束'
+                                  : isActive
+                                  ? 'Vela 帆船主视觉，${_rulerStatusLabel(c)}'
+                                  : c.isDemoMode ? '设置语音' : '开始说话',
+                            ),
                           ),
 
                           Padding(
@@ -1314,6 +1316,20 @@ class _TalkScreenState extends State<TalkScreen> {
       ],
     );
   }
+}
+
+/// A modal route can cover the stage while the tab remains selected.
+/// Reuse its existing pause/resume path without rebuilding the whole screen.
+class _StageVisibility extends StatelessWidget {
+  const _StageVisibility({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TickerMode(
+    enabled: ModalRoute.isCurrentOf(context) ?? true,
+    child: child,
+  );
 }
 
 class _DockCircleButton extends StatelessWidget {

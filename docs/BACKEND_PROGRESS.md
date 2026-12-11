@@ -14,6 +14,10 @@
 
 ### 本轮修改与复跑
 
+**12 月 11 日 · 设置语音弹出卡顿。** 35e3f3c 原包，V2307A 冷启动后留在文字演示首页 4.2 秒，在主按钮中心打开再关闭三次。用 `dumpsys SurfaceFlinger --latency` 只读 Vela 主 SurfaceView 的实际显示时间戳，采样至点按后 650 毫秒。三次最长相邻显示间隔 55.49、22.20、33.29 毫秒，图层报告刷新周期 11.11 毫秒。数字包含调度和背景变化，不能直接归因为 GPU。
+
+原面板打开时背景 TickerMode 仍然启用。按 [Flutter modal route](https://api.flutter.dev/flutter/widgets/ModalRoute/isCurrentOf.html)、[弹层动画](https://api.flutter.dev/flutter/material/showModalBottomSheet.html) 和 [重绘隔离](https://api.flutter.dev/flutter/widgets/RepaintBoundary-class.html) 处理。仅帆船订阅遮挡变化，沿用切页暂停 WebGL 的路径。面板跟随系统减少动画，正常入场 220 毫秒、退出 120 毫秒。新增断言验证打开暂停、返回恢复，旧版失败，新版通过。静态分析、舞台脚本和 `flutter test --no-pub -j 1 test/talk_reliability_ui_test.dart test/talk_v2_ui_test.dart test/ui_ux_accessibility_test.dart test/widget_test.dart` 23/23。真机与指引和首页一起复测，暂停后的静止区间不按漏帧统计。
+
 **12 月 11 日 · 取消首页场景选择。** 手机旧版可见「考后复盘」「日常吐槽」「用掉今日词」等五个入口以及「不用准备稿子…」的引导。上轮代码去掉了中文引导，但测试包移除后手机仍运行旧 APK，且五种场景只影响本地演示，没有切换 Live 能力。参照 [Material Tabs](https://m3.material.io/components/tabs/overview)、[ux-copy](https://github.com/anthropics/knowledge-work-plugins/blob/main/design/skills/ux-copy/SKILL.md) 和 [anti-slop](https://github.com/kjmagnan1s/anti-slop/blob/main/SKILL.md)，删除整排标签、默认问题、预填短句及场景状态。帆船、主题和今日词单保留。语音快捷配置只列与 Live 有关的字段。
 
 日常话题由用户提出，选词在正常对话里生效。考研词库仅为添加词条时可选的来源。移除新建事实中的专用数据库考试选项，历史字段仍可读写。调整新建示例、记忆编辑框和短语助手，保留已有本机数据，未重写历史示例。文字演示仅对有依据的话题生成记录，不再凭一句拖延补出备考背景或对无关内容强行润色。离线短语无匹配时显示缺失提示，不提供无关译句。
