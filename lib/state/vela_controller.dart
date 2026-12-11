@@ -1724,11 +1724,11 @@ class VelaController extends ChangeNotifier {
     );
   }
 
-  Future<void> deleteVocabExample(String word, String exampleId) {
+  Future<void> deleteVocabExample(String word, String exampleId, {required int revision}) {
     if (!_usesSharedVocab) {
       return Future<void>.error(StateError('当前未连接个人记忆服务。'));
     }
-    return _memoryBackend.deleteVocabExample(word, exampleId);
+    return _memoryBackend.deleteVocabExample(word, exampleId, revision: revision);
   }
 
   Future<void> refreshPendingBorrowed({bool silent = false}) async {

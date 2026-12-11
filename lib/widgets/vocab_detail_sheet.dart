@@ -259,7 +259,11 @@ class _VocabDetailSheetState extends State<_VocabDetailSheet> {
     );
     if (confirmed != true || !mounted) return;
     try {
-      await widget.controller.deleteVocabExample(_item.word, example.id);
+      await widget.controller.deleteVocabExample(
+        _item.word,
+        example.id,
+        revision: example.revision,
+      );
       if (!mounted) return;
       setState(() {
         _examples = _examples
@@ -269,6 +273,11 @@ class _VocabDetailSheetState extends State<_VocabDetailSheet> {
       });
     } catch (error) {
       if (!mounted) return;
+      if (error is MemoryHttpException && error.status == 409) {
+        setState(() => _notice = '其他设备已更新原句，本次没有删除。请核对新内容。');
+        await _loadAll();
+        return;
+      }
       setState(() => _error = MemoryHttpException.describeError(error));
     }
   }

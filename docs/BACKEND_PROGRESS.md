@@ -1,5 +1,7 @@
 # Vela 后端推进记录
 
+**12 月 11 日 · 新版词库原句删除。** 合并 `7b7642c` 后按 [If-Match](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/If-Match) 给 DELETE 发送看到的 revision。用 put off 详情页模拟另一端在确认前改第 3 版为第 4 版，旧客户端误删（剩 0 句），现返回 409 并保留和刷新第 4 版，用户再次确认才删除。`flutter test --no-pub -j 1 test/vocab_evidence_ui_test.dart test/v1_contract_client_test.dart` 通过 5/5。页面用模拟 HTTP 和实际响应样例，未做双真机互删。
+
 **联调分支验收边界。** 在独立 worktree 将 `backend/eval/api_smoke.py`、`write_recovery.py`、`transcript_boundary.py` 和 `client_smoke.py` 合跑通过。Flutter 经真实本机 HTTP 的既有流程 14/14 通过，契约测试文件静态分析通过。本轮验证使用临时 PostgreSQL 与本机模型，覆盖分支改动和相邻路径；Windows/Android 页面实机联调、新端点在页面上的调用以及公网环境均待相应阶段验收。
 
 **前端联调 · 共享契约。** `backend/eval/client_smoke.py --frontend-contract docs/V1_API_EXAMPLES.json` 已生成 44 组真实本机 HTTP 交换，逐项与 FastAPI 路由比对，覆盖全部 30 个方法/路径组合。首次换一批样例时 Flutter 4 个契约用例有 3 个因写死旧 UUID 或假定事实顺序而失败；改为从对应响应和路径读取 ID、按语义定位事实，重新生成样例后 4/4 通过。前端业务代码由 Antigravity 接入，九项结论和待决定项已写回[原反馈](BACKEND_FOLLOWUPS_FROM_FRONTEND.md)。

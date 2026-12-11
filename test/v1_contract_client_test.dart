@@ -180,7 +180,7 @@ void main() {
       );
 
       // DELETE returns 204 No Content and must succeed cleanly.
-      await backend.deleteVocabExample('put off', checkup.id);
+      await backend.deleteVocabExample('put off', checkup.id, revision: edited.revision);
     });
 
     test('borrowed phrases (list, accept, dismiss 204, saved origins) & review queue', () async {

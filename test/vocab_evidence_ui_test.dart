@@ -263,6 +263,15 @@ void main() {
           }
           if (request.method == 'DELETE' &&
               request.url.path == '/v1/vocab/targets/put%20off/examples/ex-checkup') {
+            if (examples[0]['revision'] == 3) {
+              examples[0]['revision'] = 4;
+              examples[0]['sentence'] = 'I kept putting off the checkup.';
+            }
+            final version = request.headers['If-Match'];
+            if (version != null && version != '"4"') {
+              expect(version, '"3"');
+              return http.Response('{}', 409);
+            }
             examples.removeWhere((e) => e['id'] == 'ex-checkup');
             return http.Response('', 204);
           }
@@ -346,12 +355,21 @@ void main() {
       await pumpFrames(tester);
       expect(find.text('I kept putting it off again.'), findsOneWidget);
 
-      // 4. Delete example (204) -> confirm -> removed from UI.
+      // Another device changes the sentence while the confirmation is open.
       await tester.tap(find.byKey(const ValueKey<String>('delete_example_ex-checkup')));
       await pumpFrames(tester);
       await tester.tap(find.text('删除'));
       await pumpFrames(tester);
-      expect(find.text('I kept putting it off again.'), findsNothing);
+      expect(examples.where((e) => e['id'] == 'ex-checkup'), hasLength(1));
+      expect(find.text('I kept putting off the checkup.'), findsOneWidget);
+
+      // Removing the refreshed revision requires a second confirmation.
+      await tester.tap(find.byKey(const ValueKey<String>('delete_example_ex-checkup')));
+      await pumpFrames(tester);
+      await tester.tap(find.text('删除'));
+      await pumpFrames(tester);
+      expect(find.text('I kept putting off the checkup.'), findsNothing);
+      expect(examples.where((e) => e['id'] == 'ex-checkup'), isEmpty);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

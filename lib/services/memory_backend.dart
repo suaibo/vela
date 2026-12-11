@@ -227,11 +227,12 @@ class MemoryBackend {
     return VocabExample.fromJson(row);
   }
 
-  Future<void> deleteVocabExample(String word, String exampleId) async {
+  Future<void> deleteVocabExample(String word, String exampleId, {required int revision}) async {
     await _send(
       'DELETE',
       '/v1/vocab/targets/${Uri.encodeComponent(word)}/examples/${Uri.encodeComponent(exampleId)}',
       const Duration(seconds: 4),
+      headers: {'If-Match': '"$revision"'},
       okStatuses: const {204, 200},
     );
   }
