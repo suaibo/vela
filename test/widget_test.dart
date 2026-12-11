@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vela/data/vela_storage.dart';
 import 'package:vela/main.dart';
@@ -34,6 +35,41 @@ void main() {
   }
 
   group('VelaApp Full UI, Visual Polish & Regression Acceptance', () {
+    testWidgets('复制表达 copies the suggestion and leaves the original alone', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final controller = buildTestController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(VelaApp(controller: controller));
+      await pumpFrames(tester);
+      await tester.tap(find.byKey(const ValueKey('nav_tab_vocab')));
+      await pumpFrames(tester);
+      await tester.tap(find.byKey(const ValueKey('vocab_subtab_polish')));
+      await pumpFrames(tester);
+
+      final card = controller.polishCards.first;
+      expect(card.nativeWay, isNot(card.youSaid));
+      expect(find.text(card.nativeWay), findsOneWidget);
+      final copied = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add(call.arguments['text'] as String);
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      final button = find.text('复制表达').first;
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await pumpFrames(tester);
+      expect(copied, [card.nativeWay]);
+      expect(find.text('已复制'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets(
       'Mobile (390x844): full non-truncated pill dock, toast clearance, quick prompts, talk flow, theme lockstep, obsidian frames & AE Motion Lab',
       (WidgetTester tester) async {
@@ -121,10 +157,10 @@ void main() {
         await tester.tap(find.text('结束并复盘'));
         await pumpFrames(tester, count: 6);
         expectNoException(tester);
-        expect(find.text('SESSION REFLECTION'), findsOneWidget);
+        expect(find.text('通话回顾'), findsOneWidget);
 
-        await tester.ensureVisible(find.text('Done · Keep Flowing'));
-        await tester.tap(find.text('Done · Keep Flowing'));
+        await tester.ensureVisible(find.text('完成'));
+        await tester.tap(find.text('完成'));
         await pumpFrames(tester, count: 5);
         expectNoException(tester);
 
@@ -246,15 +282,15 @@ void main() {
         // Switch to Memory tab & open Inspect Active Prompt sheet
         await tester.tap(find.byKey(const ValueKey<String>('nav_tab_memory')));
         await pumpFrames(tester, count: 5);
-        expect(find.text('核心记忆'), findsOneWidget);
+        expect(find.text('本机记忆'), findsOneWidget);
         await tester.tap(
           find.byKey(const ValueKey<String>('memory_inspect_prompt_btn')),
         );
         await pumpFrames(tester, count: 5);
-        expect(find.text('System Instruction'), findsOneWidget);
+        expect(find.text('对话提示词'), findsOneWidget);
         expectNoException(tester);
 
-        Navigator.of(tester.element(find.text('System Instruction'))).pop();
+        Navigator.of(tester.element(find.text('对话提示词'))).pop();
         await pumpFrames(tester, count: 4);
 
         // Switch to Vocab tab
@@ -267,7 +303,7 @@ void main() {
         // Switch to Studio tab & toggle dark/light/dark theme from sidebar
         await tester.tap(find.byKey(const ValueKey<String>('nav_tab_studio')));
         await pumpFrames(tester, count: 5);
-        expect(find.text('搭子与声音'), findsOneWidget);
+        expect(find.text('对话偏好'), findsOneWidget);
         expectNoException(tester);
 
         await tester.tap(find.byKey(const ValueKey<String>('sidebar_theme_toggle')));

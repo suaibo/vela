@@ -280,7 +280,7 @@ void main() {
     await t.pump(const Duration(seconds: 8));
     expect(saves, hasLength(1));
     expect(find.byKey(const ValueKey('talk_primary_cta')), findsNothing);
-    expect(find.text('通话已结束，正在整理回顾…'), findsOneWidget);
+    expect(find.text('正在整理回顾…'), findsOneWidget);
     c.setTextInputMode(true);
     await t.pump();
     expect(find.byType(EditableText), findsNothing);
@@ -426,7 +426,7 @@ void main() {
     await t.tap(find.text('open'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 500));
-    expect(find.text('MEMORIES'), findsOneWidget);
+    expect(find.text('记忆'), findsOneWidget);
     debugPrint(
       'widget: confirmed=1 displayedPlus0=${find.text("+0").evaluate().length} displayedPlus1=${find.text("+1").evaluate().length}',
     );
@@ -452,6 +452,14 @@ void main() {
       final count = state == 'zero' ? '+0' : state == 'partial' ? '+2' : '待确认';
       await t.tap(find.byKey(const ValueKey<String>('mem_subtab_logbook')));
       await t.pump();
+      // The fixture can be older than the preloaded calls. Read the actual
+      // history row after scrolling, rather than relying on offscreen children.
+      await t.scrollUntilVisible(
+        find.text('Receipt fixture'), 200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Receipt fixture').hitTestable(), findsOneWidget);
       expect(find.text('$count 记忆'), findsWidgets);
       final detail = state == 'partial' ? '部分提取，1 段发言未完整处理。' : '尚未收到保存回执，下次连接个人服务时核对。';
       if (state != 'zero') expect(find.text(detail), findsOneWidget);

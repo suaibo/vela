@@ -57,7 +57,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           builder: (context, _) {
             final current = c.settings.correctionStyle;
             return _StudioSheetFrame(
-              title: '纠错节奏',
+              title: '纠错方式',
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: CorrectionStyle.values.map((style) {
@@ -140,8 +140,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           builder: (context, _) {
             final current = c.settings.floorMinutes;
             return _StudioSheetFrame(
-              title: '每日航行保底',
-              subtitle: '达到任一时长或 3 轮对话即可无负担延续今日记录。',
+              title: '每日目标',
+              subtitle: '聊满选定时长或说满 3 轮就算达标。',
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: options.map((mins) {
@@ -172,7 +172,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                '$mins 分钟 / 3 轮',
+                                '$mins 分钟或 3 轮',
                                 style: Theme.of(context)
                                     .textTheme
                                     .titleMedium
@@ -214,8 +214,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('重置示例数据？'),
-        content: const Text('将记忆、词库与打卡恢复为初始示例，保留 API 配置。'),
+        title: const Text('恢复示例数据？'),
+        content: const Text('本机记忆、词单、通话和练习记录会被示例替换，无法撤销。API 设置会保留。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -223,7 +223,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('确认重置'),
+            child: const Text('恢复示例'),
           ),
         ],
       ),
@@ -232,7 +232,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await c.resetAllDataToSeed();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('示例数据已恢复（保留 API 配置）')),
+          const SnackBar(content: Text('已恢复示例数据')),
         );
       }
     }
@@ -250,7 +250,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final isDesktop = width >= 768;
 
         final warmthPct = (s.warmthLevel * 100).round();
-        final engineLabel = c.isDemoMode ? 'Studio Demo' : 'Gemini Live';
+        final engineLabel = c.isDemoMode ? '本地演示' : 'Gemini Live';
 
         return SafeArea(
           bottom: false,
@@ -426,7 +426,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 22),
 
                 // 3. Group 1: Companion & Voice (Opal hairline list)
-                const _OpalGroupLabel('搭子与声音'),
+                const _OpalGroupLabel('对话偏好'),
                 _OpalGroupCard(
                   children: [
                     _OpalRow(
@@ -437,14 +437,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     _OpalRow(
                       key: const ValueKey<String>('studio_row_correction'),
-                      title: '纠错节奏',
+                      title: '纠错方式',
                       trailingValue: s.correctionStyle.labelZh,
                       onTap: () => _openCorrectionSheet(c),
                     ),
                     _OpalRow(
                       key: const ValueKey<String>('studio_row_floor'),
-                      title: '每日航行保底',
-                      trailingValue: '${s.floorMinutes} 分钟 / 3 轮',
+                      title: '每日目标',
+                      trailingValue: '${s.floorMinutes} 分钟或 3 轮',
                       onTap: () => _openFloorGoalSheet(c),
                       isLast: true,
                     ),
@@ -453,13 +453,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 22),
 
                 // 4. Group 2: Voice Channel & Sync
-                const _OpalGroupLabel('语音通道与同步'),
+                const _OpalGroupLabel('连接与同步'),
                 _OpalGroupCard(
                   children: [
                     _OpalRow(
                       key: const ValueKey<String>('studio_row_engine'),
-                      title: '对话引擎与 API',
-                      subtitle: '密钥、反代主机与模型',
+                      title: '模型与 API',
                       trailingValue: engineLabel,
                       accentValue: true,
                       onTap: () => _openEngineConfigSheet(c),
@@ -470,7 +469,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         key: const ValueKey<String>('studio_row_service'),
                         title: '个人记忆服务',
                         subtitle: c.personalServiceUrl.isEmpty
-                            ? '跨设备同步记忆、词单与复习记录'
+                            ? '同步记忆和词单'
                             : c.personalServiceUrl,
                         trailingValue:
                             c.personalServiceUrl.isNotEmpty ? '已连接' : '未连接',
@@ -486,20 +485,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 22),
 
                 // 5. Group 3: Inspection & Data
-                const _OpalGroupLabel('检视与数据'),
+                const _OpalGroupLabel('数据'),
                 _OpalGroupCard(
                   children: [
                     _OpalRow(
                       key: const ValueKey<String>('studio_row_prompt'),
-                      title: 'System Instruction 检视',
-                      trailingValue:
-                          '${c.pinnedMemories.length}M · ${c.activeTodayVocab.length}W',
+                      title: '对话提示词',
+                      trailingValue: '查看',
                       monoValue: true,
                       onTap: () =>
                           showActiveContextSheet(context, controller: c),
                     ),
                     _OpalRow(
-                      title: '本地存储引擎',
+                      title: '本机存储',
                       trailingValue: c.storageBackendLabel.contains('SQLite')
                           ? 'SQLite'
                           : c.storageBackendLabel,
@@ -507,8 +505,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     _OpalRow(
                       key: const ValueKey<String>('studio_row_reset'),
-                      title: '重置示例数据',
-                      subtitle: '恢复初始记忆与词库，保留 API 配置',
+                      title: '恢复示例数据',
+                      subtitle: '会替换本机记录',
                       danger: true,
                       onTap: () => _confirmResetSeed(c),
                       isLast: true,
@@ -840,9 +838,9 @@ class _VoiceWarmthSheetState extends State<_VoiceWarmthSheet> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('冷静克制', style: Theme.of(context).textTheme.bodySmall),
+                  Text('简洁', style: Theme.of(context).textTheme.bodySmall),
                   Text('温和', style: Theme.of(context).textTheme.bodySmall),
-                  Text('松弛挚友', style: Theme.of(context).textTheme.bodySmall),
+                  Text('随和', style: Theme.of(context).textTheme.bodySmall),
                 ],
               ),
               const SizedBox(height: 8),
@@ -1065,7 +1063,7 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
       SnackBar(
         content: Text(
           saved
-              ? '引擎配置已保存'
+              ? '设置已保存'
               : widget.controller.settingsError ?? '保存失败，请稍后重试。',
         ),
         duration: Duration(milliseconds: saved ? 1200 : 2800),
@@ -1100,8 +1098,8 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
       builder: (context, _) {
         final s = widget.controller.settings;
         return _StudioSheetFrame(
-          title: '对话引擎与 API',
-          subtitle: '无密钥或开启演示模式时使用本地 Studio Demo。',
+          title: '模型与 API',
+          subtitle: '没有 API 密钥时使用本地演示。',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1134,7 +1132,7 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
                                 : null,
                           ),
                           child: Text(
-                            'Studio Demo',
+                            '本地演示',
                             style: TextStyle(
                               fontFamily: VelaFonts.sans,
                               fontSize: 12.5,
@@ -1215,7 +1213,7 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
                 controller: _hostCtrl,
                 keyboardType: TextInputType.url,
                 decoration: const InputDecoration(
-                  labelText: 'API Host / 反代域名',
+                  labelText: 'API 主机地址',
                   hintText: AppSettings.defaultHost,
                 ),
               ),
@@ -1223,7 +1221,7 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
               TextField(
                 controller: _liveModelCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'Live 实时语音模型',
+                  labelText: '语音模型',
                 ),
               ),
               const SizedBox(height: 6),
@@ -1259,7 +1257,7 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
               TextField(
                 controller: _restModelCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'REST 复盘与记忆模型',
+                  labelText: '复盘与记忆模型',
                 ),
               ),
               const SizedBox(height: 8),
@@ -1282,7 +1280,7 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
                   s.copyWith(enableSessionResumption: v),
                 ),
                 title: Text(
-                  '断线无感续连（Session Resumption）',
+                  '尝试恢复断开的通话',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: p.inkPrimary,
                   ),
@@ -1314,7 +1312,7 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
                 children: [
                   Expanded(
                     child: VelaButton(
-                      label: '测试连通性',
+                      label: '测试连接',
                       variant: VelaButtonVariant.secondary,
                       loading: _testing,
                       onPressed: _testing ? null : _testConnection,
@@ -1378,7 +1376,7 @@ class _PersonalServiceDialogState extends State<_PersonalServiceDialog> {
           busy = false;
           error = clear
               ? '清除失败，请在通话结束后重试。'
-              : '连接失败。请核对服务地址、访问令牌和主机状态，并在通话结束后重试。';
+              : '连接失败。请检查地址、令牌和服务状态，通话结束后重试。';
         });
       }
     }

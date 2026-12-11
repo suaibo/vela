@@ -55,12 +55,12 @@ void main() {
       expect(nav, findsOneWidget);
       await t.tap(nav);
       await advance();
-      expect(find.text('正在读取个人词单…'), findsOneWidget);
+      expect(find.text('正在加载词单…'), findsOneWidget);
       expect(c.vocab, isEmpty);
       blocked.complete(http.Response('{}', 503));
       await advance();
       expect(c.vocab, isEmpty);
-      await t.tap(find.text('重试读取词单'));
+      await t.tap(find.text('重试'));
       await advance();
       expect(c.vocab.single.word, 'recovered');
       expect(

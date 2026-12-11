@@ -86,7 +86,7 @@ void main() {
       await t.tap(find.byKey(const ValueKey('mem_subtab_logbook')));
       await t.pumpAndSettle();
       expect(reads, isEmpty);
-      await t.tap(find.text('跨设备通话与保底'));
+      await t.tap(find.text('跨设备通话与进度'));
       await t.pumpAndSettle();
       expect(find.textContaining('3 分 5 秒'), findsOneWidget);
       expect(find.textContaining('时长未记录'), findsOneWidget);

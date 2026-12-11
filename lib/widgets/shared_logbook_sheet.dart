@@ -87,7 +87,7 @@ class _SharedLogbookSheetState extends State<SharedLogbookSheet> {
                     children: [
                       Expanded(
                         child: Text(
-                          '跨设备通话与保底',
+                          '跨设备通话与进度',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                       ),

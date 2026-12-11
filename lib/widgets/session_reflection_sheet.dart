@@ -178,7 +178,7 @@ class _SessionReflectionSheetState extends State<_SessionReflectionSheet> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'FLOOR GOAL UNLOCKED',
+                                      '今日达标',
                                       style: VelaTheme.mono(
                                         color: p.jade,
                                         fontSize: 10.5,
@@ -188,7 +188,7 @@ class _SessionReflectionSheetState extends State<_SessionReflectionSheet> {
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      '今日保底达成 · 连续 ${controller.currentStreakDays} 天',
+                                      '已连续练习 ${controller.currentStreakDays} 天',
                                       style: Theme.of(context)
                                           .textTheme
                                           .titleMedium,
@@ -208,7 +208,7 @@ class _SessionReflectionSheetState extends State<_SessionReflectionSheet> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'SESSION REFLECTION',
+                                  '通话回顾',
                                   style: VelaTheme.mono(
                                     color: p.cyan,
                                     fontSize: 10.5,
@@ -239,7 +239,7 @@ class _SessionReflectionSheetState extends State<_SessionReflectionSheet> {
                         children: [
                           Expanded(
                             child: _MetricTile(
-                              label: 'DURATION',
+                              label: '时长',
                               value: _formatDuration(
                                 bundle.episode.durationSeconds,
                               ),
@@ -249,7 +249,7 @@ class _SessionReflectionSheetState extends State<_SessionReflectionSheet> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: _MetricTile(
-                              label: 'TURNS',
+                              label: '轮数',
                               value: '${bundle.episode.turnCount}',
                               accent: p.cyan,
                             ),
@@ -257,7 +257,7 @@ class _SessionReflectionSheetState extends State<_SessionReflectionSheet> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: _MetricTile(
-                              label: 'MEMORIES',
+                              label: '记忆',
                               value: episode.memoryCountLabel,
                               accent: p.jade,
                             ),
@@ -270,7 +270,7 @@ class _SessionReflectionSheetState extends State<_SessionReflectionSheet> {
                       if (bundle.vocabHits.isNotEmpty) ...[
                         const SizedBox(height: 16),
                         Text(
-                          'VOCABULARY SPOKEN NATURALLY',
+                          '这次说过的词',
                           style: VelaTheme.mono(
                             color: p.inkMuted,
                             fontSize: 10.5,
@@ -323,7 +323,7 @@ class _SessionReflectionSheetState extends State<_SessionReflectionSheet> {
                       if (_borrowed.isNotEmpty || _acceptedTerms.isNotEmpty) ...[
                         const SizedBox(height: 16),
                         Text(
-                          'BORROWED PHRASES · 搭子提供',
+                          '借半句 · 搭子提供',
                           style: VelaTheme.mono(
                             color: p.accent,
                             fontSize: 10.5,
@@ -366,8 +366,8 @@ class _SessionReflectionSheetState extends State<_SessionReflectionSheet> {
                                   const SizedBox(height: 4),
                                   Text(
                                     showTerm
-                                        ? '搭子提供 · 归入词条 ${offer.term}'
-                                        : '搭子提供 · 仅确认后收入个人词单',
+                                        ? '可加入 ${offer.term}'
+                                        : '确认后加入词单',
                                     style: Theme.of(context)
                                         .textTheme
                                         .bodySmall
@@ -405,7 +405,7 @@ class _SessionReflectionSheetState extends State<_SessionReflectionSheet> {
                           Padding(
                             padding: const EdgeInsets.only(top: 2),
                             child: Text(
-                              '已收入词单：${_acceptedTerms.join('、')}',
+                              '已加入词单 · ${_acceptedTerms.join('、')}',
                               style: Theme.of(context)
                                   .textTheme
                                   .bodySmall
@@ -424,7 +424,7 @@ class _SessionReflectionSheetState extends State<_SessionReflectionSheet> {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              'CRYSTALLIZED MEMORIES',
+                              '新增记忆',
                               style: VelaTheme.mono(
                                 color: p.cyan,
                                 fontSize: 10.5,
@@ -468,7 +468,7 @@ class _SessionReflectionSheetState extends State<_SessionReflectionSheet> {
                       if (bundle.generatedPolishCards.isNotEmpty) ...[
                         const SizedBox(height: 14),
                         Text(
-                          'NATIVE POLISH UPGRADES',
+                          '地道表达',
                           style: VelaTheme.mono(
                             color: p.vermilion,
                             fontSize: 10.5,
@@ -494,7 +494,7 @@ class _SessionReflectionSheetState extends State<_SessionReflectionSheet> {
                       ],
                       const SizedBox(height: 8),
                       VelaButton(
-                        label: 'Done · Keep Flowing',
+                        label: '完成',
                         icon: PhosphorIconsRegular.check,
                         expand: true,
                         onPressed: () => Navigator.of(context).pop(),

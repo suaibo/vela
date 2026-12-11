@@ -219,7 +219,7 @@ void main() {
       await pumpFrames(tester);
 
       // Page 1 cloud fact loaded and separated cleanly from local anchors sub-tab.
-      expect(find.text('云端同步'), findsOneWidget);
+      expect(find.text('已配置'), findsOneWidget);
       expect(find.text('Mae 的居住城市'), findsOneWidget);
       expect(find.text('Lima'), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('mem_subtab_anchors')), findsOneWidget);

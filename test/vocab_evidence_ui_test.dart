@@ -330,7 +330,7 @@ void main() {
       expect(find.text('先后未确定'), findsOneWidget);
       expect(find.text('本人跟说'), findsOneWidget);
       expect(find.text('搭子先用'), findsOneWidget);
-      expect(find.text('借词来源（搭子提供）'), findsOneWidget);
+      expect(find.text('借半句'), findsOneWidget);
       expect(find.text('Putting it off'), findsOneWidget);
 
       // 3. Edit example -> first attempt gets 409 conflict & reloads revision 2.

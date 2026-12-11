@@ -124,6 +124,9 @@ void main() {
         );
         expect(stageFinder, findsOneWidget);
         final idleStageRect = tester.getRect(stageFinder);
+        expect(find.text('本地演示'), findsOneWidget);
+        expect(find.text('How did your exam go?'), findsOneWidget);
+        expect(find.textContaining('不用准备稿子'), findsNothing);
         expect(idleStageRect.height, closeTo(248.0, 0.5));
         expect(idleStageRect.width, closeTo(390.0, 0.5));
         expect(
@@ -152,7 +155,9 @@ void main() {
         final initialDark = controller.settings.darkMode;
         await tester.tap(find.byKey(const ValueKey<String>('talk_more_menu')));
         await pumpFrames(tester, count: 4);
-        expect(find.text('会话与工作台'), findsOneWidget);
+        expect(find.text('对话选项'), findsOneWidget);
+        expect(find.text('对话提示词'), findsOneWidget);
+        expect(find.textContaining('光学水面'), findsNothing);
         await tester.tap(find.textContaining('切换至'));
         await pumpFrames(tester, count: 4);
         expect(controller.settings.darkMode, !initialDark);
@@ -184,8 +189,8 @@ void main() {
         await tester.ensureVisible(find.text('结束并复盘'));
         await tester.tap(find.text('结束并复盘'));
         await pumpFrames(tester, count: 6);
-        await tester.ensureVisible(find.text('Done · Keep Flowing'));
-        await tester.tap(find.text('Done · Keep Flowing'));
+        await tester.ensureVisible(find.text('完成'));
+        await tester.tap(find.text('完成'));
         await pumpFrames(tester, count: 5);
         expect(
           find.byKey(const ValueKey<String>('nav_tab_memory')),
@@ -193,10 +198,10 @@ void main() {
         );
         expect(tester.takeException(), isNull);
 
-        // 6. Visit Memory sub-tabs (核心记忆 / 航行轨迹 / 云端事实)
+        // 6. Visit Memory sub-tabs (本机记忆 / 通话记录 / 云端事实)
         await tester.tap(find.byKey(const ValueKey<String>('nav_tab_memory')));
         await pumpFrames(tester, count: 4);
-        expect(find.text('核心记忆'), findsOneWidget);
+        expect(find.text('本机记忆'), findsOneWidget);
         final offstageBoat = find.byType(VelaSailboatStage, skipOffstage: false);
         expect(TickerMode.of(tester.element(offstageBoat)), isFalse);
         await tester.tap(find.byKey(const ValueKey<String>('mem_subtab_logbook')));

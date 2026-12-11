@@ -101,7 +101,7 @@ class _NativePolishDrawer extends StatelessWidget {
                               const VelaHarborEmptyMark(size: 78),
                               const SizedBox(height: 12),
                               Text(
-                                '对话结束后自动生成',
+                                '还没有表达建议',
                                 textAlign: TextAlign.center,
                                 style: Theme.of(context).textTheme.bodyMedium,
                               ),
@@ -165,7 +165,7 @@ class NativePolishCardTile extends StatelessWidget {
           Row(
             children: [
               Text(
-                'YOU SAID',
+                '我的原句',
                 style: VelaTheme.mono(
                   color: p.inkMuted,
                   fontSize: 10,
@@ -179,7 +179,7 @@ class NativePolishCardTile extends StatelessWidget {
                   Clipboard.setData(ClipboardData(text: card.nativeWay));
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content: Text('已复制地道表达'),
+                      content: Text('已复制'),
                       duration: Duration(milliseconds: 1200),
                     ),
                   );
@@ -267,7 +267,7 @@ class NativePolishCardTile extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               Text(
-                'NATIVE WAY',
+                '可以这样说',
                 style: VelaTheme.mono(
                   color: p.cyan,
                   fontSize: 10,

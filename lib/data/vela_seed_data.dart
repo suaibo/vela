@@ -8,9 +8,8 @@ abstract final class VelaSeedData {
     return <MemoryItem>[
       MemoryItem(
         id: 'seed_mem_db_exam',
-        title: '刚考完数据库课程考试',
-        content:
-            '刚刚考完数据库系统课程考试，考前专注复习的那段状态特别清醒、很有掌控感，希望能把这份平静高效的节奏延续下去。',
+        title: '数据库考试',
+        content: '考前那几天很专注，想找回那种状态。',
         category: MemoryCategory.lifeAndStudy,
         pinned: true,
         createdAt: now.subtract(const Duration(days: 2, hours: 5)),
@@ -19,9 +18,8 @@ abstract final class VelaSeedData {
       ),
       MemoryItem(
         id: 'seed_mem_kaoyan_rhythm',
-        title: '考研节奏与低门槛不断链',
-        content:
-            '正在准备考研，不需要每天打卡式内耗，最看重每天用低门槛的方式背几个词、聊几分钟英语，保持不断链的微习惯。',
+        title: '考研期间的英语练习',
+        content: '每天背几个词，再聊几分钟。',
         category: MemoryCategory.goalsAndHabits,
         pinned: true,
         createdAt: now.subtract(const Duration(days: 5)),
@@ -30,9 +28,8 @@ abstract final class VelaSeedData {
       ),
       MemoryItem(
         id: 'seed_mem_natural_fluency',
-        title: '向往自然流利的真实英语交流',
-        content:
-            '特别想练出一口自然松弛、没有翻译腔的英语，出国或遇到外国朋友时能轻松聊日常、讲段子、表达真实想法。',
+        title: '口语目标',
+        content: '想用英语聊日常、讲笑话。',
         category: MemoryCategory.goalsAndHabits,
         pinned: true,
         createdAt: now.subtract(const Duration(days: 6)),
@@ -40,9 +37,8 @@ abstract final class VelaSeedData {
       ),
       MemoryItem(
         id: 'seed_mem_daily_vent',
-        title: '偏爱日常吐槽而非模板考题',
-        content:
-            '更喜欢聊真实生活里的吐槽、情绪、奇思妙想和考试碎碎念，不喜欢枯燥生硬的雅思口语模板题。',
+        title: '喜欢聊什么',
+        content: '比起模拟考题，更喜欢吐槽今天的事。',
         category: MemoryCategory.preferences,
         pinned: false,
         createdAt: now.subtract(const Duration(days: 4)),
@@ -50,9 +46,8 @@ abstract final class VelaSeedData {
       ),
       MemoryItem(
         id: 'seed_mem_code_switch',
-        title: '卡壳时允许中英夹杂，聊完再润色',
-        content:
-            '开口卡壳时习惯用中文词自然过渡求助，不喜欢每说一句就被老师一样打断纠错；希望先聊痛快，结束后再看地道润色卡。',
+        title: '纠错偏好',
+        content: '卡壳时先用中文，聊完再看怎么改。',
         category: MemoryCategory.englishStyle,
         pinned: true,
         createdAt: now.subtract(const Duration(days: 6, hours: 2)),
@@ -147,8 +142,7 @@ abstract final class VelaSeedData {
         youSaid: 'After the database exam, my brain is very clear and relaxed.',
         nativeWay:
             'Walking out of that database exam, my head felt strangely clear and light.',
-        whyBetter:
-            '用 "Walking out of..." 更有画面感；母语者常用 "my head felt clear / light" 替代直译的 "my brain is clear"。',
+        whyBetter: '用 walking out of 交代时间，felt clear 描述当时的感受。',
         saved: true,
         createdAt: now.subtract(const Duration(days: 2, hours: 4)),
       ),
@@ -158,8 +152,7 @@ abstract final class VelaSeedData {
             'Today I did not study much, I just want to keep my habit not broken.',
         nativeWay:
             'I kept it light today—I just didn’t want to break my streak.',
-        whyBetter:
-            '"keep it light" 地道表达“今天轻松点”，"break my streak" 正是英语里最常用的“不断链”。',
+        whyBetter: 'keep it light 表示少练一点，break my streak 表示中断连续打卡。',
         saved: false,
         createdAt: now.subtract(const Duration(days: 1, hours: 2)),
       ),
@@ -171,9 +164,8 @@ abstract final class VelaSeedData {
     return <ConversationEpisode>[
       ConversationEpisode(
         id: 'seed_ep_db_exhale',
-        title: 'Database Exam Exhale',
-        summary:
-            'Debriefed right after the database systems exam. Talked about how surprisingly lucid pre-exam review felt and how to protect that calm rhythm.',
+        title: 'After the database exam',
+        summary: 'We talked about staying focused after exams.',
         moodTag: 'Lucid',
         startedAt: now.subtract(const Duration(days: 2, hours: 5)),
         durationSeconds: 425,
@@ -183,9 +175,8 @@ abstract final class VelaSeedData {
       ),
       ConversationEpisode(
         id: 'seed_ep_midnight_momentum',
-        title: 'Keeping the Streak Light',
-        summary:
-            'Quick late-night check-in about graduate exam prep. Agreed that a guilt-free 3-minute floor beats burnout, and naturally used "momentum" twice.',
+        title: 'A short study break',
+        summary: 'We talked about keeping up a daily habit during exam prep.',
         moodTag: 'Steady',
         startedAt: now.subtract(const Duration(days: 1, hours: 3)),
         durationSeconds: 260,

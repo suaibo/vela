@@ -98,7 +98,7 @@ class _VocabScreenState extends State<VocabScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('已将「$term」收入个人词单')));
+      ).showSnackBar(SnackBar(content: Text('已将「$term」加入词单')));
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -236,7 +236,7 @@ class _VocabScreenState extends State<VocabScreen> {
                         children: [
                           Expanded(
                             child: VelaButton(
-                              label: item.activeToday ? '暂停今日注入' : '加入今日注入',
+                              label: item.activeToday ? '今天不练' : '今天练习',
                               variant: VelaButtonVariant.primary,
                               compact: true,
                               onPressed: () {
@@ -326,7 +326,7 @@ class _VocabScreenState extends State<VocabScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '每日保底 ${c.settings.floorMinutes} 分钟或 3 轮 · 今日已聊 ${_formatSpoken(today.spokenSeconds)}（${today.turnsCount} 轮）',
+                        '每日目标 ${c.settings.floorMinutes} 分钟或 3 轮 · 今日已聊 ${_formatSpoken(today.spokenSeconds)}（${today.turnsCount} 轮）',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       const SizedBox(height: 18),
@@ -538,6 +538,11 @@ class _VocabScreenState extends State<VocabScreen> {
                               textBaseline: TextBaseline.alphabetic,
                               children: [
                                 Text(
+                                  '连续',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
                                   '$streak',
                                   style: TextStyle(
                                     fontFamily: VelaFonts.sans,
@@ -553,7 +558,7 @@ class _VocabScreenState extends State<VocabScreen> {
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
-                                  '天连续',
+                                  '天',
                                   style: TextStyle(
                                     fontFamily: VelaFonts.sans,
                                     fontFamilyFallback: VelaFonts.cjkFallback,
@@ -692,17 +697,17 @@ class _VocabScreenState extends State<VocabScreen> {
                     SliverToBoxAdapter(
                       child: Center(
                         child: c.loadingVocab
-                            ? const Text('正在读取个人词单…')
+                            ? const Text('正在加载词单…')
                             : Column(
                                 children: [
                                   Text(
                                     words.isEmpty
-                                        ? '暂时连不上个人词单，请检查主机。'
-                                        : '词单未能更新，下面是上次读取的内容。',
+                                        ? '连不上个人服务，请检查连接。'
+                                        : '更新失败，显示上次的词单。',
                                   ),
                                   TextButton(
                                     onPressed: c.refreshSharedVocab,
-                                    child: const Text('重试读取词单'),
+                                    child: const Text('重试'),
                                   ),
                                 ],
                               ),
@@ -743,7 +748,7 @@ class _VocabScreenState extends State<VocabScreen> {
               const VelaHarborEmptyMark(size: 76),
               const SizedBox(height: 12),
               Text(
-                '点击右上角「+ 加词」添加目标词汇',
+                '点「+ 加词」选一个想练的词',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ],
@@ -765,10 +770,10 @@ class _VocabScreenState extends State<VocabScreen> {
           final isLast = i == words.length - 1;
           final hitCount = item.spokenCount;
           final evidenceText = hitCount > 0
-              ? '已用出 $hitCount 次'
+              ? '我用过 $hitCount 场'
               : (item.assistantSessions > 0
-                    ? '搭子已带出 ${item.assistantSessions} 场'
-                    : '未用出');
+                    ? '搭子用过 ${item.assistantSessions} 场'
+                    : '我还没用过');
 
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
@@ -862,7 +867,7 @@ class _VocabScreenState extends State<VocabScreen> {
                       ),
                     ),
                     child: Text(
-                      item.activeToday ? '今日注入' : '暂休',
+                      item.activeToday ? '今天练' : '已暂停',
                       style: TextStyle(
                         fontFamily: VelaFonts.sans,
                         fontFamilyFallback: VelaFonts.cjkFallback,
@@ -896,7 +901,7 @@ class _VocabScreenState extends State<VocabScreen> {
         Row(
           children: [
             Text(
-              _onlySavedPolish ? '仅显示已收藏' : '全部表达对比',
+              _onlySavedPolish ? '已收藏' : '表达对比',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const Spacer(),
@@ -938,7 +943,7 @@ class _VocabScreenState extends State<VocabScreen> {
                 const VelaHarborEmptyMark(size: 72),
                 const SizedBox(height: 10),
                 Text(
-                  _onlySavedPolish ? '暂无收藏的地道表达' : '对话结束后会自动沉淀地道说法',
+                  _onlySavedPolish ? '还没有收藏' : '还没有表达建议',
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ],
@@ -994,7 +999,7 @@ class _VocabScreenState extends State<VocabScreen> {
                             );
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('已复制地道表达'),
+                                content: Text('已复制'),
                                 duration: Duration(milliseconds: 1100),
                               ),
                             );
@@ -1013,7 +1018,7 @@ class _VocabScreenState extends State<VocabScreen> {
                               border: Border.all(color: p.borderSubtle),
                             ),
                             child: Text(
-                              '复制原句',
+                              '复制表达',
                               style: TextStyle(
                                 fontFamily: VelaFonts.sans,
                                 fontFamilyFallback: VelaFonts.cjkFallback,
@@ -1086,10 +1091,10 @@ class _VocabScreenState extends State<VocabScreen> {
           children: [
             const VelaHarborEmptyMark(size: 72),
             const SizedBox(height: 12),
-            Text('待收表达已全部整理完毕', style: Theme.of(context).textTheme.titleMedium),
+            Text('没有待收表达', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(
-              '通话中搭子自然递出的实用半句会出现在这里，由你决定是否收入词单。',
+              '卡住时可以问搭子「这句英语怎么说？」',
               textAlign: TextAlign.center,
               style: Theme.of(
                 context,
@@ -1123,7 +1128,7 @@ class _VocabScreenState extends State<VocabScreen> {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      showTerm ? '搭子提供 · 归入 ${offer.term}' : '搭子在对话中自然提供',
+                      showTerm ? '搭子提供 · ${offer.term}' : '搭子提供',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
@@ -1131,7 +1136,7 @@ class _VocabScreenState extends State<VocabScreen> {
               ),
               const SizedBox(width: 10),
               VelaButton(
-                label: busy ? '…' : '收入',
+                label: busy ? '…' : '加入',
                 variant: VelaButtonVariant.primary,
                 compact: true,
                 onPressed: busy ? null : () => _acceptBorrowed(offer),

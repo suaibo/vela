@@ -310,7 +310,7 @@ class _AddVocabSheetState extends State<_AddVocabSheet> {
                             textInputAction: TextInputAction.search,
                             onSubmitted: (_) => _searchCatalog(reset: true),
                             decoration: const InputDecoration(
-                              hintText: '搜英文或中文释义（如 sustain / 坚持）',
+                              hintText: '搜英文或中文释义',
                               prefixIcon: Icon(
                                 PhosphorIconsRegular.magnifyingGlass,
                                 size: 17,
@@ -346,7 +346,7 @@ class _AddVocabSheetState extends State<_AddVocabSheet> {
                         padding: const EdgeInsets.all(16),
                         color: p.surface2,
                         child: Text(
-                          '词库未找到匹配项，可切换到「单个」添加自定义短语（如 put off）。',
+                          '没找到这个词，试试「单个」添加。',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       )
@@ -504,7 +504,7 @@ class _AddVocabSheetState extends State<_AddVocabSheet> {
                     value: _activeToday,
                     onChanged: (v) => setState(() => _activeToday = v),
                     title: Text(
-                      '加入今日对话',
+                      '今天练习',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
@@ -512,8 +512,8 @@ class _AddVocabSheetState extends State<_AddVocabSheet> {
                     const SizedBox(height: 12),
                     VelaButton(
                       label: _mode == _AddVocabMode.batch
-                          ? '批量收入词单'
-                          : '收入今日词单',
+                          ? '批量添加'
+                          : '添加到词库',
                       icon: PhosphorIconsRegular.check,
                       expand: true,
                       loading: _submitting,

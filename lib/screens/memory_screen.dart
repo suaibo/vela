@@ -245,10 +245,8 @@ class _MemoryScreenState extends State<MemoryScreen> {
         final isDesktop = width >= 768;
 
         final addCloud = _subTab == _MemorySubTab.facts && c.usesPersonalService;
-        final storageLabel = c.usesPersonalService
-            ? '云端同步'
-            : (c.storageBackendLabel.contains('SQLite') ? '本地同步' : '本地存储');
-        final storageSub = c.usesPersonalService ? 'Personal' : 'SQLite';
+        final storageLabel = c.usesPersonalService ? '已配置' : '未配置';
+        const storageSub = '个人服务';
 
         final header = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -290,7 +288,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                 VelaIconButton(
                   key: const ValueKey<String>('memory_inspect_prompt_btn'),
                   icon: PhosphorIconsRegular.terminalWindow,
-                  tooltip: '检视注入 Prompt',
+                  tooltip: '查看对话提示词',
                   size: 36,
                   onPressed: () =>
                       showActiveContextSheet(context, controller: c),
@@ -344,7 +342,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                         controller: _searchController,
                         onChanged: (v) => setState(() => _searchQuery = v),
                         decoration: InputDecoration(
-                          hintText: '搜索记忆锚点、对话记录或云端事实…',
+                          hintText: '搜索记忆或通话…',
                           prefixIcon: Icon(
                             PhosphorIconsRegular.magnifyingGlass,
                             size: 17,
@@ -385,14 +383,14 @@ class _MemoryScreenState extends State<MemoryScreen> {
                   Expanded(
                     child: _TelemetryStat(
                       value: '${c.pinnedMemories.length}',
-                      label: '核心锚点',
+                      label: '已置顶',
                     ),
                   ),
                   Container(width: 1, height: 26, color: p.borderSubtle),
                   Expanded(
                     child: _TelemetryStat(
                       value: '${c.episodes.length}',
-                      label: '场本机通话',
+                      label: '本机通话',
                     ),
                   ),
                   Container(width: 1, height: 26, color: p.borderSubtle),
@@ -421,7 +419,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                   children: [
                     _EditorialSubTab(
                       key: const ValueKey<String>('mem_subtab_anchors'),
-                      label: '核心记忆',
+                      label: '本机记忆',
                       selected: _subTab == _MemorySubTab.anchors,
                       onTap: () =>
                           setState(() => _subTab = _MemorySubTab.anchors),
@@ -429,7 +427,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                     const SizedBox(width: 22),
                     _EditorialSubTab(
                       key: const ValueKey<String>('mem_subtab_logbook'),
-                      label: '航行轨迹',
+                      label: '通话记录',
                       selected: _subTab == _MemorySubTab.logbook,
                       onTap: () =>
                           setState(() => _subTab = _MemorySubTab.logbook),
@@ -486,7 +484,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                                 PhosphorIconsRegular.cloud,
                                 size: 18,
                               ),
-                              label: const Text('跨设备通话与保底'),
+                              label: const Text('跨设备通话与进度'),
                             ),
                           ),
                         ),
@@ -520,12 +518,12 @@ class _MemoryScreenState extends State<MemoryScreen> {
                 const VelaHarborEmptyMark(size: 76),
                 const SizedBox(height: 12),
                 Text(
-                  _searchQuery.isNotEmpty ? '没有找到匹配的记忆条目' : '还没有记下任何长期记忆',
+                  _searchQuery.isNotEmpty ? '没找到相关记忆' : '还没有记忆',
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 const SizedBox(height: 14),
                 VelaButton(
-                  label: _searchQuery.isNotEmpty ? '清空搜索' : '新增第一条记忆',
+                  label: _searchQuery.isNotEmpty ? '清空搜索' : '添加记忆',
                   variant: VelaButtonVariant.secondary,
                   compact: true,
                   onPressed: _searchQuery.isNotEmpty
@@ -565,7 +563,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
       if (pinned.isNotEmpty) ...section('置顶记忆', pinned),
       if (pinned.isNotEmpty && others.isNotEmpty)
         const SliverToBoxAdapter(child: SizedBox(height: 22)),
-      if (others.isNotEmpty) ...section('背景沉淀', others),
+      if (others.isNotEmpty) ...section('其他记忆', others),
     ];
   }
 
@@ -584,7 +582,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
               const VelaHarborEmptyMark(size: 76),
               const SizedBox(height: 12),
               Text(
-                _searchQuery.isNotEmpty ? '没有找到匹配的对话记录' : '对话结束后会自动沉淀在这里',
+                _searchQuery.isNotEmpty ? '没找到相关通话' : '还没有通话记录',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ],
@@ -615,12 +613,12 @@ class _MemoryScreenState extends State<MemoryScreen> {
             const VelaHarborEmptyMark(size: 72),
             const SizedBox(height: 12),
             Text(
-              '尚未连接个人记忆服务',
+              '未连接个人记忆服务',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 6),
             Text(
-              '连接个人主机后，通话中确认的日程、偏好与事实会按版本同步到这里。可在「设置 → 个人记忆服务」配置。',
+              '在「设置」中连接个人记忆服务，即可查看云端事实。',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 height: 1.55,
@@ -721,7 +719,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
             padding: const EdgeInsets.symmetric(vertical: 28),
             child: Center(
               child: Text(
-                _searchQuery.isNotEmpty ? '无匹配的云端事实' : '暂无云端事实',
+                _searchQuery.isNotEmpty ? '没找到相关事实' : '还没有云端事实',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             ),
@@ -1329,13 +1327,13 @@ class _MemoryEditorSheetState extends State<_MemoryEditorSheet> {
                     value: _pinned,
                     onChanged: (v) => setState(() => _pinned = v),
                     title: Text(
-                      '置顶（每轮注入）',
+                      '置顶这条记忆',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
                   const SizedBox(height: 14),
                   VelaButton(
-                    label: widget.existing == null ? '保存并置顶' : '保存修改',
+                    label: widget.existing == null ? '保存' : '保存修改',
                     icon: PhosphorIconsRegular.check,
                     expand: true,
                     onPressed: _save,

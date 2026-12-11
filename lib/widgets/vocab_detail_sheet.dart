@@ -195,7 +195,7 @@ class _VocabDetailSheetState extends State<_VocabDetailSheet> {
         _status = _item.status;
         _savingTarget = false;
         _showTargetEditor = false;
-        _notice = '词条设置已更新';
+        _notice = '已保存词条';
       });
     } catch (error) {
       if (!mounted) return;
@@ -223,7 +223,7 @@ class _VocabDetailSheetState extends State<_VocabDetailSheet> {
     if (!mounted || outcome == null) return;
     if (outcome.conflict) {
       setState(() {
-        _notice = '其他设备已修改此原句，已为您刷新最新记录。';
+        _notice = '其他设备已修改此原句，请核对新版。';
       });
       await _loadAll();
       return;
@@ -274,7 +274,7 @@ class _VocabDetailSheetState extends State<_VocabDetailSheet> {
     } catch (error) {
       if (!mounted) return;
       if (error is MemoryHttpException && error.status == 409) {
-        setState(() => _notice = '其他设备已更新原句，本次没有删除。请核对新内容。');
+        setState(() => _notice = '其他设备已修改原句，本次未删除。请核对新版。');
         await _loadAll();
         return;
       }
@@ -388,7 +388,7 @@ class _VocabDetailSheetState extends State<_VocabDetailSheet> {
                             : p.inkSecondary,
                       ),
                       _TagPill(
-                        label: '自己用出 ${_item.spokenCount} 场',
+                        label: '我用过 ${_item.spokenCount} 场',
                         color: p.jade,
                       ),
                       _TagPill(
@@ -465,7 +465,7 @@ class _VocabDetailSheetState extends State<_VocabDetailSheet> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '编辑词条（保留完整字段）',
+                            '编辑词条',
                             style: Theme.of(context).textTheme.titleSmall,
                           ),
                           const SizedBox(height: 10),
@@ -492,7 +492,7 @@ class _VocabDetailSheetState extends State<_VocabDetailSheet> {
                             contentPadding: EdgeInsets.zero,
                             value: _selected,
                             onChanged: (v) => setState(() => _selected = v),
-                            title: const Text('纳入后续通话候选'),
+                            title: const Text('加入今日词单'),
                           ),
                           Wrap(
                             spacing: 8,
@@ -511,7 +511,7 @@ class _VocabDetailSheetState extends State<_VocabDetailSheet> {
                           ),
                           const SizedBox(height: 12),
                           VelaButton(
-                            label: '保存词条设置',
+                            label: '保存词条',
                             icon: PhosphorIconsRegular.check,
                             compact: true,
                             loading: _savingTarget,
@@ -553,7 +553,7 @@ class _VocabDetailSheetState extends State<_VocabDetailSheet> {
                       borderRadius: VelaRadius.module,
                       color: p.surface2,
                       child: Text(
-                        '暂无保留的通话原句。对话中搭子自然带出或本人说出口后，会记录在这里。',
+                        '还没有通话原句',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     )
@@ -701,7 +701,7 @@ class _VocabDetailSheetState extends State<_VocabDetailSheet> {
                     Row(
                       children: [
                         Text(
-                          '借词来源（搭子提供）',
+                          '借半句',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(width: 10),
@@ -747,7 +747,7 @@ class _VocabDetailSheetState extends State<_VocabDetailSheet> {
                                   ],
                                 ),
                               ),
-                              _TagPill(label: '借半句收入', color: p.cyan),
+                              _TagPill(label: '已加入词单', color: p.cyan),
                             ],
                           ),
                         ),
@@ -835,7 +835,7 @@ class _ExampleEditDialogState extends State<_ExampleEditDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('改正原句'),
+      title: const Text('编辑原句'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -848,7 +848,7 @@ class _ExampleEditDialogState extends State<_ExampleEditDialog> {
             maxLength: 240,
             decoration: const InputDecoration(
               labelText: '原句内容',
-              hintText: '保持单句并包含目标表达',
+              hintText: '写一句包含目标词的话',
             ),
           ),
           if (_error != null) ...[

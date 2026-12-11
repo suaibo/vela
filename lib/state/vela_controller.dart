@@ -1340,15 +1340,15 @@ class VelaController extends ChangeNotifier {
     if (newMemories.isNotEmpty) {
       _emitPulse(
         kind: MemoryPulseKind.memorySaved,
-        title: '记住了一条新生活片段',
+        title: '已添加记忆',
         subtitle: newMemories.first.title,
       );
     }
     if (newPolishCards.isNotEmpty) {
       _emitPulse(
         kind: MemoryPulseKind.polishReady,
-        title: '地道表达润色卡已生成',
-        subtitle: '共提炼 ${newPolishCards.length} 句母语升级表达',
+        title: '地道表达',
+        subtitle: '新增 ${newPolishCards.length} 条建议',
       );
     }
 
@@ -1414,8 +1414,8 @@ class VelaController extends ChangeNotifier {
       _floorJustMetInSession = true;
       _emitPulse(
         kind: MemoryPulseKind.floorMet,
-        title: '今日保底目标已达成',
-        subtitle: '连续不断链第 $currentStreakDays 天 · 轻松拿捏！',
+        title: '今日达标',
+        subtitle: '已连续练习 $currentStreakDays 天',
       );
     }
 
@@ -1441,8 +1441,8 @@ class VelaController extends ChangeNotifier {
 
       _emitPulse(
         kind: MemoryPulseKind.vocabHit,
-        title: '自然用出词汇 · ${updated.word}',
-        subtitle: '已累计在真实对话中说出 $nextCount 次',
+        title: '说到了 ${updated.word}',
+        subtitle: '累计 $nextCount 次',
       );
     }
     _vocab = await _storage.loadVocab();
@@ -1497,7 +1497,7 @@ class VelaController extends ChangeNotifier {
     _memories = await _storage.loadMemories();
     _emitPulse(
       kind: MemoryPulseKind.memorySaved,
-      title: '长期记忆已写入',
+      title: '已保存记忆',
       subtitle: item.title,
     );
     _safeNotify();

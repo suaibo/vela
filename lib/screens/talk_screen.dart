@@ -106,11 +106,11 @@ class _TalkScreenState extends State<TalkScreen> {
   String _rulerStatusLabel(VelaController c) {
     return switch (c.orbState) {
       OrbState.idle => '',
-      OrbState.connecting => '正在连接语音通道…',
-      OrbState.listening => c.isMicMuted ? '麦克风已静音' : '正在收听…',
-      OrbState.thinking => '共鸣与检索记忆…',
-      OrbState.speaking => '${c.settings.companionName} 正在回应',
-      OrbState.reconnecting => '无感续连中 (#${c.reconnectCount})',
+      OrbState.connecting => '正在连接…',
+      OrbState.listening => c.isMicMuted ? '麦克风已静音' : '在听',
+      OrbState.thinking => '正在想…',
+      OrbState.speaking => '${c.settings.companionName} 在说话',
+      OrbState.reconnecting => '正在重连 · 第 ${c.reconnectCount} 次',
     };
   }
 
@@ -127,47 +127,19 @@ class _TalkScreenState extends State<TalkScreen> {
     return switch (scenario) {
       DemoScenario.postExamDebrief => '考后复盘',
       DemoScenario.dailyVent => '日常吐槽',
-      DemoScenario.useTodaysWords => '用掉今日词',
+      DemoScenario.useTodaysWords => '练今日词',
       DemoScenario.casualSmallTalk => '随便聊聊',
       DemoScenario.roleplayAbroad => '海外搭话',
     };
   }
 
-  ({String en, String zh}) _openingCopy(DemoScenario scenario, String name) {
-    return switch (scenario) {
-      DemoScenario.postExamDebrief => (
-        en: 'Ready to unwind after the database exam?',
-        zh: '不用准备稿子，像散步一样轻松聊三分钟就好。',
-      ),
-      DemoScenario.dailyVent => (
-        en: 'Anything on your mind you want to get off your chest?',
-        zh: '哪怕只是吐槽今天太困，也能顺便练两句地道英语。',
-      ),
-      DemoScenario.useTodaysWords => (
-        en: 'Let’s weave today’s active words into a real chat.',
-        zh: '不背孤立词卡，聊天的过程中自然递给你。',
-      ),
-      DemoScenario.casualSmallTalk => (
-        en: 'Hey, I’m $name. What feels good to talk about tonight?',
-        zh: '没有题纲，想到什么就聊什么。',
-      ),
-      DemoScenario.roleplayAbroad => (
-        en: 'Welcome in! What can I get started for you today?',
-        zh: '走进伦敦街角咖啡馆，随口点单、顺便和店员聊两句。',
-      ),
-    };
-  }
-
-  String _memoryCueLine(VelaController c) {
-    if (c.activeDemoScenario == DemoScenario.useTodaysWords) {
-      final count = c.activeTodayVocab.length;
-      return count > 0 ? '今日 $count 个活跃词' : '在词库页挑几个今日目标词';
-    }
-    if (c.pinnedMemories.isNotEmpty) {
-      return c.pinnedMemories.first.title;
-    }
-    return c.activeDemoScenario.subtitleZh;
-  }
+  String _openingLine(DemoScenario scenario) => switch (scenario) {
+    DemoScenario.postExamDebrief => 'How did your exam go?',
+    DemoScenario.dailyVent => 'What happened today?',
+    DemoScenario.useTodaysWords => 'What have you been up to lately?',
+    DemoScenario.casualSmallTalk => 'What’s on your mind?',
+    DemoScenario.roleplayAbroad => 'Hi! What can I get you?',
+  };
 
   Future<void> _handleSailTap() async {
     final c = widget.controller;
@@ -280,21 +252,20 @@ class _TalkScreenState extends State<TalkScreen> {
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        '会话与工作台',
+                        '对话选项',
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 4),
                       Text(
                         c.isDemoMode
-                            ? '当前为 Studio Demo 演示模式 · 本地流式体验'
-                            : '当前为 Gemini Live 实时语音通道',
+                            ? '本地演示'
+                            : 'Gemini Live',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       const SizedBox(height: 14),
                       _OverflowSheetRow(
                         icon: PhosphorIconsRegular.sparkle,
-                        title: '地道表达润色卡',
-                        subtitle: '查看本场或近期对话中沉淀的母语表达升级',
+                        title: '地道表达',
                         trailing: c.polishCards.isNotEmpty
                             ? '${c.polishCards.length} 条'
                             : '查看',
@@ -306,9 +277,8 @@ class _TalkScreenState extends State<TalkScreen> {
                       const SizedBox(height: 8),
                       _OverflowSheetRow(
                         icon: PhosphorIconsRegular.terminalWindow,
-                        title: 'System Instruction 透明检视',
-                        subtitle: '查看当前注入给搭子的长期记忆与活跃词库上下文',
-                        trailing: '检查',
+                        title: '对话提示词',
+                        trailing: '查看',
                         onTap: () {
                           Navigator.of(ctx).pop();
                           showActiveContextSheet(context, controller: c);
@@ -320,9 +290,8 @@ class _TalkScreenState extends State<TalkScreen> {
                             ? PhosphorIconsRegular.sun
                             : PhosphorIconsRegular.moon,
                         title: c.settings.darkMode
-                            ? '切换至白瓷浅色（Porcelain）'
-                            : '切换至炭石深色（Nocturne）',
-                        subtitle: '帆船器物、光学水面与纸面墨色同步切换',
+                            ? '切换至浅色'
+                            : '切换至深色',
                         trailing: c.settings.darkMode ? '白瓷' : '炭石',
                         onTap: () {
                           Navigator.of(ctx).pop();
@@ -843,14 +812,13 @@ class _TalkScreenState extends State<TalkScreen> {
     VelaController c,
     VelaPalette p,
   ) {
-    final copy = _openingCopy(c.activeDemoScenario, c.settings.companionName);
     final activeWords = c.activeTodayVocab;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          _memoryCueLine(c),
+          c.isDemoMode ? '本地演示' : c.settings.companionName,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -860,7 +828,7 @@ class _TalkScreenState extends State<TalkScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          copy.en,
+          _openingLine(c.activeDemoScenario),
           style: TextStyle(
             fontFamily: VelaFonts.sans,
             fontFamilyFallback: VelaFonts.cjkFallback,
@@ -869,15 +837,6 @@ class _TalkScreenState extends State<TalkScreen> {
             letterSpacing: -0.55,
             height: 1.25,
             color: p.inkPrimary,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          copy.zh,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            fontSize: 13,
-            color: p.inkSecondary,
-            height: 1.5,
           ),
         ),
         if (activeWords.isNotEmpty) ...[
@@ -894,7 +853,7 @@ class _TalkScreenState extends State<TalkScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '今日融入词',
+                  '今日词单',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w500,
@@ -1043,7 +1002,7 @@ class _TalkScreenState extends State<TalkScreen> {
           // Current Turn Unboxed Editorial Body
           if (latestTurn == null)
             Text(
-              '准备好了，直接开口聊英语吧…',
+              '可以说话了',
               style: TextStyle(
                 fontFamily: VelaFonts.sans,
                 fontFamilyFallback: VelaFonts.cjkFallback,
@@ -1080,7 +1039,7 @@ class _TalkScreenState extends State<TalkScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '盲听模式已开启 · 点此查看这句原文',
+                        '点按显示这句字幕',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: p.inkSecondary,
                         ),
@@ -1240,7 +1199,7 @@ class _TalkScreenState extends State<TalkScreen> {
                 child: CircularProgressIndicator(strokeWidth: 2, color: p.markerInk),
               ),
               const SizedBox(width: 12),
-              const Flexible(child: Text('通话已结束，正在整理回顾…')),
+              const Flexible(child: Text('正在整理回顾…')),
             ],
           ),
         ),
@@ -1355,7 +1314,7 @@ class _TalkScreenState extends State<TalkScreen> {
           _DockCircleButton(
             key: const ValueKey<String>('talk_keyboard_toggle'),
             icon: PhosphorIconsRegular.keyboard,
-            tooltip: '切换静默文字模式',
+            tooltip: '切换到打字',
             active: c.isTextInputMode,
             onPressed: () => c.setTextInputMode(!c.isTextInputMode),
           ),
@@ -1438,7 +1397,7 @@ class _TalkScreenState extends State<TalkScreen> {
         const SizedBox(width: 10),
         _DockCircleButton(
           icon: PhosphorIconsRegular.keyboard,
-          tooltip: '切换静默文字模式',
+          tooltip: '切换到打字',
           active: c.isTextInputMode,
           activeFill: p.ctaBackground,
           activeForeground: p.ctaForeground,
@@ -1688,7 +1647,7 @@ class _PrintedWordCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    '今日活跃词 · ${item.status.labelZh}',
+                    '今日词单 · ${item.status.labelZh}',
                     style: TextStyle(
                       fontFamily: VelaFonts.sans,
                       fontFamilyFallback: VelaFonts.cjkFallback,
@@ -1737,14 +1696,12 @@ class _OverflowSheetRow extends StatelessWidget {
   const _OverflowSheetRow({
     required this.icon,
     required this.title,
-    required this.subtitle,
     required this.trailing,
     required this.onTap,
   });
 
   final IconData icon;
   final String title;
-  final String subtitle;
   final String trailing;
   final VoidCallback onTap;
 
@@ -1767,25 +1724,11 @@ class _OverflowSheetRow extends StatelessWidget {
             Icon(icon, size: 18, color: p.inkPrimary),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: p.inkPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: p.inkMuted,
-                    ),
-                  ),
-                ],
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: p.inkPrimary,
+                ),
               ),
             ),
             const SizedBox(width: 10),
@@ -2118,7 +2061,7 @@ class _ComposerBar extends StatelessWidget {
                 color: p.inkPrimary,
               ),
               decoration: InputDecoration(
-                hintText: isSessionActive ? '用英语回复…' : '打字输入英文或中文开始聊…',
+                hintText: isSessionActive ? '回复…' : '用中文或英文开个头…',
                 filled: false,
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,

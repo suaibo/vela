@@ -765,17 +765,17 @@ enum CorrectionStyle {
   postChatSummary(
     labelEn: 'Post-Chat Polish',
     labelZh: '聊完再润色',
-    descriptionZh: '对话过程绝不打断思路，结束后生成地道表达升级卡。',
+    descriptionZh: '聊完再看表达建议。',
   ),
   gentleInline(
     labelEn: 'Gentle Echo',
-    labelZh: '轻柔回声',
-    descriptionZh: '仅在明显歧义时用自然复述带过，保持轻松聊天节奏。',
+    labelZh: '说不清时提醒',
+    descriptionZh: '意思不清时，搭子会换个说法确认。',
   ),
   strictNative(
     labelEn: 'Native Coach',
-    labelZh: '地道精修',
-    descriptionZh: '回应内容后附上一句更地道的母语说法，适合冲刺精练。',
+    labelZh: '边聊边改',
+    descriptionZh: '先接话，再给一句更自然的说法。',
   );
 
   const CorrectionStyle({

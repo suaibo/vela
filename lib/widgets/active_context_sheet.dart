@@ -75,7 +75,7 @@ class _ActiveContextSheet extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'System Instruction',
+                        '对话提示词',
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                     ),
@@ -93,25 +93,25 @@ class _ActiveContextSheet extends StatelessWidget {
                   children: [
                     if (controller.usesPersonalService)
                       _TelemetryChip(
-                        label: 'CLOUD FACTS ${controller.personalFacts.length}',
+                        label: '云端事实 ${controller.personalFacts.length}',
                         color: p.cyan,
                       )
                     else ...[
                       _TelemetryChip(
-                        label: 'PINNED ${controller.pinnedMemories.length}',
+                        label: '置顶 ${controller.pinnedMemories.length}',
                         color: p.accent,
                       ),
                       _TelemetryChip(
-                        label: 'MEMORIES ${controller.memories.length}',
+                        label: '记忆 ${controller.memories.length}',
                         color: p.cyan,
                       ),
                     ],
                     _TelemetryChip(
-                      label: 'ACTIVE VOCAB ${controller.activeTodayVocab.length}',
+                      label: '今日词单 ${controller.activeTodayVocab.length}',
                       color: p.jade,
                     ),
                     _TelemetryChip(
-                      label: 'CHARS ${promptText.length}',
+                      label: '${promptText.length} 字符',
                       color: p.inkSecondary,
                     ),
                   ],
@@ -144,7 +144,7 @@ class _ActiveContextSheet extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
                     VelaButton(
-                      label: 'Copy Prompt',
+                      label: '复制提示词',
                       icon: PhosphorIconsRegular.copy,
                       variant: VelaButtonVariant.primary,
                       compact: true,
@@ -152,7 +152,7 @@ class _ActiveContextSheet extends StatelessWidget {
                         Clipboard.setData(ClipboardData(text: promptText));
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
-                            content: Text('已复制完整 System Instruction'),
+                            content: Text('已复制提示词'),
                             duration: Duration(milliseconds: 1400),
                           ),
                         );

@@ -157,7 +157,7 @@ void main() {
       await tester.tap(find.text('Open Reflection'));
       await pumpFrames(tester);
 
-      expect(find.text('BORROWED PHRASES · 搭子提供'), findsOneWidget);
+      expect(find.text('借半句 · 搭子提供'), findsOneWidget);
       expect(find.text('sign up for the checkup'), findsOneWidget);
       expect(find.text('wrap up early'), findsOneWidget);
 
@@ -171,7 +171,7 @@ void main() {
       await tester.tap(find.text('收入词单').first);
       await pumpFrames(tester);
       expect(acceptedIds, ['offer-1']);
-      expect(find.text('已收入词单：sign up for'), findsOneWidget);
+      expect(find.text('已加入词单 · sign up for'), findsOneWidget);
       expect(controller.vocab.map((v) => v.word), contains('sign up for'));
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -362,7 +362,7 @@ void main() {
       expect(find.text('follow up on it'), findsOneWidget);
 
       // Accept borrowed offer from VocabScreen.
-      await tester.tap(find.text('收入'));
+      await tester.tap(find.text('加入'));
       await pumpFrames(tester);
       expect(find.text('follow up on it'), findsNothing);
       await tester.tap(find.byKey(const ValueKey<String>('vocab_subtab_lexicon')));
