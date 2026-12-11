@@ -1140,6 +1140,7 @@ class VelaController extends ChangeNotifier {
     if (!_isSessionActive) return null;
     String? localSaveIssue;
     _callTimer.stop();
+    final finishedAt = _clock();
     _sessionElapsed = _callTimer.elapsed;
     _micRequest++;
     final microphoneStopped = _audioEngine.stopMicrophone();
@@ -1225,6 +1226,7 @@ class VelaController extends ChangeNotifier {
         try {
           final receipt = await _memoryBackend.finishWithReceipt(
             sessionId, transcriptSnapshot, _sessionVocab.map((v) => v.word),
+            timing: (finishedAt: finishedAt, durationSeconds: durationSeconds),
             beforeSend: (digest) async {
               episode = episode.copyWith(pendingMemoryDigest: digest);
               pendingEpisode = episode;

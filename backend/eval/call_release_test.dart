@@ -189,7 +189,8 @@ void main() {
     expect(resumed.initialHandles, [null, null, 'fixture-handle']);
   });
   test('short Live turns count elapsed time once in daily progress and history', () async {
-    final c = await open(saves: []);
+    final saves = <String>[];
+    final c = await open(saves: saves);
     addTearDown(c.dispose);
     final before = c.todayProgress;
     final elapsed = Stopwatch()..start();
@@ -205,6 +206,12 @@ void main() {
     expect(c.todayProgress.turnsCount - before.turnsCount, 3);
     expect(episode.durationSeconds, inInclusiveRange(1, elapsed.elapsed.inSeconds));
     expect(dailySeconds, episode.durationSeconds);
+    final timing = jsonDecode(saves.single)['timing'];
+    expect(timing, isNotNull);
+    expect(timing['duration_seconds'], dailySeconds);
+    final finish = DateTime.parse(timing['finished_at'] as String);
+    expect(finish.isUtc, isTrue);
+    expect(finish.isBefore(episode.startedAt), isFalse);
   });
   test('compare stable Live vs switching to Demo before hang-up', () async {
     for (final change in [false, true]) {
@@ -336,7 +343,9 @@ void main() {
       addTearDown(c.dispose);
       await t.pumpWidget(MaterialApp(theme: VelaTheme.dark(), home: Scaffold(body: MemoryScreen(controller: c))));
       final count = state == 'zero' ? '+0' : state == 'partial' ? '+2' : '待确认';
-      expect(find.text('MEM $count'), findsWidgets);
+      await t.tap(find.byKey(const ValueKey<String>('mem_subtab_logbook')));
+      await t.pump();
+      expect(find.text('$count 记忆'), findsWidgets);
       final detail = state == 'partial' ? '部分提取，1 段发言未完整处理。' : '尚未收到保存回执，下次连接个人服务时核对。';
       if (state != 'zero') expect(find.text(detail), findsOneWidget);
       unawaited(showSessionReflectionSheet(t.element(find.byType(MemoryScreen)), controller: c,

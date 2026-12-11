@@ -623,6 +623,7 @@ class MemoryBackend {
     String session,
     List<TranscriptTurn> turns,
     Iterable<String> terms, {
+    ({DateTime finishedAt, int durationSeconds})? timing,
     Future<void> Function(String digest)? beforeSend,
   }) async {
     final body = <String, dynamic>{
@@ -635,6 +636,11 @@ class MemoryBackend {
               'at': _timestamp(turn.timestamp),
             },
       ],
+      if (timing != null && timing.durationSeconds <= Duration.secondsPerDay)
+        'timing': {
+          'finished_at': timing.finishedAt.toUtc().toIso8601String(),
+          'duration_seconds': timing.durationSeconds,
+        },
       'practice_terms': terms
           .where((s) => s.isNotEmpty && s.length <= 100)
           .take(200)
