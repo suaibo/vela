@@ -5,6 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vela/data/vela_storage.dart';
 import 'package:vela/main.dart';
+import 'package:vela/screens/memory_screen.dart';
+import 'package:vela/screens/settings_screen.dart';
+import 'package:vela/screens/talk_screen.dart';
+import 'package:vela/screens/vocab_screen.dart';
 import 'package:vela/services/audio_engine.dart';
 import 'package:vela/services/demo_companion_engine.dart';
 import 'package:vela/state/vela_controller.dart';
@@ -26,6 +30,45 @@ void main() {
       await tester.pump(const Duration(milliseconds: 80));
     }
   }
+
+  testWidgets('switching tabs preserves mounted pages without rebuilding all four', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = buildController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(VelaApp(controller: controller));
+    await pumpFrames(tester);
+    const pages = [TalkScreen, MemoryScreen, VocabScreen, SettingsScreen];
+    final states = [
+      for (final type in pages) tester.state(find.byType(type, skipOffstage: false)),
+    ];
+    final rebuilds = <Type, int>{};
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      final type = element.widget.runtimeType;
+      if (pages.contains(type)) {
+        rebuilds.update(type, (count) => count + 1, ifAbsent: () => 1);
+      }
+    };
+    try {
+      for (final (index, id) in ['memory', 'vocab', 'studio', 'talk'].indexed) {
+        await tester.tap(find.byKey(ValueKey('nav_tab_$id')));
+        await pumpFrames(tester);
+        expect(find.byType(pages[(index + 1) % pages.length]), findsOneWidget);
+      }
+    } finally {
+      debugOnRebuildDirtyWidget = previous;
+    }
+    for (final (index, type) in pages.indexed) {
+      expect(tester.state(find.byType(type, skipOffstage: false)), same(states[index]));
+    }
+    debugPrint('four tab switches: $rebuilds');
+    expect(rebuilds, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('60 audio frames update the boat without rebuilding the app', (tester) async {
     final samples = StreamController<double>();

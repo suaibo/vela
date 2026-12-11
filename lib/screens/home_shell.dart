@@ -42,6 +42,22 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _selectedIndex = 0;
+  // The tabs already listen to the controller. A navigation change only
+  // changes visibility and ticker activity, not the contents of every page.
+  late List<Widget> _pages = _createPages();
+
+  List<Widget> _createPages() => [
+    TalkScreen(controller: widget.controller),
+    MemoryScreen(controller: widget.controller),
+    VocabScreen(controller: widget.controller),
+    SettingsScreen(controller: widget.controller),
+  ];
+
+  @override
+  void didUpdateWidget(covariant HomeShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller) _pages = _createPages();
+  }
 
   static const List<_NavDestination> _destinations = <_NavDestination>[
     _NavDestination(
@@ -81,18 +97,14 @@ class _HomeShellState extends State<HomeShell> {
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 768;
 
-    final pages = <Widget>[
-      TalkScreen(controller: widget.controller),
-      MemoryScreen(controller: widget.controller),
-      VocabScreen(controller: widget.controller),
-      SettingsScreen(controller: widget.controller),
-    ];
-
     final stage = IndexedStack(
       index: _selectedIndex,
       children: [
-        for (int i = 0; i < pages.length; i++)
-          TickerMode(enabled: i == _selectedIndex, child: pages[i]),
+        for (int i = 0; i < _pages.length; i++)
+          TickerMode(
+            enabled: i == _selectedIndex,
+            child: RepaintBoundary(child: _pages[i]),
+          ),
       ],
     );
 
@@ -164,11 +176,13 @@ class _HomeShellState extends State<HomeShell> {
                           child: Center(
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 420),
-                              child: _MobileMatteNavBar(
-                                destinations: _destinations,
-                                selectedIndex: _selectedIndex,
-                                onSelect: _selectTab,
-                                vocabBadgeCount: pendingCount,
+                              child: RepaintBoundary(
+                                child: _MobileMatteNavBar(
+                                  destinations: _destinations,
+                                  selectedIndex: _selectedIndex,
+                                  onSelect: _selectTab,
+                                  vocabBadgeCount: pendingCount,
+                                ),
                               ),
                             ),
                           ),

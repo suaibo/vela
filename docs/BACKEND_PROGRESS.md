@@ -14,6 +14,10 @@
 
 ### 本轮修改与复跑
 
+**12 月 11 日 · 四页切换。** 按 [Flutter 构建建议](https://docs.flutter.dev/perf/best-practices) 和 [RepaintBoundary](https://api.flutter.dev/flutter/widgets/RepaintBoundary-class.html)，复用同一控制器的四个页面，保留 IndexedStack、TickerMode 和现有布局配色，分别隔离各页和底栏绘制。四次切页的页面根组件重建 16 → 0，核对了每页选中状态和 State 身份。`flutter test --no-pub -j 1 test/talk_v2_ui_test.dart test/widget_test.dart test/talk_reliability_ui_test.dart` 10/10。
+
+上次同一手机、同一 profile 入口、同一手势，重新从 `18f4c1d` 取基线。首次切页最大光栅化 144.34 → 144.70 毫秒。重复切页最大构建 88.61 → 4.29 毫秒，任一阶段超预算帧 15/406 → 17/387，故只确认消除了页面根节点的重复重建。词库滚动光栅化 P95 为 4.26 → 4.28 毫秒，后台返回保留进程。换顺序先看设置和词库再看记忆，首次光栅化分别为 53.98、55.75、142.91 毫秒，第二次记忆页为 6.88 毫秒。测试进程用 `--ez enable-impeller false` 启动的对照中，记忆页首次仍需 105.24 毫秒。保留默认渲染器。
+
 **12 月 11 日 · 合入 main 与 Android 真机抽查。** 依照 [Git 快进合并](https://git-scm.com/docs/git-merge) 执行 `git merge --ff-only --no-overwrite-ignore mint/backend-frontend-followups`，从 `7b7642c` 到 `9e0071b`。V2 提交仍在祖先链上，合并后两分支树一致。`design_prototype/` 与 `screenshots/` 共 21 份未跟踪素材，合并前后文件路径和内容的 SHA-256 清单一致。直接在 main 复跑 Flutter 分析、舞台脚本及下方四个专项，静态检查无问题，脚本通过，31/31。
 
 从该提交用 `git archive` 导出临时副本，按 [Android 构建变体](https://developer.android.com/build/build-variants) 采用独立应用 ID，仅在临时入口注册 [Flutter 帧计时](https://api.flutter.dev/flutter/scheduler/SchedulerBinding/addTimingsCallback.html) 后调用原 main。用 `flutter build apk --profile --target-platform android-arm64 --target lib/usb_probe.dart` 构建并经 USB 安装，测试后移除独立包并确认原版仍在。探针仅将刷新率、帧号和构建、光栅化、总耗时写入测试应用目录。手机 V2307A，Android 16，1260 × 2800，报告 120 Hz。使用应用自带演示数据。每段等帧批次写入后按新增行计数，P95 取向上取整的第 95 百分位。
