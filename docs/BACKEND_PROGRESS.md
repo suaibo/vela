@@ -6,13 +6,22 @@
 
 | 当前证据 | 解释和限制 |
 | --- | --- |
-| Flutter 静态分析、舞台脚本通过，常规 138 通过、9 跳过。另跑对话页五文件回归 27/27。 | 专项与常规有重叠。模拟音频测通知次数，[Flutter profile](https://docs.flutter.dev/perf/ui-performance) 真机重复切页已改善，首次记忆页绘制仍慢。 |
+| Flutter 静态分析、舞台脚本通过，常规 144 通过、9 跳过。 | 模拟音频测通知次数，[Flutter profile](https://docs.flutter.dev/perf/ui-performance) 真机重复切页已改善，首次记忆页绘制仍慢。 |
 | `python -B backend/eval/client_smoke.py` 单启临时服务，Flutter → HTTP → PostgreSQL 14/14。 | 已验证跨场、未确认更名、回执丢失后核对。两台设备交叉操作仍待验。 |
 | 学习档案、词单排序独立实测，相邻回归 13 组。自然带词三版均淘汰。 | 生成、用户归属和持久化分别计分。提示词未改。 |
 | 一小时模拟时钟、12 次换线，文本长聊另测。 | 未测真实语音识别、耗电、模型续接、词汇自然度或网络。Windows 延迟和语音识别问题按要求暂缓。 |
 | `flutter build apk --release --no-pub` 成功，59,081,437 字节。SHA-256 为 `65a384e60387a70ba7b177f3cfe5c7325f4e78417467d09cdb03da51ec9f0895`。 | `apksigner verify --print-certs` 返回 1，缺少 META-INF/MANIFEST.MF。未配置正式签名，未安装。Windows 发布工具链及异盘恢复待验证。 |
 
 ### 本轮修改与复跑
+
+**12 月 12 日 · 三步引导、试聊破冰与单机披露（PR #1）功能修复并合入 main。** 评审 PR #1（`feat/onboarding-and-flow-polish`，`6e23f96`），保留三步引导、演示试聊卡、麦克风预告知、接通词单破冰与单机隐藏未配置云端子页等改版，修复以下五项实测问题：
+- `clearSeedDataOnly()` 原本漏清 `VelaSeedData.dailyProgress()` 写入的 5 天假历史记录（清空后 `episodes=0` 但 `currentStreakDays` 仍为 4）：为 `VelaStorage`（SQLite / SharedPreferences / InMemory）新增 `deleteDailyProgress`，清空示例时一并清理无真实通话对应的历史预置进度并保留今日及真实通话日期；同时更新记忆页示例清理条文案以准确说明清理范围。
+- 麦克风预告知弹层 `mic_pre_prompt_sheet` 在 `844×390` 横屏下实测溢出 `27px`：为 `mic_pre_prompt_sheet` 与 `showSeedClearPromptIfNeeded` 均加上 `maxHeight: 0.9` 约束与 `SingleChildScrollView`。
+- 演示试聊卡 `_DemoStarterTray` 在 `390×844` 弹起 `300px` 软键盘时压住帆船底部 `43px`，且清空示例词单后仍固定标注「命中词单」：改为软键盘弹起或高度不足 `boatHeight + 250` 时自动收起，并按词库是否包含 `procrastinate` 动态展示「命中词单 / 自然接话」。
+- 新手指引 Step 3 原先切页即静默读取剪贴板（易触发系统粘贴提示，且外出复制返回不会刷新），「复制链接」「一键粘贴」实测高 `31–32px`：改为用户主动点击「从剪贴板粘贴密钥」再读取，两个按钮统一补齐 `>= 44px` 触控高度。
+- 新手指引 Step 3 连通性测试改为明确标注「测试文字接口」，并在通过提示中注明仅验证文字接口、语音通话在进入后连接，对齐既有 REST/Live 区分约定。
+
+在 `test/talk_reliability_ui_test.dart` 补齐清空示例进度归零、显式剪贴板粘贴与触控高度、横屏双弹层无溢出、以及软键盘隐藏与空词单标签回归。复跑 `flutter analyze --no-pub` 0 issues、`node test/stage_visibility_test.mjs` PASS、`flutter test --no-pub -j 1` 全量 **144 通过、9 跳过**（需临时个人 HTTP 后端）。结果为本机 Flutter 组件测试，尚未在 Android 真机重新打包实测。
 
 **12 月 12 日 · 待机顶栏与融合输入坞功能修复并合入 main。** 评审 `feat/talk-idle-unified-dock`（`a00e8e0`）改版，保留新待机布局并修复四项功能与布局问题：
 - 点按底部融合坞文字入口后 `_ComposerBar` 未自动聚焦（基线实测 `autofocus=false, hasFocus=false`）且桌面端切到输入栏会从 `520px` 突变为全宽：为 `TextField` 增加 `FocusNode`，点按切入打字态后首帧自动 `requestFocus()`，退出时 `unfocus()`，并在待机输入态同样以 `maxWidth: 520` 居中对齐。

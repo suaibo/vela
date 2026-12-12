@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +16,7 @@ import 'package:vela/services/gemini_live_service.dart';
 import 'package:vela/services/speech_synthesizer.dart';
 import 'package:vela/state/vela_controller.dart';
 import 'package:vela/theme/vela_theme.dart';
+import 'package:vela/widgets/vela_onboarding_sheet.dart';
 import 'package:vela/widgets/vela_sailboat_stage.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -184,7 +185,7 @@ void main() {
     }
   }
 
-  testWidgets('first run explains voice and words once, and skip never starts a call', (tester) async {
+  testWidgets('first run walks through 3-step onboarding once, and skip never starts a call', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final c = VelaController(
       storage: InMemoryVelaStorage(),
@@ -198,12 +199,21 @@ void main() {
     }
     await launch();
     expect(find.text('初次使用 Vela'), findsOneWidget);
-    expect(find.textContaining('What made you put it off?'), findsOneWidget);
-    expect(find.text('语音模型'), findsNothing);
+    expect(find.text('STEP 1 / 3'), findsOneWidget);
+    // Advance to Step 2 and Step 3, enter draft key, then tap skip.
+    await tester.tap(find.byKey(const ValueKey('onboarding_goal_5')));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('onboarding_next_btn')));
+    await pumpFrames(tester);
+    expect(find.text('STEP 2 / 3'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('onboarding_voice_Zephyr')));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('onboarding_next_btn')));
+    await pumpFrames(tester);
+    expect(find.text('STEP 3 / 3'), findsOneWidget);
     expect(find.text('Gemini API Key'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('live_api_key')), 'discard-this-draft');
-    await tester.ensureVisible(find.text('跳过'));
-    await tester.tap(find.text('跳过'));
+    await tester.tap(find.byKey(const ValueKey('onboarding_skip_btn')));
     await pumpFrames(tester);
     expect(c.isSessionActive, isFalse);
     expect(c.settings.apiKey, isEmpty);
@@ -211,6 +221,71 @@ void main() {
     await launch();
     expect(find.text('初次使用 Vela'), findsNothing);
     expect(find.text('设置语音'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('first run onboarding saves preferences, configures voice, and offers seed cleanup', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final c = VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: _SilentPlayer()),
+    );
+    addTearDown(c.dispose);
+    await c.initialize();
+    expect(c.hasSeedData, isTrue);
+
+    await tester.pumpWidget(VelaApp(controller: c, offerFirstRun: true));
+    await pumpFrames(tester, count: 9);
+
+    await tester.tap(find.byKey(const ValueKey('onboarding_goal_5')));
+    await tester.tap(find.byKey(const ValueKey('onboarding_next_btn')));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('onboarding_voice_Kore')));
+    await tester.tap(find.byKey(const ValueKey('onboarding_next_btn')));
+    await pumpFrames(tester);
+    await tester.enterText(find.byKey(const ValueKey('live_api_key')), 'AIzaSySyntheticOnboardingKey12345');
+    await tester.tap(find.byKey(const ValueKey('onboarding_save_voice_btn')));
+    await pumpFrames(tester);
+
+    expect(c.isDemoMode, isFalse);
+    expect(c.settings.floorMinutes, 5);
+    expect(c.settings.voiceName, 'Kore');
+    expect(find.text('Gemini Live 语音已就绪'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('seed_clear_confirm_btn')));
+    await pumpFrames(tester);
+    expect(c.hasSeedData, isFalse);
+    expect(c.memories, isEmpty);
+    expect(c.vocab, isEmpty);
+    expect(c.episodes, isEmpty);
+    expect(c.currentStreakDays, 0);
+    expect(c.dailyProgress.where((d) => d.spokenSeconds > 0), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('first run onboarding try-demo button opens text mode without starting a live call', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final c = VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: _SilentPlayer()),
+    );
+    addTearDown(c.dispose);
+    await c.initialize();
+
+    await tester.pumpWidget(VelaApp(controller: c, offerFirstRun: true));
+    await pumpFrames(tester, count: 9);
+
+    await tester.tap(find.byKey(const ValueKey('onboarding_next_btn')));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('onboarding_next_btn')));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('onboarding_try_demo_btn')));
+    await pumpFrames(tester);
+
+    expect(c.isDemoMode, isTrue);
+    expect(c.isSessionActive, isFalse);
+    expect(c.isTextInputMode, isTrue);
+    expect(find.byKey(const ValueKey('talk_composer_field')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -581,6 +656,261 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();
       await tester.pump(const Duration(seconds: 2));
+    },
+  );
+
+  testWidgets('demo text mode shows guided starters and triggers demo loop on tap', (tester) async {
+    final c = VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: _SilentPlayer()),
+    );
+    await c.initialize();
+    await c.setTextInputMode(true);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: VelaTheme.dark(),
+      home: Scaffold(body: TalkScreen(controller: c)),
+    ));
+    await pumpFrames(tester);
+
+    expect(find.byKey(const ValueKey<String>('demo_guided_starter_tray')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('demo_guided_starter_0')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('demo_guided_starter_0')));
+    await pumpFrames(tester, count: 10);
+
+    expect(c.isSessionActive, isTrue);
+    expect(c.currentTranscript.length, greaterThanOrEqualTo(2));
+    expect(c.currentTranscript.first.text, contains('拖到最后'));
+    expect(find.byKey(const ValueKey<String>('demo_guided_starter_tray')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    c.dispose();
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('mic pre-prompt explains permission once, supports switching to text, and connects on allow', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final recorder = _TestMic()..allowed = true;
+    final output = _CapturingPlayer();
+    final channels = <_FakeWebSocketChannel>[];
+    final c = VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: output, recorder: recorder),
+      liveService: GeminiLiveService(channelFactory: (_) {
+        late final _FakeWebSocketChannel ch;
+        ch = _FakeWebSocketChannel(onSend: (data, channel) {
+          final message = jsonDecode(data as String);
+          if (message['setup'] != null) {
+            channel.emitServerFrame('{"setupComplete":{}}');
+          }
+        });
+        channels.add(ch);
+        return ch;
+      }),
+    );
+    await c.initialize();
+    await c.updateSettings(c.settings.copyWith(apiKey: 'synthetic-test', preferDemoMode: false));
+
+    await tester.pumpWidget(MaterialApp(
+      theme: VelaTheme.dark(),
+      home: Scaffold(
+        body: TalkScreen(controller: c, offerMicPrePrompt: true),
+      ),
+    ));
+    await pumpFrames(tester);
+
+    // First tap shows pre-permission sheet; choosing text mode does not start call or mark seen.
+    await tester.tap(find.byKey(const ValueKey<String>('talk_primary_cta')));
+    await pumpFrames(tester);
+    expect(find.byKey(const ValueKey<String>('mic_pre_prompt_sheet')), findsOneWidget);
+    expect(c.isSessionActive, isFalse);
+
+    await tester.tap(find.byKey(const ValueKey<String>('mic_pre_prompt_text')));
+    await pumpFrames(tester);
+    expect(c.isSessionActive, isFalse);
+    expect(c.isTextInputMode, isTrue);
+    expect(find.byKey(const ValueKey<String>('talk_composer_field')), findsOneWidget);
+
+    // Switch back to voice dock and tap primary CTA again: pre-prompt appears again until allowed.
+    await tester.tap(find.byKey(const ValueKey<String>('talk_exit_text_mode')));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey<String>('talk_primary_cta')));
+    await pumpFrames(tester);
+    expect(find.byKey(const ValueKey<String>('mic_pre_prompt_sheet')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('mic_pre_prompt_allow')));
+    await pumpFrames(tester, count: 6);
+    expect(c.isSessionActive, isTrue);
+    expect(c.isMicReady, isTrue);
+
+    // While connected with no turns yet and today vocab present, icebreaker card is visible.
+    expect(find.byKey(const ValueKey<String>('talk_connected_icebreaker')), findsOneWidget);
+    expect(find.textContaining(c.activeTodayVocab.first.word), findsWidgets);
+
+    // Once an assistant transcript turn arrives, icebreaker card auto-hides.
+    channels.first.emitServerFrame(
+      '{"serverContent":{"outputTranscription":{"text":"Hey, how is your day going?"},"turnComplete":true}}',
+    );
+    await pumpFrames(tester);
+    expect(find.byKey(const ValueKey<String>('talk_connected_icebreaker')), findsNothing);
+    expect(find.text('Hey, how is your day going?'), findsOneWidget);
+
+    // Persistence check: seen flag is saved, and a new launch does not re-show the pre-prompt.
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('vela.micPrePrompt.seen'), isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    c.dispose();
+    await tester.pump(const Duration(seconds: 2));
+
+    final recorder2 = _TestMic()..allowed = true;
+    final c2 = VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: _CapturingPlayer(), recorder: recorder2),
+      liveService: GeminiLiveService(channelFactory: (_) => _FakeWebSocketChannel(
+        onSend: (data, channel) {
+          final message = jsonDecode(data as String);
+          if (message['setup'] != null) {
+            channel.emitServerFrame('{"setupComplete":{}}');
+          }
+        },
+      )),
+    );
+    await c2.initialize();
+    await c2.updateSettings(c2.settings.copyWith(apiKey: 'synthetic-test', preferDemoMode: false));
+
+    await tester.pumpWidget(MaterialApp(
+      theme: VelaTheme.dark(),
+      home: Scaffold(
+        body: TalkScreen(controller: c2, offerMicPrePrompt: true),
+      ),
+    ));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey<String>('talk_primary_cta')));
+    await pumpFrames(tester, count: 6);
+    expect(find.byKey(const ValueKey<String>('mic_pre_prompt_sheet')), findsNothing);
+    expect(c2.isSessionActive, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    c2.dispose();
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets(
+    'onboarding clipboard paste is explicit with >=44px targets, landscape sheets stay overflow-free, and demo tray yields to keyboard & empty vocab',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.view.resetViewInsets();
+      });
+
+      // 1. Step 3 never reads clipboard silently on entry; explicit paste button >= 44px fills key.
+      tester.view.physicalSize = const Size(390, 844);
+      var clipboardReads = 0;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.getData') {
+          clipboardReads += 1;
+          return <String, dynamic>{'text': 'AIzaSyExplicitPasteKey1234567890'};
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+
+      final c = VelaController(
+        storage: InMemoryVelaStorage(),
+        audioEngine: VelaAudioEngine(player: _SilentPlayer()),
+        clock: () => DateTime(2026, 12, 12, 20, 0),
+      );
+      addTearDown(c.dispose);
+      await c.initialize();
+
+      await tester.pumpWidget(VelaApp(controller: c, offerFirstRun: true));
+      await pumpFrames(tester, count: 9);
+      await tester.tap(find.byKey(const ValueKey<String>('onboarding_next_btn')));
+      await pumpFrames(tester);
+      await tester.tap(find.byKey(const ValueKey<String>('onboarding_next_btn')));
+      await pumpFrames(tester);
+
+      expect(clipboardReads, 0);
+      expect(find.text('测试文字接口'), findsOneWidget);
+      expect(
+        tester.getRect(find.byKey(const ValueKey<String>('onboarding_copy_key_url'))).height,
+        greaterThanOrEqualTo(44.0),
+      );
+      expect(
+        tester.getRect(find.byKey(const ValueKey<String>('onboarding_paste_clipboard_key'))).height,
+        greaterThanOrEqualTo(44.0),
+      );
+
+      await tester.tap(find.byKey(const ValueKey<String>('onboarding_paste_clipboard_key')));
+      await pumpFrames(tester);
+      expect(clipboardReads, 1);
+      final keyField = tester.widget<TextField>(find.byKey(const ValueKey<String>('live_api_key')));
+      expect(keyField.controller!.text, 'AIzaSyExplicitPasteKey1234567890');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+
+      // 2. Landscape 844x390: mic_pre_prompt_sheet and showSeedClearPromptIfNeeded stay overflow-free.
+      tester.view.physicalSize = const Size(844, 390);
+      await c.updateSettings(c.settings.copyWith(apiKey: 'synthetic-test', preferDemoMode: false));
+      await tester.pumpWidget(MaterialApp(
+        theme: VelaTheme.dark(),
+        home: Scaffold(body: TalkScreen(controller: c, offerMicPrePrompt: true)),
+      ));
+      await pumpFrames(tester);
+      await tester.tap(find.byKey(const ValueKey<String>('talk_primary_cta')));
+      await pumpFrames(tester);
+      expect(find.byKey(const ValueKey<String>('mic_pre_prompt_sheet')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+
+      await tester.pumpWidget(MaterialApp(
+        theme: VelaTheme.dark(),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => ElevatedButton(
+              onPressed: () => showSeedClearPromptIfNeeded(ctx, c),
+              child: const Text('OpenSeedPrompt'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('OpenSeedPrompt'));
+      await pumpFrames(tester);
+      expect(find.byKey(const ValueKey<String>('seed_clear_confirm_btn')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+
+      // 3. Demo starter tray hides when keyboard is open and updates badge when seed vocab is cleared.
+      final cDemo = VelaController(
+        storage: InMemoryVelaStorage(),
+        audioEngine: VelaAudioEngine(player: _SilentPlayer()),
+      );
+      addTearDown(cDemo.dispose);
+      await cDemo.initialize();
+      await cDemo.clearSeedDataOnly();
+      await cDemo.setTextInputMode(true);
+
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpWidget(VelaApp(controller: cDemo));
+      await pumpFrames(tester);
+      expect(find.byKey(const ValueKey<String>('demo_guided_starter_tray')), findsOneWidget);
+      expect(find.text('命中词单'), findsNothing);
+      expect(find.text('自然接话'), findsOneWidget);
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await pumpFrames(tester);
+      expect(find.byKey(const ValueKey<String>('demo_guided_starter_tray')), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
     },
   );
 }

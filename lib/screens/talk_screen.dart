@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/vela_models.dart';
 import '../state/vela_controller.dart';
@@ -26,9 +27,11 @@ class TalkScreen extends StatefulWidget {
   const TalkScreen({
     super.key,
     required this.controller,
+    this.offerMicPrePrompt = false,
   });
 
   final VelaController controller;
+  final bool offerMicPrePrompt;
 
   @override
   State<TalkScreen> createState() => _TalkScreenState();
@@ -124,6 +127,14 @@ class _TalkScreenState extends State<TalkScreen> {
         await showEngineConfigSheet(context, c, forVoice: true);
         return;
       }
+      if (widget.offerMicPrePrompt) {
+        final decision = await _confirmMicPrePrompt(c);
+        if (!mounted || decision == _MicPrePromptDecision.cancel) return;
+        if (decision == _MicPrePromptDecision.useText) {
+          if (!c.isTextInputMode) _toggleIdleTextInputMode(c);
+          return;
+        }
+      }
       if (c.isTextInputMode) await c.setTextInputMode(false);
       await c.startSession();
     } else if (c.orbState == OrbState.speaking) {
@@ -135,6 +146,150 @@ class _TalkScreenState extends State<TalkScreen> {
     } else {
       c.toggleMute();
     }
+  }
+
+  Future<_MicPrePromptDecision> _confirmMicPrePrompt(VelaController c) async {
+    const seenKey = 'vela.micPrePrompt.seen';
+    SharedPreferences? prefs;
+    try {
+      prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(seenKey) == true) {
+        return _MicPrePromptDecision.allowMic;
+      }
+    } catch (_) {
+      return _MicPrePromptDecision.allowMic;
+    }
+    if (!mounted) return _MicPrePromptDecision.cancel;
+    final p = context.vela;
+    final decision = await showModalBottomSheet<_MicPrePromptDecision>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 520,
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.9,
+            ),
+            child: Container(
+              key: const ValueKey<String>('mic_pre_prompt_sheet'),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+              decoration: BoxDecoration(
+                color: p.surface1,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: p.borderHighlight),
+              ),
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 36,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: p.borderHighlight,
+                            borderRadius: BorderRadius.circular(VelaRadius.pill),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Center(
+                        child: Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: p.markerBg,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: p.markerBorder),
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            PhosphorIconsRegular.microphone,
+                            size: 22,
+                            color: p.markerInk,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.surface2,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: p.borderSubtle),
+                          ),
+                          child: Text(
+                            '“I kept putting off my workout today.”',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: p.inkPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        '开启麦克风，和 ${c.settings.companionName} 实时聊',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Vela 需要麦克风听你说英语并实时回应。通话中随时可以一键静音或切回打字。',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '实时音频仅用于当前对话回复，不会在后台录音。',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 18),
+                      VelaButton(
+                        key: const ValueKey<String>('mic_pre_prompt_allow'),
+                        label: '允许使用麦克风',
+                        expand: true,
+                        onPressed: () =>
+                            Navigator.of(ctx).pop(_MicPrePromptDecision.allowMic),
+                      ),
+                      const SizedBox(height: 8),
+                      VelaButton(
+                        key: const ValueKey<String>('mic_pre_prompt_text'),
+                        label: '先改用打字聊',
+                        variant: VelaButtonVariant.secondary,
+                        expand: true,
+                        onPressed: () =>
+                            Navigator.of(ctx).pop(_MicPrePromptDecision.useText),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (decision == _MicPrePromptDecision.allowMic) {
+      try {
+        await prefs.setBool(seenKey, true);
+      } catch (_) {
+        // Proceeding is still valid even if preference persistence fails.
+      }
+      return _MicPrePromptDecision.allowMic;
+    }
+    return decision ?? _MicPrePromptDecision.cancel;
   }
 
   Future<void> _handleSend([String? preset]) async {
@@ -322,9 +477,10 @@ class _TalkScreenState extends State<TalkScreen> {
                 top: isDesktop ? 18 : 8,
                 bottom: isDesktop ? 24 : (isActive ? 12 : 86),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+              child: LayoutBuilder(
+                builder: (context, viewport) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: pad),
                     child: _buildTopBar(context, c, p, isActive),
@@ -519,7 +675,26 @@ class _TalkScreenState extends State<TalkScreen> {
                               onSend: () => _handleSend(),
                               isSessionActive: true,
                             )
-                          else
+                          else ...[
+                            if (c.isDemoMode &&
+                                !keyboard &&
+                                viewport.maxHeight >=
+                                    (isDesktop ? 276.0 : 248.0) + 250.0) ...[
+                              Center(
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: 520),
+                                  child: _DemoStarterTray(
+                                    hasProcrastinateVocab: c.vocab.any(
+                                      (v) =>
+                                          v.word.trim().toLowerCase() ==
+                                          'procrastinate',
+                                    ),
+                                    onSelect: (phrase) => _handleSend(phrase),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                            ],
                             Center(
                               child: ConstrainedBox(
                                 constraints: const BoxConstraints(maxWidth: 520),
@@ -535,6 +710,7 @@ class _TalkScreenState extends State<TalkScreen> {
                                 ),
                               ),
                             ),
+                          ],
                           if (isActive) const SizedBox(height: 10),
                         ],
                         if (isActive || !showComposer)
@@ -543,6 +719,7 @@ class _TalkScreenState extends State<TalkScreen> {
                     ),
                   ),
                 ],
+                ),
               ),
             ),
           ),
@@ -869,7 +1046,7 @@ class _TalkScreenState extends State<TalkScreen> {
           const SizedBox(height: 6),
 
           // Current Turn Unboxed Editorial Body
-          if (latestTurn == null)
+          if (latestTurn == null) ...[
             Text(
               c.isMicReady ? '可以说话了' : _rulerStatusLabel(c),
               style: TextStyle(
@@ -880,8 +1057,12 @@ class _TalkScreenState extends State<TalkScreen> {
                 height: 1.45,
                 color: p.inkSecondary,
               ),
-            )
-          else if (!latestTurn.isUser && _hideAssistantCaptions)
+            ),
+            if (!c.isDemoMode && c.isMicReady && c.activeTodayVocab.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _ConnectedIcebreakerCard(word: c.activeTodayVocab.first),
+            ],
+          ] else if (!latestTurn.isUser && _hideAssistantCaptions)
             TactilePress(
               key: const ValueKey<String>('caption_blind_reveal'),
               onTap: () => setState(() => _hideAssistantCaptions = false),
@@ -1879,6 +2060,7 @@ class _ComposerBar extends StatelessWidget {
         children: [
           if (onExitTextMode != null) ...[
             TactilePress(
+              key: const ValueKey<String>('talk_exit_text_mode'),
               onTap: onExitTextMode,
               semanticLabel: '返回语音模式',
               borderRadius: BorderRadius.circular(VelaRadius.pill),
@@ -2002,6 +2184,175 @@ class _ErrorBanner extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+enum _MicPrePromptDecision { allowMic, useText, cancel }
+
+class _DemoStarterTray extends StatelessWidget {
+  const _DemoStarterTray({
+    required this.onSelect,
+    required this.hasProcrastinateVocab,
+  });
+
+  final ValueChanged<String> onSelect;
+  final bool hasProcrastinateVocab;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.vela;
+    final starters = <(String, String)>[
+      ('我最近一直把写报告拖到最后', '触发 put off'),
+      (
+        'I kept procrastinating on my trip plan.',
+        hasProcrastinateVocab ? '命中词单' : '自然接话',
+      ),
+    ];
+    return Container(
+      key: const ValueKey<String>('demo_guided_starter_tray'),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: p.surface1,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: p.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            hasProcrastinateVocab
+                ? '文字演示 · 点一句体验「词单命中 + 复盘」闭环'
+                : '文字演示 · 点一句体验「接话 + 复盘」闭环',
+            style: VelaTheme.mono(
+              color: p.markerInk,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (var i = 0; i < starters.length; i++) ...[
+            if (i > 0) const SizedBox(height: 6),
+            TactilePress(
+              key: ValueKey<String>('demo_guided_starter_$i'),
+              onTap: () => onSelect(starters[i].$1),
+              semanticLabel: '发送演示句：${starters[i].$1}',
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 44),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: p.surface2,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: p.borderSubtle),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        starters[i].$1,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: p.inkPrimary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: p.markerBg,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: p.markerBorder),
+                      ),
+                      child: Text(
+                        starters[i].$2,
+                        style: VelaTheme.mono(
+                          color: p.markerInk,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ConnectedIcebreakerCard extends StatelessWidget {
+  const _ConnectedIcebreakerCard({required this.word});
+
+  final VocabItem word;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.vela;
+    final shortMeaning = word.meaningZh.trim().isEmpty
+        ? ''
+        : '（${word.meaningZh.split('；').first}）';
+    return Container(
+      key: const ValueKey<String>('talk_connected_icebreaker'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: p.surface1,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 7,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                '开场灵感 · 今日词单',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: p.markerBg,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: p.markerBorder),
+                ),
+                child: Text(
+                  word.word,
+                  style: VelaTheme.mono(
+                    color: p.markerInk,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          Text(
+            '试试顺口用上 ${word.word}$shortMeaning 聊聊今天的一件小事，开口后此提示自动收起。',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: p.inkSecondary,
+              fontSize: 13,
+              height: 1.48,
+            ),
+          ),
+        ],
       ),
     );
   }

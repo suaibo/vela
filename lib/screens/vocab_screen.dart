@@ -417,6 +417,12 @@ class _VocabScreenState extends State<VocabScreen> {
         final pendingCount = c.usesPersonalService
             ? c.pendingBorrowed.length
             : 0;
+        final showBorrowedTab =
+            c.usesPersonalService || c.pendingBorrowed.isNotEmpty;
+        final effectiveSubTab =
+            (!showBorrowedTab && _subTab == _VocabSubTab.borrowed)
+            ? _VocabSubTab.lexicon
+            : _subTab;
 
         final words = c.vocab;
         final header = Padding(
@@ -655,7 +661,7 @@ class _VocabScreenState extends State<VocabScreen> {
                         label: '今日词单',
                         count:
                             '${words.where((word) => word.activeToday).length}/${words.length}',
-                        selected: _subTab == _VocabSubTab.lexicon,
+                        selected: effectiveSubTab == _VocabSubTab.lexicon,
                         onTap: () =>
                             setState(() => _subTab = _VocabSubTab.lexicon),
                       ),
@@ -664,19 +670,21 @@ class _VocabScreenState extends State<VocabScreen> {
                         key: const ValueKey<String>('vocab_subtab_polish'),
                         label: '地道表达',
                         count: '${c.polishCards.length}',
-                        selected: _subTab == _VocabSubTab.polish,
+                        selected: effectiveSubTab == _VocabSubTab.polish,
                         onTap: () =>
                             setState(() => _subTab = _VocabSubTab.polish),
                       ),
-                      const SizedBox(width: 20),
-                      _VocabSubTabBtn(
-                        key: const ValueKey<String>('vocab_subtab_borrowed'),
-                        label: '待收表达',
-                        showDot: pendingCount > 0,
-                        selected: _subTab == _VocabSubTab.borrowed,
-                        onTap: () =>
-                            setState(() => _subTab = _VocabSubTab.borrowed),
-                      ),
+                      if (showBorrowedTab) ...[
+                        const SizedBox(width: 20),
+                        _VocabSubTabBtn(
+                          key: const ValueKey<String>('vocab_subtab_borrowed'),
+                          label: '待收表达',
+                          showDot: pendingCount > 0,
+                          selected: effectiveSubTab == _VocabSubTab.borrowed,
+                          onTap: () =>
+                              setState(() => _subTab = _VocabSubTab.borrowed),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -692,7 +700,7 @@ class _VocabScreenState extends State<VocabScreen> {
             child: CustomScrollView(
               slivers: [
                 SliverToBoxAdapter(child: header),
-                if (_subTab == _VocabSubTab.lexicon) ...[
+                if (effectiveSubTab == _VocabSubTab.lexicon) ...[
                   if (c.loadingVocab || c.vocabUnavailable)
                     SliverToBoxAdapter(
                       child: Center(
@@ -718,7 +726,7 @@ class _VocabScreenState extends State<VocabScreen> {
                     _buildLexiconSheet(context, c, p, words),
                 ] else
                   SliverToBoxAdapter(
-                    child: _subTab == _VocabSubTab.polish
+                    child: effectiveSubTab == _VocabSubTab.polish
                         ? _buildPolishList(context, c, p)
                         : _buildBorrowedList(context, c, p),
                   ),
@@ -817,6 +825,29 @@ class _VocabScreenState extends State<VocabScreen> {
                                 style: VelaTheme.mono(
                                   color: p.inkMuted,
                                   fontSize: 11,
+                                ),
+                              ),
+                            if (item.id.startsWith('seed_'))
+                              Container(
+                                key: ValueKey<String>('seed_badge_${item.id}'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: p.surface2,
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(color: p.borderSubtle),
+                                ),
+                                child: Text(
+                                  '示例',
+                                  style: TextStyle(
+                                    fontFamily: VelaFonts.sans,
+                                    fontFamilyFallback: VelaFonts.cjkFallback,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w500,
+                                    color: p.inkMuted,
+                                  ),
                                 ),
                               ),
                           ],

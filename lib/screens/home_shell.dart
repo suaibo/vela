@@ -7,6 +7,7 @@ import '../theme/vela_theme.dart';
 import '../widgets/memory_pulse_toast.dart';
 import '../widgets/specular_glass.dart';
 import '../widgets/tactile_button.dart';
+import '../widgets/vela_onboarding_sheet.dart';
 import 'memory_screen.dart';
 import 'settings_screen.dart';
 import 'talk_screen.dart';
@@ -69,11 +70,17 @@ class _HomeShellState extends State<HomeShell> {
         ModalRoute.isCurrentOf(context) != true) {
       return;
     }
-    await showEngineConfigSheet(context, widget.controller, forVoice: true, firstRun: true);
+    final outcome = await showVelaOnboardingSheet(context, widget.controller);
     try {
       await prefs.setBool(seen, true);
     } catch (_) {
       // Dismissal is still valid for this run.
+    }
+    if (!mounted) return;
+    if (outcome == VelaOnboardingOutcome.tryDemo) {
+      await widget.controller.setTextInputMode(true);
+    } else if (outcome == VelaOnboardingOutcome.configuredVoice) {
+      await showSeedClearPromptIfNeeded(context, widget.controller);
     }
   }
   // The tabs already listen to the controller. A navigation change only
@@ -81,7 +88,10 @@ class _HomeShellState extends State<HomeShell> {
   late List<Widget> _pages = _createPages();
 
   List<Widget> _createPages() => [
-    TalkScreen(controller: widget.controller),
+    TalkScreen(
+      controller: widget.controller,
+      offerMicPrePrompt: widget.offerFirstRun,
+    ),
     MemoryScreen(controller: widget.controller),
     VocabScreen(controller: widget.controller),
     SettingsScreen(controller: widget.controller),

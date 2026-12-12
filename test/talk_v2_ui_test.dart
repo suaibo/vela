@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vela/data/vela_storage.dart';
 import 'package:vela/main.dart';
+import 'package:vela/models/vela_models.dart';
 import 'package:vela/screens/memory_screen.dart';
 import 'package:vela/screens/settings_screen.dart';
 import 'package:vela/screens/talk_screen.dart';
@@ -282,25 +283,23 @@ void main() {
         );
         expect(tester.takeException(), isNull);
 
-        // 6. Visit Memory sub-tabs (本机记忆 / 通话记录 / 云端事实)
+        // 6. Visit Memory sub-tabs: single-user mode shows 本机记忆 / 通话记录 and hides unconfigured 云端事实.
         await tester.tap(find.byKey(const ValueKey<String>('nav_tab_memory')));
         await pumpFrames(tester, count: 4);
         expect(find.text('本机记忆'), findsOneWidget);
+        expect(find.byKey(const ValueKey<String>('mem_subtab_facts')), findsNothing);
         final offstageBoat = find.byType(VelaSailboatStage, skipOffstage: false);
         expect(TickerMode.of(tester.element(offstageBoat)), isFalse);
         await tester.tap(find.byKey(const ValueKey<String>('mem_subtab_logbook')));
         await pumpFrames(tester, count: 3);
-        await tester.tap(find.byKey(const ValueKey<String>('mem_subtab_facts')));
-        await pumpFrames(tester, count: 3);
         expect(tester.takeException(), isNull);
 
-        // 7. Visit Vocab sub-tabs (今日词单 / 地道表达 / 待收表达)
+        // 7. Visit Vocab sub-tabs: single-user mode shows 今日词单 / 地道表达 and hides unconfigured 待收表达.
         await tester.tap(find.byKey(const ValueKey<String>('nav_tab_vocab')));
         await pumpFrames(tester, count: 4);
         expect(find.text('今日词单'), findsOneWidget);
+        expect(find.byKey(const ValueKey<String>('vocab_subtab_borrowed')), findsNothing);
         await tester.tap(find.byKey(const ValueKey<String>('vocab_subtab_polish')));
-        await pumpFrames(tester, count: 3);
-        await tester.tap(find.byKey(const ValueKey<String>('vocab_subtab_borrowed')));
         await pumpFrames(tester, count: 3);
         expect(tester.takeException(), isNull);
 
@@ -501,6 +500,60 @@ void main() {
 
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
+      },
+    );
+
+    testWidgets(
+      'single-user Memory & Vocab mark seed records, hide unconfigured cloud sub-tabs, and clear only seed items',
+      (WidgetTester tester) async {
+        final controller = buildController();
+        addTearDown(controller.dispose);
+        await controller.initialize();
+        await controller.addMemory(
+          title: '我自己的周报习惯',
+          content: '每周五下午写英文周报总结。',
+          category: MemoryCategory.goalsAndHabits,
+          pinned: true,
+        );
+        await controller.addVocab(
+          word: 'follow through',
+          meaningZh: '坚持到底',
+          activeToday: true,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: VelaTheme.light(),
+            home: Scaffold(body: MemoryScreen(controller: controller)),
+          ),
+        );
+        await pumpFrames(tester, count: 4);
+
+        expect(find.byKey(const ValueKey<String>('mem_subtab_facts')), findsNothing);
+        expect(find.byKey(const ValueKey<String>('memory_seed_clear_bar')), findsOneWidget);
+        expect(find.text('示例'), findsWidgets);
+        expect(find.text('我自己的周报习惯'), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey<String>('memory_seed_clear_btn')));
+        await pumpFrames(tester, count: 4);
+
+        expect(controller.hasSeedData, isFalse);
+        expect(find.byKey(const ValueKey<String>('memory_seed_clear_bar')), findsNothing);
+        expect(find.text('我自己的周报习惯'), findsOneWidget);
+        expect(controller.memories.length, 1);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: VelaTheme.light(),
+            home: Scaffold(body: VocabScreen(controller: controller)),
+          ),
+        );
+        await pumpFrames(tester, count: 4);
+
+        expect(find.byKey(const ValueKey<String>('vocab_subtab_borrowed')), findsNothing);
+        expect(find.text('follow through'), findsOneWidget);
+        expect(find.text('示例'), findsNothing);
+        expect(controller.vocab.length, 1);
       },
     );
   });

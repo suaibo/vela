@@ -2061,6 +2061,73 @@ class VelaController extends ChangeNotifier {
     _safeNotify();
   }
 
+  bool get hasSeedData =>
+      _memories.any((m) => m.id.startsWith('seed_')) ||
+      _vocab.any((v) => v.id.startsWith('seed_')) ||
+      _polishCards.any((p) => p.id.startsWith('seed_')) ||
+      _episodes.any((e) => e.id.startsWith('seed_'));
+
+  int get seedMemoryCount =>
+      _memories.where((m) => m.id.startsWith('seed_')).length;
+
+  int get seedVocabCount =>
+      _vocab.where((v) => v.id.startsWith('seed_')).length;
+
+  Future<void> clearSeedDataOnly() async {
+    final seedMemIds = _memories
+        .where((m) => m.id.startsWith('seed_'))
+        .map((m) => m.id)
+        .toList();
+    final seedVocabIds = _vocab
+        .where((v) => v.id.startsWith('seed_'))
+        .map((v) => v.id)
+        .toList();
+    final seedPolishIds = _polishCards
+        .where((p) => p.id.startsWith('seed_'))
+        .map((p) => p.id)
+        .toList();
+    final seedEpisodeIds = _episodes
+        .where((e) => e.id.startsWith('seed_'))
+        .map((e) => e.id)
+        .toList();
+
+    final todayKey = DailyProgress.formatDateKey(_clock());
+    final keptEpisodeDates = _episodes
+        .where((e) => !e.id.startsWith('seed_'))
+        .map((e) => DailyProgress.formatDateKey(e.startedAt))
+        .toSet();
+    final seedProgressDates = _dailyProgress
+        .where(
+          (d) => d.dateKey != todayKey && !keptEpisodeDates.contains(d.dateKey),
+        )
+        .map((d) => d.dateKey)
+        .toList();
+
+    for (final id in seedMemIds) {
+      await _storage.deleteMemory(id);
+    }
+    for (final id in seedVocabIds) {
+      await _storage.deleteVocab(id);
+    }
+    for (final id in seedPolishIds) {
+      await _storage.deletePolishCard(id);
+    }
+    for (final id in seedEpisodeIds) {
+      await _storage.deleteEpisode(id);
+    }
+    for (final dateKey in seedProgressDates) {
+      await _storage.deleteDailyProgress(dateKey);
+    }
+
+    _memories = await _storage.loadMemories();
+    _vocab = await _storage.loadVocab();
+    _polishCards = await _storage.loadPolishCards();
+    _episodes = await _storage.loadEpisodes();
+    _dailyProgress = await _storage.loadDailyProgress();
+    await _ensureTodayProgressRecord();
+    _safeNotify();
+  }
+
   Future<void> resetAllDataToSeed() async {
     await _storage.resetToSeedData(reference: _clock());
     _memories = await _storage.loadMemories();
