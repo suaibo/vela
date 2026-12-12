@@ -434,8 +434,8 @@ class VelaController extends ChangeNotifier {
     _lastReflection = null;
     _floorJustMetInSession = false;
     _sessionElapsed = Duration.zero;
-    _callTimer..reset()..start();
-    _sessionStartedAt = _clock();
+    _callTimer..stop()..reset();
+    _sessionStartedAt = null;
     _trackedProgressSecondsInSession = 0;
     _isSessionActive = true;
     _isMicMuted = false;
@@ -444,8 +444,6 @@ class VelaController extends ChangeNotifier {
     _orbState = OrbState.connecting;
     _audioAmplitude = 0.0;
     _safeNotify();
-
-    _startElapsedTicker();
 
     if (isDemoMode) {
       _connectionBanner = '文字演示';
@@ -793,6 +791,11 @@ class VelaController extends ChangeNotifier {
         continue;
       }
       if (turn.isUser) {
+        if (turn.text.trim().isEmpty) {
+          _currentTranscript[i] = turn.copyWith(isStreaming: false);
+          continue;
+        }
+        _beginPractice();
         finalizedUserTurn = true;
         final hits = _useBackend ? <VocabItem>[] : _demoEngine.detectUsedVocabulary(turn.text, _vocab);
         final hitWords = hits.map((e) => e.word).toList(growable: false);
@@ -852,6 +855,7 @@ class VelaController extends ChangeNotifier {
       isStreaming: false,
     );
     final userIndex = _currentTranscript.length;
+    _beginPractice();
     _currentTranscript.add(userTurn);
     bool awaitingReply() => inSameCall() && _currentTranscript.lastOrNull?.id == userTurn.id;
     _orbState = OrbState.thinking;
@@ -1215,7 +1219,7 @@ class VelaController extends ChangeNotifier {
     _isFinalizingSession = userTurns.isNotEmpty;
     _safeNotify();
 
-    if (userTurns.isEmpty) {
+    if (_sessionStartedAt == null || userTurns.isEmpty) {
       return null;
     }
 
@@ -1380,7 +1384,11 @@ class VelaController extends ChangeNotifier {
     return bundle;
   }
 
-  void _startElapsedTicker() {
+  // Start once per call, after typed input or a complete learner caption.
+  void _beginPractice() {
+    if (_sessionStartedAt != null || !_isSessionActive || _closingSession != null) return;
+    _sessionStartedAt = _clock();
+    _callTimer.start();
     _elapsedTimer?.cancel();
     _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_isDisposed || !_isSessionActive) return;

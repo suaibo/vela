@@ -295,6 +295,47 @@ void main() {
     await t.pumpWidget(const SizedBox.shrink());
   });
 
+  test('idle before the first learner turn cannot meet a goal', () async {
+    final storage = InMemoryVelaStorage();
+    final saves = <String>[];
+    final c = await open(storage: storage, saves: saves);
+    addTearDown(c.dispose);
+    await c.clearSeedDataOnly();
+    await c.updateSettings(c.settings.copyWith(floorMinutes: 2));
+    await c.startSession(voiceEnabled: false, playGreeting: false);
+    const wait = int.fromEnvironment('VELA_IDLE_MS', defaultValue: 1100);
+    await Future<void>.delayed(const Duration(milliseconds: wait));
+    expect(await c.endSession(), isNull);
+    final day = (await storage.loadDailyProgress()).single;
+    debugPrint('idle: seconds=${day.spokenSeconds}, turns=${day.turnsCount}, met=${day.floorMet}');
+    expect(day.spokenSeconds, 0);
+    expect(day.turnsCount, 0);
+    expect(day.floorMet, isFalse);
+    expect(saves, isEmpty);
+    expect(c.episodes, isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('only finalized learner input starts voice practice timing', () async {
+    final live = LocalLive();
+    final saves = <String>[];
+    final c = await open(transport: live, saves: saves);
+    addTearDown(c.dispose);
+    await c.startSession(voiceEnabled: false, playGreeting: false);
+    live.frames.add(const GeminiLiveOutputTranscriptEvent('Hi there.'));
+    live.frames.add(const GeminiLiveTurnCompleteEvent());
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    expect(c.sessionElapsed, Duration.zero);
+    live.frames.add(const GeminiLiveInputTranscriptEvent('Hello', finished: true));
+    live.frames.add(const GeminiLiveTurnCompleteEvent());
+    final elapsed = Stopwatch()..start();
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    final episode = (await c.endSession())!.episode;
+    expect(episode.durationSeconds, inInclusiveRange(1, elapsed.elapsed.inSeconds));
+    expect(c.todayProgress.spokenSeconds, episode.durationSeconds);
+    expect(c.todayProgress.turnsCount, 1);
+    expect(jsonDecode(saves.single)['timing']['duration_seconds'], episode.durationSeconds);
+  });
+
   test('short Live turns count elapsed time once in daily progress and history', () async {
     final saves = <String>[];
     final c = await open(saves: saves);
