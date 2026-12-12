@@ -33,6 +33,24 @@ class _Shelf extends VelaController {
 }
 
 void main() {
+  testWidgets('reopen legacy counts as mentions, never sessions', (t) async {
+    final storage = InMemoryVelaStorage();
+    await storage.markSeeded();
+    await storage.upsertVocab(VocabItem(
+      id: 'local', word: 'put off', phonetic: '', meaningZh: '推迟',
+      exampleEn: '', activeToday: true, status: VocabStatus.queued,
+      spokenCount: 3, createdAt: DateTime.utc(2026),
+    ));
+    final c = VelaController(storage: storage);
+    addTearDown(c.dispose);
+    await c.initialize();
+    await t.pumpWidget(MaterialApp(
+      theme: VelaTheme.light(), home: Scaffold(body: VocabScreen(controller: c)),
+    ));
+    expect(find.text('本机提及 3 次'), findsOneWidget);
+    expect(find.text('我用过 3 场'), findsNothing);
+  });
+
   testWidgets('large shelf builds visible rows and reaches the final detail', (
     t,
   ) async {

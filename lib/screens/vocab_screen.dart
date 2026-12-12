@@ -777,7 +777,9 @@ class _VocabScreenState extends State<VocabScreen> {
           final item = words[i];
           final isLast = i == words.length - 1;
           final hitCount = item.spokenCount;
-          final evidenceText = hitCount > 0
+          final evidenceText = !item.isSharedTarget
+              ? (hitCount > 0 ? '本机提及 $hitCount 次' : '本机暂无提及')
+              : hitCount > 0
               ? '我用过 $hitCount 场'
               : (item.assistantSessions > 0
                     ? '搭子用过 ${item.assistantSessions} 场'

@@ -481,7 +481,46 @@ void main() {
       expect(controller.memories.length, 5);
     });
 
-    test('adds vocabulary, detects spoken hits, and upgrades mastery status', () async {
+    test('local put off uses the seven postpone evidence cases', () async {
+      await controller.clearSeedDataOnly();
+      await controller.addVocab(word: 'put off', meaningZh: '推迟');
+      final engine = DemoCompanionEngine();
+      final cases = {
+        'I kept putting it off.': true,
+        'I put the checkup off until Friday.': true,
+        '我在念课本里的例句：I kept putting it off.': false,
+        'The message from Mia reads: I kept putting it off.': false,
+        'I was put off by the price.': false,
+        'Put off 是什么意思？': false,
+        'I had to put the follow-up appointment off.': true,
+        'What does put off mean?': false,
+        'She said “I put it off.”': false,
+        'I put off the trip.': true,
+      };
+      final wrong = cases.keys.where((s) =>
+          engine.detectUsedVocabulary(s, controller.vocab).isNotEmpty != cases[s]);
+      expect(wrong, isEmpty);
+    });
+
+    test('local questions do not count and mentions never change self rating', () async {
+      await controller.clearSeedDataOnly();
+      final term = await controller.addVocab(word: 'put off', meaningZh: '推迟');
+      for (var i = 0; i < 3; i++) {
+        await controller.sendUserMessage('Put off 是什么意思？');
+      }
+      expect((await storage.loadVocab()).single.spokenCount, 0);
+      expect((await controller.endSession())!.vocabHits, isEmpty);
+      for (var i = 1; i <= 3; i++) {
+        await controller.sendUserMessage('I kept putting it off.');
+        await controller.sendUserMessage('I put off the trip.');
+        expect((await controller.endSession())!.vocabHits, ['put off']);
+        final saved = (await storage.loadVocab()).single;
+        expect(saved.spokenCount, i);
+        expect(saved.status, term.status);
+      }
+    });
+
+    test('adds vocabulary and detects hits without changing self rating', () async {
       final added = await controller.addVocab(
         word: 'eloquent',
         phonetic: '/ˈeləkwənt/',
@@ -503,7 +542,7 @@ void main() {
       final eloq = controller.vocab.firstWhere((v) => v.word == 'eloquent');
 
       expect(proc.spokenCount, 1);
-      expect(proc.status, VocabStatus.spokenInChat);
+      expect(proc.status, VocabStatus.queued);
       expect(resil.spokenCount, 1);
       expect(eloq.spokenCount, 1);
 

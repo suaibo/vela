@@ -270,7 +270,7 @@ class _SessionReflectionSheetState extends State<_SessionReflectionSheet> {
                       if (bundle.vocabHits.isNotEmpty) ...[
                         const SizedBox(height: 16),
                         Text(
-                          '这次说过的词',
+                          '这次提到的词',
                           style: VelaTheme.mono(
                             color: p.inkMuted,
                             fontSize: 10.5,

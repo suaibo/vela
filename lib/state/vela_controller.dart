@@ -75,6 +75,7 @@ class VelaController extends ChangeNotifier {
   bool _useBackend = false;
   List<VocabItem> _sessionVocab = const [];
   final Set<String> _interruptedTurnIds = {};
+  final _mentionedVocabIds = <String>{};
   // Live tool calls and input captions arrive on independent protocol events.
   int _voiceTurn = 0;
   int? _voiceInputIndex;
@@ -427,6 +428,7 @@ class VelaController extends ChangeNotifier {
 
     _currentTranscript.clear();
     _interruptedTurnIds.clear();
+    _mentionedVocabIds.clear();
     _advanceVoiceTurn();
     _lastError = null;
     _lastReflection = null;
@@ -1430,29 +1432,22 @@ class VelaController extends ChangeNotifier {
   }
 
   Future<void> _creditVocabHits(List<VocabItem> hits) async {
-    final updatedList = List<VocabItem>.from(_vocab);
-    for (final hit in hits) {
-      final idx = updatedList.indexWhere((v) => v.id == hit.id);
+    final fresh = hits.where((v) => _mentionedVocabIds.add(v.id)).toList();
+    for (final hit in fresh) {
+      final idx = _vocab.indexWhere((v) => v.id == hit.id);
       if (idx < 0) continue;
-      final current = updatedList[idx];
+      final current = _vocab[idx];
       final nextCount = current.spokenCount + 1;
-      final nextStatus = nextCount >= 3
-          ? VocabStatus.naturalized
-          : VocabStatus.spokenInChat;
-      final updated = current.copyWith(
-        spokenCount: nextCount,
-        status: nextStatus,
-      );
-      updatedList[idx] = updated;
+      final updated = current.copyWith(spokenCount: nextCount);
+      _vocab = List.of(_vocab)..[idx] = updated;
       await _storage.upsertVocab(updated);
 
       _emitPulse(
         kind: MemoryPulseKind.vocabHit,
-        title: '说到了 ${updated.word}',
+        title: '提到 ${updated.word}',
         subtitle: '累计 $nextCount 次',
       );
     }
-    _vocab = await _storage.loadVocab();
     _safeNotify();
   }
 

@@ -127,13 +127,37 @@ class DemoCompanionEngine {
     }
   }
 
-  /// Detects which vocabulary items the user naturally used (including common
-  /// English inflections like -ing / -ed / -s / -ly / resilience).
+  // Approximate vocab_practice.observe locally. Matches remain mentions.
+  static final _quoted = RegExp(r'“[^”]*(?:”|$)|"[^"]*(?:"|$)|「[^」]*(?:」|$)');
+  static final _reading = RegExp(
+    r'(?:例句|原句|课文|短信|消息)(?:上|里)?(?:写着|写道|是)?\s*[:：]'
+    r'|\b(?:message|text|email|book|example|sentence)\b[^.!?：:\n]{0,60}\b(?:reads?|says?)\s*[:：]',
+  );
+  static final _question = RegExp(
+    r'什么意思|什么叫|怎么(?:说|读|拼)|啥意思|这个词|这个短语'
+    r'|\b(?:meaning|pronounce|spell|translate|definition|the word|the phrase)\b'
+    r'|\bwhat\b.*\bmeans?\b',
+  );
+  static final _putOff = RegExp(
+    r'\b(?:put|puts|putting)\s+(?:(?:it|them|(?:the|my|our|that|this)\s+'
+    r'(?:(?:follow[- ]up|annual|medical|next|weekly|final)\s+){0,2}'
+    r'(?:appointment|checkup|meeting|decision|registration|exam|trip))\s+)?off\b',
+  );
+  static final _personalPassive = RegExp(
+    r'\b(?:i|we|you|they|he|she)\s+(?:was|were|is|are|am|got|felt|have been|had been)'
+    r'\s+(?:(?:really|quite|rather|so|very)\s+)?put off by\b',
+  );
+
   List<VocabItem> detectUsedVocabulary(
     String userText,
     List<VocabItem> vocabList,
   ) {
-    final normalized = userText.toLowerCase();
+    final visible = userText.toLowerCase().replaceAll(_quoted, ' ');
+    final sentences = visible.split(_reading).first
+        .split(RegExp(r'[.!?。！？；;\n]+'))
+        .where((s) => s.trim().isNotEmpty && !_question.hasMatch(s))
+        .toList();
+    if (sentences.isEmpty) return [];
     final hits = <VocabItem>[];
     for (final item in vocabList) {
       final word = item.word.trim().toLowerCase();
@@ -141,11 +165,15 @@ class DemoCompanionEngine {
       final stem = word.endsWith('e') && word.length > 4
           ? word.substring(0, word.length - 1)
           : word;
-      final pattern = RegExp(
+      final pattern = word == 'put off' ? _putOff : RegExp(
         '\\b(${RegExp.escape(word)}|${RegExp.escape(stem)}(?:s|es|ed|ing|ly|ce|cy|tion)?)\\b',
         caseSensitive: false,
       );
-      if (pattern.hasMatch(normalized)) {
+      final postpone = word == 'put off' &&
+          RegExp(r'推迟|推延|延期|延迟|拖延|暂缓|postpone|delay').hasMatch(item.meaningZh) &&
+          !RegExp(r'反感|厌恶|却步|劝退').hasMatch(item.meaningZh);
+      if (sentences.any((s) => pattern.hasMatch(
+          postpone ? s.replaceAll(_personalPassive, ' ') : s))) {
         hits.add(item);
       }
     }

@@ -14,6 +14,8 @@
 
 ### 本轮修改与复跑
 
+**12 月 12 日 · 单机提及与自评分离**　沿用 vocab_usage_holdout.py 七条推迟义样例，适配服务端问义、朗读和拆分短语规则。旧匹配符合 2/7，新匹配 7/7，另测英文问义、引用与普通用法。三次问义计数 3 → 0，同场两次提及只记一次，连续三场读回 1、2、3，自评保持原值。旧计数 3 重开后显示「本机提及 3 次」。flutter test --no-pub -j 1 test/core_services_test.dart test/widget_test.dart test/vocab_viewport_test.dart test/vocab_evidence_ui_test.dart 本机 41 通过、7 跳过（需临时服务）。本地规则仍会漏掉复杂转述及多义用法，历史自动状态与手选无法追溯，保留旧值。
+
 **12 月 12 日 · 三步引导、试聊破冰与单机披露（PR #1）功能修复并合入 main。** 评审 PR #1（`feat/onboarding-and-flow-polish`，`6e23f96`），保留三步引导、演示试聊卡、麦克风预告知、接通词单破冰与单机隐藏未配置云端子页等改版，修复以下五项实测问题：
 - `clearSeedDataOnly()` 原本漏清 `VelaSeedData.dailyProgress()` 写入的 5 天假历史记录（清空后 `episodes=0` 但 `currentStreakDays` 仍为 4）：为 `VelaStorage`（SQLite / SharedPreferences / InMemory）新增 `deleteDailyProgress`，清空示例时一并清理无真实通话对应的历史预置进度并保留今日及真实通话日期；同时更新记忆页示例清理条文案以准确说明清理范围。
 - 麦克风预告知弹层 `mic_pre_prompt_sheet` 在 `844×390` 横屏下实测溢出 `27px`：为 `mic_pre_prompt_sheet` 与 `showSeedClearPromptIfNeeded` 均加上 `maxHeight: 0.9` 约束与 `SingleChildScrollView`。
