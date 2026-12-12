@@ -654,4 +654,141 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
     },
   );
+
+  testWidgets('demo text mode shows guided starters and triggers demo loop on tap', (tester) async {
+    final c = VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: _SilentPlayer()),
+    );
+    await c.initialize();
+    await c.setTextInputMode(true);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: VelaTheme.dark(),
+      home: Scaffold(body: TalkScreen(controller: c)),
+    ));
+    await pumpFrames(tester);
+
+    expect(find.byKey(const ValueKey<String>('demo_guided_starter_tray')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('demo_guided_starter_0')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('demo_guided_starter_0')));
+    await pumpFrames(tester, count: 10);
+
+    expect(c.isSessionActive, isTrue);
+    expect(c.currentTranscript.length, greaterThanOrEqualTo(2));
+    expect(c.currentTranscript.first.text, contains('拖到最后'));
+    expect(find.byKey(const ValueKey<String>('demo_guided_starter_tray')), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    c.dispose();
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('mic pre-prompt explains permission once, supports switching to text, and connects on allow', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final recorder = _TestMic()..allowed = true;
+    final output = _CapturingPlayer();
+    final channels = <_FakeWebSocketChannel>[];
+    final c = VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: output, recorder: recorder),
+      liveService: GeminiLiveService(channelFactory: (_) {
+        late final _FakeWebSocketChannel ch;
+        ch = _FakeWebSocketChannel(onSend: (data, channel) {
+          final message = jsonDecode(data as String);
+          if (message['setup'] != null) {
+            channel.emitServerFrame('{"setupComplete":{}}');
+          }
+        });
+        channels.add(ch);
+        return ch;
+      }),
+    );
+    await c.initialize();
+    await c.updateSettings(c.settings.copyWith(apiKey: 'synthetic-test', preferDemoMode: false));
+
+    await tester.pumpWidget(MaterialApp(
+      theme: VelaTheme.dark(),
+      home: Scaffold(
+        body: TalkScreen(controller: c, offerMicPrePrompt: true),
+      ),
+    ));
+    await pumpFrames(tester);
+
+    // First tap shows pre-permission sheet; choosing text mode does not start call or mark seen.
+    await tester.tap(find.byKey(const ValueKey<String>('talk_primary_cta')));
+    await pumpFrames(tester);
+    expect(find.byKey(const ValueKey<String>('mic_pre_prompt_sheet')), findsOneWidget);
+    expect(c.isSessionActive, isFalse);
+
+    await tester.tap(find.byKey(const ValueKey<String>('mic_pre_prompt_text')));
+    await pumpFrames(tester);
+    expect(c.isSessionActive, isFalse);
+    expect(c.isTextInputMode, isTrue);
+    expect(find.byKey(const ValueKey<String>('talk_composer_field')), findsOneWidget);
+
+    // Switch back to voice dock and tap primary CTA again: pre-prompt appears again until allowed.
+    await tester.tap(find.byKey(const ValueKey<String>('talk_exit_text_mode')));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey<String>('talk_primary_cta')));
+    await pumpFrames(tester);
+    expect(find.byKey(const ValueKey<String>('mic_pre_prompt_sheet')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey<String>('mic_pre_prompt_allow')));
+    await pumpFrames(tester, count: 6);
+    expect(c.isSessionActive, isTrue);
+    expect(c.isMicReady, isTrue);
+
+    // While connected with no turns yet and today vocab present, icebreaker card is visible.
+    expect(find.byKey(const ValueKey<String>('talk_connected_icebreaker')), findsOneWidget);
+    expect(find.textContaining(c.activeTodayVocab.first.word), findsWidgets);
+
+    // Once an assistant transcript turn arrives, icebreaker card auto-hides.
+    channels.first.emitServerFrame(
+      '{"serverContent":{"outputTranscription":{"text":"Hey, how is your day going?"},"turnComplete":true}}',
+    );
+    await pumpFrames(tester);
+    expect(find.byKey(const ValueKey<String>('talk_connected_icebreaker')), findsNothing);
+    expect(find.text('Hey, how is your day going?'), findsOneWidget);
+
+    // Persistence check: seen flag is saved, and a new launch does not re-show the pre-prompt.
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('vela.micPrePrompt.seen'), isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    c.dispose();
+    await tester.pump(const Duration(seconds: 2));
+
+    final recorder2 = _TestMic()..allowed = true;
+    final c2 = VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: _CapturingPlayer(), recorder: recorder2),
+      liveService: GeminiLiveService(channelFactory: (_) => _FakeWebSocketChannel(
+        onSend: (data, channel) {
+          final message = jsonDecode(data as String);
+          if (message['setup'] != null) {
+            channel.emitServerFrame('{"setupComplete":{}}');
+          }
+        },
+      )),
+    );
+    await c2.initialize();
+    await c2.updateSettings(c2.settings.copyWith(apiKey: 'synthetic-test', preferDemoMode: false));
+
+    await tester.pumpWidget(MaterialApp(
+      theme: VelaTheme.dark(),
+      home: Scaffold(
+        body: TalkScreen(controller: c2, offerMicPrePrompt: true),
+      ),
+    ));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey<String>('talk_primary_cta')));
+    await pumpFrames(tester, count: 6);
+    expect(find.byKey(const ValueKey<String>('mic_pre_prompt_sheet')), findsNothing);
+    expect(c2.isSessionActive, isTrue);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    c2.dispose();
+    await tester.pump(const Duration(seconds: 2));
+  });
 }

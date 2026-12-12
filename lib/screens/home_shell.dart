@@ -88,7 +88,10 @@ class _HomeShellState extends State<HomeShell> {
   late List<Widget> _pages = _createPages();
 
   List<Widget> _createPages() => [
-    TalkScreen(controller: widget.controller),
+    TalkScreen(
+      controller: widget.controller,
+      offerMicPrePrompt: widget.offerFirstRun,
+    ),
     MemoryScreen(controller: widget.controller),
     VocabScreen(controller: widget.controller),
     SettingsScreen(controller: widget.controller),
