@@ -165,6 +165,26 @@ void main() {
     expect(requests, 0);
   });
 
+  for (final body in [
+    '{"candidates":[]}',
+    '{"promptFeedback":{}}',
+    '{"candidates":[{"content":{"parts":[{"text":"  "}]}}]}',
+    '{"candidates":[{"content":{"parts":[{"text":42}]}}]}',
+    '{"candidates":[{"content":{"parts":[{"thought":true,"text":"private"}]}}]}',
+    '{"candidates":[{"finishReason":"SAFETY","content":{"parts":[{"text":"private"}]}}]}',
+  ]) {
+    test('probe requires visible generated text $body', () async {
+      final service = GeminiRestService(
+        client: MockClient((_) async => http.Response(body, 200)),
+      );
+      final result = await service.testConnection(settings);
+      expect(result.statusCode, 200);
+      expect(result.ok, isFalse);
+      expect(result.message, contains('未生成有效文字'));
+      expect(result.message, isNot(contains('private')));
+    });
+  }
+
   test('valid proxy retains port, key and successful text reply', () async {
     final service = GeminiRestService(
       client: MockClient((request) async {
@@ -189,6 +209,7 @@ void main() {
     );
     final result = await service.testConnection(settings);
     expect(result.ok, isTrue);
+    expect(result.message, '文字生成正常');
     expect(result.endpoint, contains('proxy.invalid:8443'));
     expectPrivate('${result.endpoint} ${result.message}');
     expect(await chat(service), 'Thanks for clarifying.');

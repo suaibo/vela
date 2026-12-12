@@ -68,7 +68,7 @@ class GeminiRestService {
     final stopwatch = Stopwatch()..start();
 
     try {
-      final (status, _) = await _request(uri, settings.apiKey, <String, dynamic>{
+      final (status, decoded) = await _request(uri, settings.apiKey, <String, dynamic>{
         'contents': <Map<String, dynamic>>[
           <String, dynamic>{
             'role': 'user',
@@ -85,12 +85,21 @@ class GeminiRestService {
 
       stopwatch.stop();
       final latency = stopwatch.elapsedMilliseconds;
+      if (_visibleText(decoded).trim().isEmpty) {
+        return ConnectionTestResult(
+          ok: false,
+          latencyMs: latency,
+          statusCode: status,
+          message: '文字接口可达，但未生成有效文字。请核对模型后重试。',
+          endpoint: sanitizedEndpoint,
+        );
+      }
 
       return ConnectionTestResult(
         ok: true,
         latencyMs: latency,
         statusCode: status,
-        message: '连接成功 · 模型 ${settings.restModel} 响应正常 (${latency}ms)',
+        message: '文字生成正常',
         endpoint: sanitizedEndpoint,
       );
     } on GeminiRestException catch (error) {
@@ -347,28 +356,25 @@ class GeminiRestService {
       const Duration(seconds: 25),
     );
 
+    return _visibleText(decoded);
+  }
+
+  static String _visibleText(Map<String, dynamic> decoded) {
     final candidates = decoded['candidates'];
-    if (candidates is List && candidates.isNotEmpty) {
-      final first = candidates.first;
-      if (first is Map<String, dynamic>) {
-        final content = first['content'];
-        if (content is Map<String, dynamic>) {
-          final parts = content['parts'];
-          if (parts is List) {
-            final buffer = StringBuffer();
-            for (final part in parts) {
-              if (part is Map<String, dynamic>) {
-                final text = part['text']?.toString();
-                if (text != null) buffer.write(text);
-              }
-            }
-            return buffer.toString();
-          }
-        }
+    if (candidates is! List || candidates.isEmpty) return '';
+    final first = candidates.first;
+    if (first is! Map) return '';
+    final reason = first['finishReason'];
+    if (reason != null && reason != 'STOP' && reason != 'MAX_TOKENS') return '';
+    final content = first['content'];
+    if (content is! Map || content['parts'] is! List) return '';
+    final buffer = StringBuffer();
+    for (final part in content['parts'] as List) {
+      if (part is Map && part['thought'] != true && part['text'] is String) {
+        buffer.write(part['text']);
       }
     }
-
-    return '';
+    return buffer.toString();
   }
 
   static dynamic _decodeJsonPayload(String raw) {

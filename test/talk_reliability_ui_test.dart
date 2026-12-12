@@ -5,6 +5,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:vela/services/gemini_rest_service.dart';
 import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vela/main.dart';
@@ -821,6 +824,8 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
 
       final c = VelaController(
+        restService: GeminiRestService(client: MockClient((_) async =>
+            http.Response('{"candidates":[]}', 200))),
         storage: InMemoryVelaStorage(),
         audioEngine: VelaAudioEngine(player: _SilentPlayer()),
         clock: () => DateTime(2026, 12, 12, 20, 0),
@@ -851,6 +856,12 @@ void main() {
       expect(clipboardReads, 1);
       final keyField = tester.widget<TextField>(find.byKey(const ValueKey<String>('live_api_key')));
       expect(keyField.controller!.text, 'AIzaSyExplicitPasteKey1234567890');
+      final probe = find.byKey(const ValueKey<String>('onboarding_test_key_btn'));
+      await tester.ensureVisible(probe);
+      await tester.tap(probe);
+      await pumpFrames(tester);
+      expect(find.textContaining('未生成有效文字'), findsOneWidget);
+      expect(find.textContaining('文字生成正常'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
 
