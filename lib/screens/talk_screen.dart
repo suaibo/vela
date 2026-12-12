@@ -355,6 +355,68 @@ class _TalkScreenState extends State<TalkScreen> {
                               ),
                             ),
                           ),
+                          if (!isActive &&
+                              c.isDemoMode &&
+                              !hideBoat &&
+                              area.maxHeight >= height + 84)
+                            Positioned(
+                              top: idleTop + height + 12,
+                              left: pad,
+                              right: pad,
+                              child: Center(
+                                child: TactilePress(
+                                  key: const ValueKey<String>(
+                                    'talk_voice_status_pill',
+                                  ),
+                                  onTap: saving ? null : _handleSailTap,
+                                  semanticLabel: '语音未配置，点按设置语音',
+                                  excludeChildSemantics: true,
+                                  borderRadius: BorderRadius.circular(
+                                    VelaRadius.pill,
+                                  ),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 7,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: p.surface2,
+                                      borderRadius: BorderRadius.circular(
+                                        VelaRadius.pill,
+                                      ),
+                                      border: Border.all(color: p.borderSubtle),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: 7,
+                                          height: 7,
+                                          decoration: BoxDecoration(
+                                            color: p.vermilion,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          '语音未配置',
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          style: TextStyle(
+                                            fontFamily: VelaFonts.sans,
+                                            fontFamilyFallback:
+                                                VelaFonts.cjkFallback,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: p.inkSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           if (expanded)
                             Padding(
                               padding: EdgeInsets.symmetric(horizontal: pad),
@@ -441,34 +503,138 @@ class _TalkScreenState extends State<TalkScreen> {
   }
 
   Widget _buildTopBar(BuildContext context, VelaController c, VelaPalette p, bool isActive) {
-    return Row(
-      children: [
-        if (isActive)
+    if (!isActive) {
+      return Row(
+        children: [
           Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TactilePress(
+                key: const ValueKey<String>('talk_words'),
+                onTap: _openTodayWords,
+                semanticLabel: '今日词单',
+                excludeChildSemantics: true,
+                borderRadius: BorderRadius.circular(VelaRadius.pill),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 38),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.surface1,
+                    borderRadius: BorderRadius.circular(VelaRadius.pill),
+                    border: Border.all(color: p.borderSubtle),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        PhosphorIconsRegular.bookOpenText,
+                        size: 15,
+                        color: p.inkSecondary,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          '今日词单',
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: VelaFonts.sans,
+                            fontFamilyFallback: VelaFonts.cjkFallback,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: p.inkSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            key: const ValueKey<String>('talk_identity_pill'),
+            padding: EdgeInsets.symmetric(
+              horizontal: 15,
+              vertical: c.isDemoMode ? 8 : 5,
+            ),
+            decoration: BoxDecoration(
+              color: p.surface1,
+              borderRadius: BorderRadius.circular(VelaRadius.pill),
+              border: Border.all(color: p.borderSubtle),
+            ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  c.isDemoMode ? '文字演示' : c.settings.companionName,
+                  c.settings.companionName,
                   maxLines: 1,
+                  softWrap: false,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall,
+                  style: TextStyle(
+                    fontFamily: VelaFonts.sans,
+                    fontFamilyFallback: VelaFonts.cjkFallback,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.15,
+                    color: p.inkPrimary,
+                  ),
                 ),
-                Text(_formatTimer(c.sessionElapsed), style: VelaTheme.mono(color: p.inkMuted, fontSize: 11.5)),
+                if (!c.isDemoMode) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Gemini Live',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: VelaTheme.mono(
+                      color: p.inkMuted,
+                      fontSize: 10,
+                      height: 1.1,
+                    ),
+                  ),
+                ],
               ],
             ),
-          )
-        else
-          const Spacer(),
-        if (!isActive)
-          VelaIconButton(
-            key: const ValueKey('talk_words'),
-            icon: PhosphorIconsRegular.bookOpenText,
-            tooltip: '今日词单',
-            size: 38,
-            onPressed: _openTodayWords,
           ),
-        if (isActive && (!c.isDemoMode || c.supportsVoiceReplay))
+          const SizedBox(width: 8),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: VelaIconButton(
+                key: const ValueKey('talk_more_menu'),
+                icon: PhosphorIconsRegular.dotsThree,
+                tooltip: '更多选项',
+                size: 38,
+                onPressed: () => _openOverflowMenu(context, c),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                c.isDemoMode ? '文字演示' : c.settings.companionName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              Text(_formatTimer(c.sessionElapsed), style: VelaTheme.mono(color: p.inkMuted, fontSize: 11.5)),
+            ],
+          ),
+        ),
+        if (!c.isDemoMode || c.supportsVoiceReplay)
           VelaIconButton(
             key: const ValueKey('talk_speaker_toggle'),
             icon: c.isSpeakerMuted ? PhosphorIconsRegular.speakerSlash : PhosphorIconsRegular.speakerHigh,
@@ -478,14 +644,13 @@ class _TalkScreenState extends State<TalkScreen> {
             activeColor: p.vermilion,
             onPressed: c.toggleSpeakerMute,
           ),
-        if (isActive)
-          VelaIconButton(
-            key: const ValueKey('expand_transcript'),
-            icon: _showTranscript ? PhosphorIconsRegular.arrowsIn : PhosphorIconsRegular.arrowsOut,
-            tooltip: _showTranscript ? '收起全文' : '全屏字幕',
-            size: 38,
-            onPressed: () => setState(() => _showTranscript = !_showTranscript),
-          ),
+        VelaIconButton(
+          key: const ValueKey('expand_transcript'),
+          icon: _showTranscript ? PhosphorIconsRegular.arrowsIn : PhosphorIconsRegular.arrowsOut,
+          tooltip: _showTranscript ? '收起全文' : '全屏字幕',
+          size: 38,
+          onPressed: () => setState(() => _showTranscript = !_showTranscript),
+        ),
         VelaIconButton(
           key: const ValueKey('talk_more_menu'),
           icon: PhosphorIconsRegular.dotsThree,
@@ -809,8 +974,6 @@ class _TalkScreenState extends State<TalkScreen> {
     VelaPalette p,
     bool isActive,
   ) {
-    final isWide = MediaQuery.sizeOf(context).width >= 520;
-
     if (c.isFinalizingSession) {
       return Semantics(
         liveRegion: true,
@@ -832,118 +995,151 @@ class _TalkScreenState extends State<TalkScreen> {
     }
 
     if (!isActive) {
-      return Row(
-        children: [
-          if (isWide)
-            TactilePress(
-              onTap: _openHowToSay,
-              semanticLabel: 'How to say?',
-              excludeChildSemantics: true,
-              borderRadius: BorderRadius.circular(VelaRadius.pill),
-              child: Container(
-                height: 50,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  color: p.surface1,
-                  borderRadius: BorderRadius.circular(VelaRadius.pill),
-                  border: Border.all(color: p.borderSubtle),
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+            decoration: BoxDecoration(
+              color: p.surface1,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: p.borderSubtle),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(
+                    alpha: p.isDark ? 0.36 : 0.08,
+                  ),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      PhosphorIconsRegular.translate,
-                      size: 17,
-                      color: p.inkSecondary,
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TactilePress(
+                  key: const ValueKey<String>('talk_keyboard_toggle'),
+                  onTap: () => c.setTextInputMode(!c.isTextInputMode),
+                  semanticLabel: '切换到打字',
+                  toggled: c.isTextInputMode,
+                  excludeChildSemantics: true,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 32),
+                    alignment: Alignment.centerLeft,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 4,
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'How to say?',
+                    child: Text(
+                      c.isDemoMode ? '打字开始文字演示…' : '点此打字开始…',
                       maxLines: 1,
-                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontFamily: VelaFonts.sans,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: p.inkPrimary,
+                        fontFamilyFallback: VelaFonts.cjkFallback,
+                        fontSize: 14.5,
+                        color: p.inkMuted,
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            )
-          else
-            _DockCircleButton(
-              icon: PhosphorIconsRegular.translate,
-              tooltip: 'How to say?',
-              onPressed: _openHowToSay,
-            ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TactilePress(
-              key: const ValueKey<String>('talk_primary_cta'),
-              onTap: _handleSailTap,
-              semanticLabel: c.isDemoMode ? '设置语音' : '开始说话',
-              excludeChildSemantics: true,
-              borderRadius: BorderRadius.circular(VelaRadius.pill),
-              child: Container(
-                height: 52,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                decoration: BoxDecoration(
-                  color: p.ctaBackground,
-                  borderRadius: BorderRadius.circular(VelaRadius.pill),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: p.isDark ? 0.42 : 0.16,
-                      ),
-                      blurRadius: 18,
-                      offset: const Offset(0, 7),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Container(
-                      width: 9,
-                      height: 9,
-                      decoration: BoxDecoration(
-                        color: p.vermilion,
-                        shape: BoxShape.circle,
+                    Flexible(
+                      child: TactilePress(
+                        onTap: _openHowToSay,
+                        semanticLabel: 'How to say?',
+                        excludeChildSemantics: true,
+                        borderRadius: BorderRadius.circular(VelaRadius.pill),
+                        child: Container(
+                          height: 38,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            color: p.surface2,
+                            borderRadius: BorderRadius.circular(
+                              VelaRadius.pill,
+                            ),
+                            border: Border.all(color: p.borderSubtle),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                PhosphorIconsRegular.translate,
+                                size: 15,
+                                color: p.inkSecondary,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  'How to say?',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: VelaFonts.sans,
+                                    fontFamilyFallback: VelaFonts.cjkFallback,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: p.inkSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
-                    Flexible(
-                      child: Text(
-                        c.isDemoMode ? '设置语音' : '开始说话',
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: VelaFonts.sans,
-                          fontFamilyFallback: VelaFonts.cjkFallback,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.1,
-                          color: p.ctaForeground,
+                    TactilePress(
+                      key: const ValueKey<String>('talk_primary_cta'),
+                      onTap: _handleSailTap,
+                      semanticLabel: c.isDemoMode ? '设置语音' : '开始说话',
+                      excludeChildSemantics: true,
+                      borderRadius: BorderRadius.circular(VelaRadius.pill),
+                      child: Container(
+                        height: 40,
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        decoration: BoxDecoration(
+                          color: p.ctaBackground,
+                          borderRadius: BorderRadius.circular(VelaRadius.pill),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              PhosphorIconsRegular.microphone,
+                              size: 15,
+                              color: p.ctaForeground,
+                            ),
+                            const SizedBox(width: 7),
+                            Text(
+                              c.isDemoMode ? '设置语音' : '开始说话',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(
+                                fontFamily: VelaFonts.sans,
+                                fontFamilyFallback: VelaFonts.cjkFallback,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.1,
+                                color: p.ctaForeground,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ],
                 ),
-              ),
+              ],
             ),
           ),
-          const SizedBox(width: 10),
-          _DockCircleButton(
-            key: const ValueKey<String>('talk_keyboard_toggle'),
-            icon: PhosphorIconsRegular.keyboard,
-            tooltip: '切换到打字',
-            active: c.isTextInputMode,
-            onPressed: () => c.setTextInputMode(!c.isTextInputMode),
-          ),
-        ],
+        ),
       );
     }
 
@@ -1053,7 +1249,6 @@ class _StageVisibility extends StatelessWidget {
 
 class _DockCircleButton extends StatelessWidget {
   const _DockCircleButton({
-    super.key,
     required this.icon,
     required this.tooltip,
     required this.onPressed,

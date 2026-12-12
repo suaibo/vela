@@ -171,7 +171,9 @@ void main() {
         expect(stageFinder, findsOneWidget);
         final idleStageRect = tester.getRect(stageFinder);
         expect(find.text('文字演示'), findsNothing);
-        expect(find.text('今日词单'), findsNothing);
+        expect(find.text('今日词单'), findsOneWidget);
+        expect(find.byKey(const ValueKey('talk_identity_pill')), findsOneWidget);
+        expect(find.text('语音未配置'), findsOneWidget);
         expect(find.byKey(const ValueKey('talk_keyboard_toggle')), findsOneWidget);
         expect(find.text('设置语音'), findsOneWidget);
         for (final label in ['考后复盘', '日常吐槽', '练今日词', '用掉今日词', '随便聊聊', '海外搭话', 'How did your exam go?']) {
