@@ -184,7 +184,7 @@ void main() {
     }
   }
 
-  testWidgets('first run explains voice and words once, and skip never starts a call', (tester) async {
+  testWidgets('first run walks through 3-step onboarding once, and skip never starts a call', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final c = VelaController(
       storage: InMemoryVelaStorage(),
@@ -198,12 +198,21 @@ void main() {
     }
     await launch();
     expect(find.text('初次使用 Vela'), findsOneWidget);
-    expect(find.textContaining('What made you put it off?'), findsOneWidget);
-    expect(find.text('语音模型'), findsNothing);
+    expect(find.text('STEP 1 / 3'), findsOneWidget);
+    // Advance to Step 2 and Step 3, enter draft key, then tap skip.
+    await tester.tap(find.byKey(const ValueKey('onboarding_goal_5')));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('onboarding_next_btn')));
+    await pumpFrames(tester);
+    expect(find.text('STEP 2 / 3'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('onboarding_voice_Zephyr')));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('onboarding_next_btn')));
+    await pumpFrames(tester);
+    expect(find.text('STEP 3 / 3'), findsOneWidget);
     expect(find.text('Gemini API Key'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('live_api_key')), 'discard-this-draft');
-    await tester.ensureVisible(find.text('跳过'));
-    await tester.tap(find.text('跳过'));
+    await tester.tap(find.byKey(const ValueKey('onboarding_skip_btn')));
     await pumpFrames(tester);
     expect(c.isSessionActive, isFalse);
     expect(c.settings.apiKey, isEmpty);
@@ -211,6 +220,68 @@ void main() {
     await launch();
     expect(find.text('初次使用 Vela'), findsNothing);
     expect(find.text('设置语音'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('first run onboarding saves preferences, configures voice, and offers seed cleanup', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final c = VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: _SilentPlayer()),
+    );
+    addTearDown(c.dispose);
+    await c.initialize();
+    expect(c.hasSeedData, isTrue);
+
+    await tester.pumpWidget(VelaApp(controller: c, offerFirstRun: true));
+    await pumpFrames(tester, count: 9);
+
+    await tester.tap(find.byKey(const ValueKey('onboarding_goal_5')));
+    await tester.tap(find.byKey(const ValueKey('onboarding_next_btn')));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('onboarding_voice_Kore')));
+    await tester.tap(find.byKey(const ValueKey('onboarding_next_btn')));
+    await pumpFrames(tester);
+    await tester.enterText(find.byKey(const ValueKey('live_api_key')), 'AIzaSySyntheticOnboardingKey12345');
+    await tester.tap(find.byKey(const ValueKey('onboarding_save_voice_btn')));
+    await pumpFrames(tester);
+
+    expect(c.isDemoMode, isFalse);
+    expect(c.settings.floorMinutes, 5);
+    expect(c.settings.voiceName, 'Kore');
+    expect(find.text('Gemini Live 语音已就绪'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('seed_clear_confirm_btn')));
+    await pumpFrames(tester);
+    expect(c.hasSeedData, isFalse);
+    expect(c.memories, isEmpty);
+    expect(c.vocab, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('first run onboarding try-demo button opens text mode without starting a live call', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final c = VelaController(
+      storage: InMemoryVelaStorage(),
+      audioEngine: VelaAudioEngine(player: _SilentPlayer()),
+    );
+    addTearDown(c.dispose);
+    await c.initialize();
+
+    await tester.pumpWidget(VelaApp(controller: c, offerFirstRun: true));
+    await pumpFrames(tester, count: 9);
+
+    await tester.tap(find.byKey(const ValueKey('onboarding_next_btn')));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('onboarding_next_btn')));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('onboarding_try_demo_btn')));
+    await pumpFrames(tester);
+
+    expect(c.isDemoMode, isTrue);
+    expect(c.isSessionActive, isFalse);
+    expect(c.isTextInputMode, isTrue);
+    expect(find.byKey(const ValueKey('talk_composer_field')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
