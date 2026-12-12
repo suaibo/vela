@@ -6,13 +6,21 @@
 
 | 当前证据 | 解释和限制 |
 | --- | --- |
-| Flutter 静态分析、舞台脚本通过，常规 137 通过、9 跳过。另跑通话与词汇专项 37/37。 | 专项与常规有重叠。模拟音频测通知次数，[Flutter profile](https://docs.flutter.dev/perf/ui-performance) 真机重复切页已改善，首次记忆页绘制仍慢。 |
+| Flutter 静态分析、舞台脚本通过，常规 138 通过、9 跳过。另跑对话页五文件回归 27/27。 | 专项与常规有重叠。模拟音频测通知次数，[Flutter profile](https://docs.flutter.dev/perf/ui-performance) 真机重复切页已改善，首次记忆页绘制仍慢。 |
 | `python -B backend/eval/client_smoke.py` 单启临时服务，Flutter → HTTP → PostgreSQL 14/14。 | 已验证跨场、未确认更名、回执丢失后核对。两台设备交叉操作仍待验。 |
 | 学习档案、词单排序独立实测，相邻回归 13 组。自然带词三版均淘汰。 | 生成、用户归属和持久化分别计分。提示词未改。 |
 | 一小时模拟时钟、12 次换线，文本长聊另测。 | 未测真实语音识别、耗电、模型续接、词汇自然度或网络。Windows 延迟和语音识别问题按要求暂缓。 |
 | `flutter build apk --release --no-pub` 成功，59,081,437 字节。SHA-256 为 `65a384e60387a70ba7b177f3cfe5c7325f4e78417467d09cdb03da51ec9f0895`。 | `apksigner verify --print-certs` 返回 1，缺少 META-INF/MANIFEST.MF。未配置正式签名，未安装。Windows 发布工具链及异盘恢复待验证。 |
 
 ### 本轮修改与复跑
+
+**12 月 12 日 · 待机顶栏与融合输入坞功能修复并合入 main。** 评审 `feat/talk-idle-unified-dock`（`a00e8e0`）改版，保留新待机布局并修复四项功能与布局问题：
+- 点按底部融合坞文字入口后 `_ComposerBar` 未自动聚焦（基线实测 `autofocus=false, hasFocus=false`）且桌面端切到输入栏会从 `520px` 突变为全宽：为 `TextField` 增加 `FocusNode`，点按切入打字态后首帧自动 `requestFocus()`，退出时 `unfocus()`，并在待机输入态同样以 `maxWidth: 520` 居中对齐。
+- `360×640` 含 `34px` 底部手势区时，帆船下方「语音未配置」胶囊按原阈值 `height + 84` 出现但底部超出舞台 `Stack` 约 `4px`：改为按帆船下方实际余量与字体缩放后的胶囊占位判定显示，空间不足时隐藏。
+- 待机顶栏中间 `talk_identity_pill` 未限宽，`390×844` `1.5x` 字号 Live 模式下将左侧「今日词单」压至 `67.4px`、长称呼易挤压右侧按钮：改为 `LayoutBuilder` 约束左侧最大宽度、中间置于 `Expanded(Center(...))` 使 `TextOverflow.ellipsis` 生效，右侧仅在宽松宽度与常规字号下补对称间距。
+- 待机 5 个可点击控件高度此前均低于 `44px`（`32–40px`），且 `How to say?` 与主按钮写死高度：统一补足最小 `44px` 触控高度并用 `minHeight` 替代固定高度。
+
+新增回归用例覆盖上述五项场景（含点按「语音未配置」打开语音配置）。复跑 `flutter analyze --no-pub` 通过、`node test/stage_visibility_test.mjs` 通过，`flutter test --no-pub -j 1 test/talk_v2_ui_test.dart test/ui_ux_accessibility_test.dart test/talk_reliability_ui_test.dart test/widget_test.dart test/offline_start_test.dart` 27/27，`flutter test --no-pub -j 1` 常规全量 138 通过、9 跳过（需临时后端服务）。结果来自本机 Flutter 组件测试，尚未在 Android 真机重新打包实测视觉与手势。
 
 **12 月 11 日 · 首页与全屏字幕。** 按 [Flutter 定位动画](https://api.flutter.dev/flutter/widgets/AnimatedPositioned-class.html)、[安全区域](https://api.flutter.dev/flutter/widgets/SafeArea-class.html)、[按需列表](https://api.flutter.dev/flutter/widgets/ListView/ListView.separated.html) 和 [PopScope](https://api.flutter.dev/flutter/widgets/PopScope-class.html) 适配。原首页中央显示演示标签和词，旧版在新断言下失败。现在右上角书本打开今日词单，「更多」查看模式。居中的帆船随通话上移，最近两句从原分界处淡入。全屏字幕按需读取已有会话，保留输入、通话操作，返回先收起。键盘弹出或空间不足时让出帆船位置。未增加逐字稿落盘或更改主题。
 

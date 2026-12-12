@@ -360,6 +360,149 @@ void main() {
         await tester.pump();
       },
     );
+
+    testWidgets(
+      'Idle unified dock focuses composer on tap, keeps >=44px targets, hides clipped status pill on 360x640, and protects top bar under 1.5x Live & long companion names',
+      (WidgetTester tester) async {
+        // 1. 390x844 Demo mode: all 5 idle controls >= 44px height; tapping fake input immediately focuses composer;
+        // tapping voice status pill opens Live setup sheet.
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+          tester.view.resetPadding();
+        });
+
+        final controller = buildController();
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(VelaApp(controller: controller));
+        await pumpFrames(tester, count: 6);
+        expect(tester.takeException(), isNull);
+
+        for (final key in const [
+          'talk_words',
+          'talk_voice_status_pill',
+          'talk_keyboard_toggle',
+          'talk_primary_cta',
+        ]) {
+          final rect = tester.getRect(find.byKey(ValueKey<String>(key)));
+          expect(
+            rect.height,
+            greaterThanOrEqualTo(44.0),
+            reason: '$key height should be >= 44px',
+          );
+        }
+        final howToSayRect = tester.getRect(
+          find.ancestor(
+            of: find.text('How to say?'),
+            matching: find.byType(Container),
+          ).first,
+        );
+        expect(howToSayRect.height, greaterThanOrEqualTo(44.0));
+
+        // Tapping '语音未配置' opens the voice config sheet without starting a call.
+        await tester.tap(find.byKey(const ValueKey<String>('talk_voice_status_pill')));
+        await pumpFrames(tester, count: 4);
+        expect(find.text('Gemini API Key'), findsOneWidget);
+        expect(controller.isSessionActive, isFalse);
+        Navigator.of(tester.element(find.text('Gemini API Key'))).pop();
+        await pumpFrames(tester, count: 4);
+
+        // Tapping fake input placeholder swaps to composer AND focuses it immediately.
+        await tester.tap(find.byKey(const ValueKey<String>('talk_keyboard_toggle')));
+        await pumpFrames(tester, count: 4);
+        final focusedField = FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<TextField>();
+        expect(focusedField?.key, const ValueKey<String>('talk_composer_field'));
+
+        // Exit text mode back to idle dock cleanly.
+        await tester.tap(find.bySemanticsLabel('返回语音模式'));
+        await pumpFrames(tester, count: 4);
+        expect(find.byKey(const ValueKey<String>('talk_keyboard_toggle')), findsOneWidget);
+
+        // 2. Small screen 360x640 with 34px bottom inset: voice status pill hides instead of clipping.
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.padding = const FakeViewPadding(top: 24, bottom: 34);
+        await pumpFrames(tester, count: 4);
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(const ValueKey<String>('talk_voice_status_pill')), findsNothing);
+
+        // 3. Desktop 1280x800: idle composer matches maxWidth 520 of unified dock.
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.padding = FakeViewPadding.zero;
+        await pumpFrames(tester, count: 4);
+        await tester.tap(find.byKey(const ValueKey<String>('talk_keyboard_toggle')));
+        await pumpFrames(tester, count: 4);
+        final composerFieldRect = tester.getRect(
+          find.byKey(const ValueKey<String>('talk_composer_field')),
+        );
+        expect(composerFieldRect.width, lessThanOrEqualTo(520.0));
+        await tester.tap(find.bySemanticsLabel('返回语音模式'));
+        await pumpFrames(tester, count: 4);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+
+        // 4. Live mode at 1.5x text scale (390x844) & long companionName (360x800): zero overflow, words intact.
+        tester.view.physicalSize = const Size(390, 844);
+        final liveController = buildController();
+        addTearDown(liveController.dispose);
+        await liveController.initialize();
+        await liveController.updateSettings(
+          liveController.settings.copyWith(
+            apiKey: 'local-test',
+            preferDemoMode: false,
+          ),
+        );
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              textScaler: TextScaler.linear(1.5),
+            ),
+            child: VelaApp(controller: liveController),
+          ),
+        );
+        await pumpFrames(tester, count: 5);
+        expect(tester.takeException(), isNull);
+        expect(find.text('Gemini Live'), findsOneWidget);
+        expect(
+          tester.getRect(find.byKey(const ValueKey<String>('talk_words'))).width,
+          greaterThanOrEqualTo(110.0),
+        );
+        expect(
+          tester.getRect(find.byKey(const ValueKey<String>('talk_more_menu'))).width,
+          greaterThanOrEqualTo(44.0),
+        );
+
+        await liveController.updateSettings(
+          liveController.settings.copyWith(
+            companionName: 'My Super Long English Companion Name',
+          ),
+        );
+        tester.view.physicalSize = const Size(360, 800);
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(size: Size(360, 800)),
+            child: VelaApp(controller: liveController),
+          ),
+        );
+        await pumpFrames(tester, count: 5);
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.getRect(find.byKey(const ValueKey<String>('talk_words'))).width,
+          greaterThanOrEqualTo(90.0),
+        );
+        expect(
+          tester.getRect(find.byKey(const ValueKey<String>('talk_more_menu'))).width,
+          greaterThanOrEqualTo(44.0),
+        );
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
   });
 }
 

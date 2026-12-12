@@ -36,6 +36,7 @@ class TalkScreen extends StatefulWidget {
 
 class _TalkScreenState extends State<TalkScreen> {
   final TextEditingController _composerController = TextEditingController();
+  final FocusNode _composerFocusNode = FocusNode();
   bool _showTranscript = false;
   bool _hideAssistantCaptions = false;
   int _wordInfusedToken = 0;
@@ -77,8 +78,23 @@ class _TalkScreenState extends State<TalkScreen> {
   void dispose() {
     widget.controller.removeListener(_onControllerChanged);
     _pulseSub?.cancel();
+    _composerFocusNode.dispose();
     _composerController.dispose();
     super.dispose();
+  }
+
+  void _toggleIdleTextInputMode(VelaController c) {
+    final enteringText = !c.isTextInputMode;
+    c.setTextInputMode(enteringText);
+    if (enteringText) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.controller.isTextInputMode) {
+          _composerFocusNode.requestFocus();
+        }
+      });
+    } else {
+      _composerFocusNode.unfocus();
+    }
   }
 
   String _formatTimer(Duration d) {
@@ -319,6 +335,9 @@ class _TalkScreenState extends State<TalkScreen> {
                       final tight = isActive && (area.maxHeight < height + 150 || keyboard);
                       final hideBoat = expanded || tight;
                       final idleTop = ((area.maxHeight - height) / 2).clamp(0.0, double.infinity);
+                      final belowBoat = area.maxHeight - (idleTop + height);
+                      final voicePillSpace =
+                          MediaQuery.textScalerOf(context).scale(34.0).clamp(44.0, 72.0) + 12.0;
                       // Anchor captions near the old center line, leaving space for the dock.
                       final activeTop = (MediaQuery.sizeOf(context).height * .52 - height - 62)
                           .clamp(0.0, (area.maxHeight - height - 178).clamp(0.0, double.infinity));
@@ -358,9 +377,9 @@ class _TalkScreenState extends State<TalkScreen> {
                           if (!isActive &&
                               c.isDemoMode &&
                               !hideBoat &&
-                              area.maxHeight >= height + 84)
+                              belowBoat >= voicePillSpace)
                             Positioned(
-                              top: idleTop + height + 12,
+                              top: idleTop + height + 8,
                               left: pad,
                               right: pad,
                               child: Center(
@@ -374,44 +393,57 @@ class _TalkScreenState extends State<TalkScreen> {
                                   borderRadius: BorderRadius.circular(
                                     VelaRadius.pill,
                                   ),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 7,
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minHeight: 44,
                                     ),
-                                    decoration: BoxDecoration(
-                                      color: p.surface2,
-                                      borderRadius: BorderRadius.circular(
-                                        VelaRadius.pill,
+                                    child: Center(
+                                      widthFactor: 1,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 7,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: p.surface2,
+                                          borderRadius: BorderRadius.circular(
+                                            VelaRadius.pill,
+                                          ),
+                                          border: Border.all(
+                                            color: p.borderSubtle,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Container(
+                                              width: 7,
+                                              height: 7,
+                                              decoration: BoxDecoration(
+                                                color: p.vermilion,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Flexible(
+                                              child: Text(
+                                                '语音未配置',
+                                                maxLines: 1,
+                                                softWrap: false,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontFamily: VelaFonts.sans,
+                                                  fontFamilyFallback:
+                                                      VelaFonts.cjkFallback,
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: p.inkSecondary,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
-                                      border: Border.all(color: p.borderSubtle),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Container(
-                                          width: 7,
-                                          height: 7,
-                                          decoration: BoxDecoration(
-                                            color: p.vermilion,
-                                            shape: BoxShape.circle,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          '语音未配置',
-                                          maxLines: 1,
-                                          softWrap: false,
-                                          style: TextStyle(
-                                            fontFamily: VelaFonts.sans,
-                                            fontFamilyFallback:
-                                                VelaFonts.cjkFallback,
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w500,
-                                            color: p.inkSecondary,
-                                          ),
-                                        ),
-                                      ],
                                     ),
                                   ),
                                 ),
@@ -480,12 +512,29 @@ class _TalkScreenState extends State<TalkScreen> {
                           ),
                         const SizedBox(height: 8),
                         if (showComposer) ...[
-                          _ComposerBar(
-                            controller: _composerController,
-                            onSend: () => _handleSend(),
-                            isSessionActive: isActive,
-                            onExitTextMode: !isActive ? () => c.setTextInputMode(false) : null,
-                          ),
+                          if (isActive)
+                            _ComposerBar(
+                              controller: _composerController,
+                              focusNode: _composerFocusNode,
+                              onSend: () => _handleSend(),
+                              isSessionActive: true,
+                            )
+                          else
+                            Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 520),
+                                child: _ComposerBar(
+                                  controller: _composerController,
+                                  focusNode: _composerFocusNode,
+                                  onSend: () => _handleSend(),
+                                  isSessionActive: false,
+                                  onExitTextMode: () {
+                                    _composerFocusNode.unfocus();
+                                    c.setTextInputMode(false);
+                                  },
+                                ),
+                              ),
+                            ),
                           if (isActive) const SizedBox(height: 10),
                         ],
                         if (isActive || !showComposer)
@@ -504,117 +553,132 @@ class _TalkScreenState extends State<TalkScreen> {
 
   Widget _buildTopBar(BuildContext context, VelaController c, VelaPalette p, bool isActive) {
     if (!isActive) {
-      return Row(
-        children: [
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: TactilePress(
-                key: const ValueKey<String>('talk_words'),
-                onTap: _openTodayWords,
-                semanticLabel: '今日词单',
-                excludeChildSemantics: true,
-                borderRadius: BorderRadius.circular(VelaRadius.pill),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 38),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: p.surface1,
-                    borderRadius: BorderRadius.circular(VelaRadius.pill),
-                    border: Border.all(color: p.borderSubtle),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        PhosphorIconsRegular.bookOpenText,
-                        size: 15,
-                        color: p.inkSecondary,
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final maxW = constraints.maxWidth;
+          final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+          final leftMax = (maxW * 0.42).clamp(96.0, 180.0);
+          final balanceWidth =
+              textScale <= 1.15 ? (maxW - 310.0).clamp(0.0, 52.0) : 0.0;
+
+          return Row(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: leftMax),
+                child: TactilePress(
+                  key: const ValueKey<String>('talk_words'),
+                  onTap: _openTodayWords,
+                  semanticLabel: '今日词单',
+                  excludeChildSemantics: true,
+                  borderRadius: BorderRadius.circular(VelaRadius.pill),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Center(
+                      widthFactor: 1,
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 38),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.surface1,
+                          borderRadius: BorderRadius.circular(VelaRadius.pill),
+                          border: Border.all(color: p.borderSubtle),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              PhosphorIconsRegular.bookOpenText,
+                              size: 15,
+                              color: p.inkSecondary,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                '今日词单',
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: VelaFonts.sans,
+                                  fontFamilyFallback: VelaFonts.cjkFallback,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: p.inkSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          '今日词单',
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Center(
+                  child: Container(
+                    key: const ValueKey<String>('talk_identity_pill'),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 15,
+                      vertical: c.isDemoMode ? 8 : 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.surface1,
+                      borderRadius: BorderRadius.circular(VelaRadius.pill),
+                      border: Border.all(color: p.borderSubtle),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          c.settings.companionName,
                           maxLines: 1,
                           softWrap: false,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontFamily: VelaFonts.sans,
                             fontFamilyFallback: VelaFonts.cjkFallback,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: p.inkSecondary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            height: 1.15,
+                            color: p.inkPrimary,
                           ),
                         ),
-                      ),
-                    ],
+                        if (!c.isDemoMode) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            'Gemini Live',
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: VelaTheme.mono(
+                              color: p.inkMuted,
+                              fontSize: 10,
+                              height: 1.1,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            key: const ValueKey<String>('talk_identity_pill'),
-            padding: EdgeInsets.symmetric(
-              horizontal: 15,
-              vertical: c.isDemoMode ? 8 : 5,
-            ),
-            decoration: BoxDecoration(
-              color: p.surface1,
-              borderRadius: BorderRadius.circular(VelaRadius.pill),
-              border: Border.all(color: p.borderSubtle),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  c.settings.companionName,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: VelaFonts.sans,
-                    fontFamilyFallback: VelaFonts.cjkFallback,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    height: 1.15,
-                    color: p.inkPrimary,
-                  ),
-                ),
-                if (!c.isDemoMode) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    'Gemini Live',
-                    maxLines: 1,
-                    softWrap: false,
-                    style: VelaTheme.mono(
-                      color: p.inkMuted,
-                      fontSize: 10,
-                      height: 1.1,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: VelaIconButton(
+              const SizedBox(width: 8),
+              if (balanceWidth > 0) SizedBox(width: balanceWidth),
+              VelaIconButton(
                 key: const ValueKey('talk_more_menu'),
                 icon: PhosphorIconsRegular.dotsThree,
                 tooltip: '更多选项',
                 size: 38,
                 onPressed: () => _openOverflowMenu(context, c),
               ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       );
     }
 
@@ -1020,17 +1084,17 @@ class _TalkScreenState extends State<TalkScreen> {
               children: [
                 TactilePress(
                   key: const ValueKey<String>('talk_keyboard_toggle'),
-                  onTap: () => c.setTextInputMode(!c.isTextInputMode),
+                  onTap: () => _toggleIdleTextInputMode(c),
                   semanticLabel: '切换到打字',
                   toggled: c.isTextInputMode,
                   excludeChildSemantics: true,
                   borderRadius: BorderRadius.circular(12),
                   child: Container(
-                    constraints: const BoxConstraints(minHeight: 32),
+                    constraints: const BoxConstraints(minHeight: 44),
                     alignment: Alignment.centerLeft,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 4,
-                      vertical: 4,
+                      vertical: 8,
                     ),
                     child: Text(
                       c.isDemoMode ? '打字开始文字演示…' : '点此打字开始…',
@@ -1045,7 +1109,7 @@ class _TalkScreenState extends State<TalkScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -1056,8 +1120,11 @@ class _TalkScreenState extends State<TalkScreen> {
                         excludeChildSemantics: true,
                         borderRadius: BorderRadius.circular(VelaRadius.pill),
                         child: Container(
-                          height: 38,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          constraints: const BoxConstraints(minHeight: 44),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 13,
+                            vertical: 10,
+                          ),
                           decoration: BoxDecoration(
                             color: p.surface2,
                             borderRadius: BorderRadius.circular(
@@ -1095,42 +1162,52 @@ class _TalkScreenState extends State<TalkScreen> {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    TactilePress(
-                      key: const ValueKey<String>('talk_primary_cta'),
-                      onTap: _handleSailTap,
-                      semanticLabel: c.isDemoMode ? '设置语音' : '开始说话',
-                      excludeChildSemantics: true,
-                      borderRadius: BorderRadius.circular(VelaRadius.pill),
-                      child: Container(
-                        height: 40,
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        decoration: BoxDecoration(
-                          color: p.ctaBackground,
-                          borderRadius: BorderRadius.circular(VelaRadius.pill),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              PhosphorIconsRegular.microphone,
-                              size: 15,
-                              color: p.ctaForeground,
+                    Flexible(
+                      child: TactilePress(
+                        key: const ValueKey<String>('talk_primary_cta'),
+                        onTap: _handleSailTap,
+                        semanticLabel: c.isDemoMode ? '设置语音' : '开始说话',
+                        excludeChildSemantics: true,
+                        borderRadius: BorderRadius.circular(VelaRadius.pill),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 44),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.ctaBackground,
+                            borderRadius: BorderRadius.circular(
+                              VelaRadius.pill,
                             ),
-                            const SizedBox(width: 7),
-                            Text(
-                              c.isDemoMode ? '设置语音' : '开始说话',
-                              maxLines: 1,
-                              softWrap: false,
-                              style: TextStyle(
-                                fontFamily: VelaFonts.sans,
-                                fontFamilyFallback: VelaFonts.cjkFallback,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.1,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                PhosphorIconsRegular.microphone,
+                                size: 15,
                                 color: p.ctaForeground,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 7),
+                              Flexible(
+                                child: Text(
+                                  c.isDemoMode ? '设置语音' : '开始说话',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: VelaFonts.sans,
+                                    fontFamilyFallback: VelaFonts.cjkFallback,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 0.1,
+                                    color: p.ctaForeground,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -1778,10 +1855,12 @@ class _ComposerBar extends StatelessWidget {
     required this.controller,
     required this.onSend,
     required this.isSessionActive,
+    this.focusNode,
     this.onExitTextMode,
   });
 
   final TextEditingController controller;
+  final FocusNode? focusNode;
   final VoidCallback onSend;
   final bool isSessionActive;
   final VoidCallback? onExitTextMode;
@@ -1824,6 +1903,7 @@ class _ComposerBar extends StatelessWidget {
             child: TextField(
               key: const ValueKey<String>('talk_composer_field'),
               controller: controller,
+              focusNode: focusNode,
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => onSend(),
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
