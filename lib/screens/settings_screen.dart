@@ -447,8 +447,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 22),
 
-                // 4. Group 2: Voice Channel & Sync
-                const _OpalGroupLabel('连接与同步'),
+                // 4. Group 2: Voice Channel
+                const _OpalGroupLabel('语音通道'),
                 _OpalGroupCard(
                   children: [
                     _OpalRow(
@@ -457,30 +457,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       trailingValue: engineLabel,
                       accentValue: true,
                       onTap: () => _openEngineConfigSheet(c),
-                      isLast: !c.supportsServiceSettings,
+                      isLast: true,
                     ),
-                    if (c.supportsServiceSettings)
-                      _OpalRow(
-                        key: const ValueKey<String>('studio_row_service'),
-                        title: '个人记忆服务',
-                        subtitle: c.personalServiceUrl.isEmpty
-                            ? '同步记忆和词单'
-                            : c.personalServiceUrl,
-                        trailingValue:
-                            c.personalServiceUrl.isNotEmpty ? '已连接' : '未连接',
-                        accentValue: c.personalServiceUrl.isNotEmpty,
-                        onTap: () => showDialog<void>(
-                          context: context,
-                          builder: (_) => _PersonalServiceDialog(controller: c),
-                        ),
-                        isLast: true,
-                      ),
                   ],
                 ),
                 const SizedBox(height: 22),
 
-                // 5. Group 3: Inspection & Data
-                const _OpalGroupLabel('数据'),
+                // 5. Group 3: Inspection, Data & Optional Cloud Sync
+                const _OpalGroupLabel('数据与同步'),
                 _OpalGroupCard(
                   children: [
                     _OpalRow(
@@ -498,6 +482,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           : c.storageBackendLabel,
                       monoValue: true,
                     ),
+                    if (c.supportsServiceSettings)
+                      _OpalRow(
+                        key: const ValueKey<String>('studio_row_service'),
+                        title: '个人记忆服务',
+                        subtitle: c.personalServiceUrl.isEmpty
+                            ? '可选：跨设备同步记忆与词单，单机无需配置'
+                            : c.personalServiceUrl,
+                        trailingValue:
+                            c.personalServiceUrl.isNotEmpty ? '已连接' : '可选',
+                        accentValue: c.personalServiceUrl.isNotEmpty,
+                        onTap: () => showDialog<void>(
+                          context: context,
+                          builder: (_) => _PersonalServiceDialog(controller: c),
+                        ),
+                      ),
                     _OpalRow(
                       key: const ValueKey<String>('studio_row_reset'),
                       title: '恢复示例数据',
@@ -1240,6 +1239,14 @@ class _EngineConfigSheetState extends State<_EngineConfigSheet> {
                     onPressed: () =>
                         setState(() => _obscureApiKey = !_obscureApiKey),
                   ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '密钥仅加密存于本机，直连 Gemini，不经第三方中转。',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: p.inkMuted,
+                  fontSize: 11.5,
                 ),
               ),
               if (widget.forVoice)

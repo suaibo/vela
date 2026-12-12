@@ -244,9 +244,15 @@ class _MemoryScreenState extends State<MemoryScreen> {
         final width = MediaQuery.sizeOf(context).width;
         final isDesktop = width >= 768;
 
-        final addCloud = _subTab == _MemorySubTab.facts && c.usesPersonalService;
-        final storageLabel = c.usesPersonalService ? '已配置' : '未配置';
-        const storageSub = '个人服务';
+        final showCloudFacts = c.usesPersonalService;
+        final effectiveSubTab =
+            (!showCloudFacts && _subTab == _MemorySubTab.facts)
+            ? _MemorySubTab.anchors
+            : _subTab;
+        final addCloud =
+            effectiveSubTab == _MemorySubTab.facts && c.usesPersonalService;
+        final storageLabel = c.usesPersonalService ? '已配置' : '单机';
+        final storageSub = c.usesPersonalService ? '个人服务' : '存储模式';
 
         final header = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -398,7 +404,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                     child: _TelemetryStat(
                       value: storageLabel,
                       label: storageSub,
-                      accent: true,
+                      accent: c.usesPersonalService,
                     ),
                   ),
                 ],
@@ -420,7 +426,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                     _EditorialSubTab(
                       key: const ValueKey<String>('mem_subtab_anchors'),
                       label: '本机记忆',
-                      selected: _subTab == _MemorySubTab.anchors,
+                      selected: effectiveSubTab == _MemorySubTab.anchors,
                       onTap: () =>
                           setState(() => _subTab = _MemorySubTab.anchors),
                     ),
@@ -428,20 +434,22 @@ class _MemoryScreenState extends State<MemoryScreen> {
                     _EditorialSubTab(
                       key: const ValueKey<String>('mem_subtab_logbook'),
                       label: '通话记录',
-                      selected: _subTab == _MemorySubTab.logbook,
+                      selected: effectiveSubTab == _MemorySubTab.logbook,
                       onTap: () =>
                           setState(() => _subTab = _MemorySubTab.logbook),
                     ),
-                    const SizedBox(width: 22),
-                    _EditorialSubTab(
-                      key: const ValueKey<String>('mem_subtab_facts'),
-                      label: '云端事实',
-                      selected: _subTab == _MemorySubTab.facts,
-                      onTap: () {
-                        setState(() => _subTab = _MemorySubTab.facts);
-                        _ensurePersonalFacts();
-                      },
-                    ),
+                    if (showCloudFacts) ...[
+                      const SizedBox(width: 22),
+                      _EditorialSubTab(
+                        key: const ValueKey<String>('mem_subtab_facts'),
+                        label: '云端事实',
+                        selected: effectiveSubTab == _MemorySubTab.facts,
+                        onTap: () {
+                          setState(() => _subTab = _MemorySubTab.facts);
+                          _ensurePersonalFacts();
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -464,9 +472,9 @@ class _MemoryScreenState extends State<MemoryScreen> {
                 sliver: SliverMainAxisGroup(
                   slivers: [
                     SliverToBoxAdapter(child: header),
-                    if (_subTab == _MemorySubTab.anchors)
+                    if (effectiveSubTab == _MemorySubTab.anchors)
                       ..._buildAnchorSlivers(c)
-                    else if (_subTab == _MemorySubTab.logbook) ...[
+                    else if (effectiveSubTab == _MemorySubTab.logbook) ...[
                       if (c.usesPersonalService)
                         SliverToBoxAdapter(
                           child: Align(
@@ -559,11 +567,68 @@ class _MemoryScreenState extends State<MemoryScreen> {
       ),
     ];
 
+    final p = context.vela;
+    final showSeedBar = _searchQuery.isEmpty && c.seedMemoryCount > 0;
+
     return [
+      if (showSeedBar)
+        SliverToBoxAdapter(
+          child: Container(
+            key: const ValueKey<String>('memory_seed_clear_bar'),
+            margin: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+            decoration: BoxDecoration(
+              color: p.surface1,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: p.borderSubtle),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '当前含 ${c.seedMemoryCount} 条预置示例，可随时一键清空',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: p.inkSecondary,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                VelaButton(
+                  key: const ValueKey<String>('memory_seed_clear_btn'),
+                  label: '清空示例',
+                  variant: VelaButtonVariant.secondary,
+                  compact: true,
+                  onPressed: () async {
+                    await c.clearSeedDataOnly();
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('已清空预置示例数据')),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
       if (pinned.isNotEmpty) ...section('置顶记忆', pinned),
       if (pinned.isNotEmpty && others.isNotEmpty)
         const SliverToBoxAdapter(child: SizedBox(height: 22)),
       if (others.isNotEmpty) ...section('其他记忆', others),
+      if (!c.usesPersonalService)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 18),
+            child: Text(
+              '单机模式 · 记忆仅存于本机，可在「设置」中按需开启跨设备同步',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: p.inkMuted,
+                fontSize: 11.5,
+              ),
+            ),
+          ),
+        ),
     ];
   }
 
@@ -973,6 +1038,31 @@ class _MemoryProseRow extends StatelessWidget {
                     color: item.pinned ? p.markerInk : p.inkMuted,
                   ),
                 ),
+                if (item.id.startsWith('seed_')) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    key: ValueKey<String>('seed_badge_${item.id}'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.surface2,
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(color: p.borderSubtle),
+                    ),
+                    child: Text(
+                      '示例',
+                      style: TextStyle(
+                        fontFamily: VelaFonts.sans,
+                        fontFamilyFallback: VelaFonts.cjkFallback,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                        color: p.inkMuted,
+                      ),
+                    ),
+                  ),
+                ],
                 const Spacer(),
                 Text(
                   dateStr,
