@@ -586,7 +586,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    '当前含 ${c.seedMemoryCount} 条预置示例，可随时一键清空',
+                    '当前含预置示例（${c.seedMemoryCount} 条记忆等），可一键清空全部示例，保留自建内容',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: p.inkSecondary,
                       height: 1.4,

@@ -35,6 +35,7 @@ abstract class VelaStorage {
 
   Future<List<DailyProgress>> loadDailyProgress();
   Future<void> upsertDailyProgress(DailyProgress progress);
+  Future<void> deleteDailyProgress(String dateKey);
 
   Future<AppSettings> loadSettings();
   Future<void> saveSettings(AppSettings settings);
@@ -356,6 +357,18 @@ class SharedPreferencesVelaStorage extends VelaStorage {
   }
 
   @override
+  Future<void> deleteDailyProgress(String dateKey) async {
+    final prefs = await _ensurePrefs();
+    final items = await loadDailyProgress();
+    items.removeWhere((d) => d.dateKey == dateKey);
+    await _writeJsonList(
+      prefs,
+      _kDailyProgress,
+      items.map((e) => e.toJson()).toList(growable: false),
+    );
+  }
+
+  @override
   Future<AppSettings> loadSettings() async {
     final prefs = await _ensurePrefs();
     final raw = prefs.getString(_kSettings);
@@ -536,6 +549,11 @@ class InMemoryVelaStorage extends VelaStorage {
   @override
   Future<void> upsertDailyProgress(DailyProgress progress) async {
     _daily[progress.dateKey] = progress;
+  }
+
+  @override
+  Future<void> deleteDailyProgress(String dateKey) async {
+    _daily.remove(dateKey);
   }
 
   @override

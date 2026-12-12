@@ -454,6 +454,20 @@ class SqfliteVelaStorage extends VelaStorage {
   }
 
   @override
+  Future<void> deleteDailyProgress(String dateKey) async {
+    final db = await _ensureDb();
+    if (db == null) {
+      await _fallback!.deleteDailyProgress(dateKey);
+      return;
+    }
+    await db.delete(
+      'daily_progress',
+      where: 'date_key = ?',
+      whereArgs: <Object>[dateKey],
+    );
+  }
+
+  @override
   Future<AppSettings> loadSettings() async {
     final db = await _ensureDb();
     if (db == null) return _fallback!.loadSettings();

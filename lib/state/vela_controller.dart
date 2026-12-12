@@ -2091,6 +2091,18 @@ class VelaController extends ChangeNotifier {
         .map((e) => e.id)
         .toList();
 
+    final todayKey = DailyProgress.formatDateKey(_clock());
+    final keptEpisodeDates = _episodes
+        .where((e) => !e.id.startsWith('seed_'))
+        .map((e) => DailyProgress.formatDateKey(e.startedAt))
+        .toSet();
+    final seedProgressDates = _dailyProgress
+        .where(
+          (d) => d.dateKey != todayKey && !keptEpisodeDates.contains(d.dateKey),
+        )
+        .map((d) => d.dateKey)
+        .toList();
+
     for (final id in seedMemIds) {
       await _storage.deleteMemory(id);
     }
@@ -2103,11 +2115,16 @@ class VelaController extends ChangeNotifier {
     for (final id in seedEpisodeIds) {
       await _storage.deleteEpisode(id);
     }
+    for (final dateKey in seedProgressDates) {
+      await _storage.deleteDailyProgress(dateKey);
+    }
 
     _memories = await _storage.loadMemories();
     _vocab = await _storage.loadVocab();
     _polishCards = await _storage.loadPolishCards();
     _episodes = await _storage.loadEpisodes();
+    _dailyProgress = await _storage.loadDailyProgress();
+    await _ensureTodayProgressRecord();
     _safeNotify();
   }
 

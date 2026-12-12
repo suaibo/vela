@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +16,7 @@ import 'package:vela/services/gemini_live_service.dart';
 import 'package:vela/services/speech_synthesizer.dart';
 import 'package:vela/state/vela_controller.dart';
 import 'package:vela/theme/vela_theme.dart';
+import 'package:vela/widgets/vela_onboarding_sheet.dart';
 import 'package:vela/widgets/vela_sailboat_stage.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -256,6 +257,9 @@ void main() {
     expect(c.hasSeedData, isFalse);
     expect(c.memories, isEmpty);
     expect(c.vocab, isEmpty);
+    expect(c.episodes, isEmpty);
+    expect(c.currentStreakDays, 0);
+    expect(c.dailyProgress.where((d) => d.spokenSeconds > 0), isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -791,4 +795,122 @@ void main() {
     c2.dispose();
     await tester.pump(const Duration(seconds: 2));
   });
+
+  testWidgets(
+    'onboarding clipboard paste is explicit with >=44px targets, landscape sheets stay overflow-free, and demo tray yields to keyboard & empty vocab',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        tester.view.resetViewInsets();
+      });
+
+      // 1. Step 3 never reads clipboard silently on entry; explicit paste button >= 44px fills key.
+      tester.view.physicalSize = const Size(390, 844);
+      var clipboardReads = 0;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.getData') {
+          clipboardReads += 1;
+          return <String, dynamic>{'text': 'AIzaSyExplicitPasteKey1234567890'};
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+
+      final c = VelaController(
+        storage: InMemoryVelaStorage(),
+        audioEngine: VelaAudioEngine(player: _SilentPlayer()),
+        clock: () => DateTime(2026, 12, 12, 20, 0),
+      );
+      addTearDown(c.dispose);
+      await c.initialize();
+
+      await tester.pumpWidget(VelaApp(controller: c, offerFirstRun: true));
+      await pumpFrames(tester, count: 9);
+      await tester.tap(find.byKey(const ValueKey<String>('onboarding_next_btn')));
+      await pumpFrames(tester);
+      await tester.tap(find.byKey(const ValueKey<String>('onboarding_next_btn')));
+      await pumpFrames(tester);
+
+      expect(clipboardReads, 0);
+      expect(find.text('测试文字接口'), findsOneWidget);
+      expect(
+        tester.getRect(find.byKey(const ValueKey<String>('onboarding_copy_key_url'))).height,
+        greaterThanOrEqualTo(44.0),
+      );
+      expect(
+        tester.getRect(find.byKey(const ValueKey<String>('onboarding_paste_clipboard_key'))).height,
+        greaterThanOrEqualTo(44.0),
+      );
+
+      await tester.tap(find.byKey(const ValueKey<String>('onboarding_paste_clipboard_key')));
+      await pumpFrames(tester);
+      expect(clipboardReads, 1);
+      final keyField = tester.widget<TextField>(find.byKey(const ValueKey<String>('live_api_key')));
+      expect(keyField.controller!.text, 'AIzaSyExplicitPasteKey1234567890');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+
+      // 2. Landscape 844x390: mic_pre_prompt_sheet and showSeedClearPromptIfNeeded stay overflow-free.
+      tester.view.physicalSize = const Size(844, 390);
+      await c.updateSettings(c.settings.copyWith(apiKey: 'synthetic-test', preferDemoMode: false));
+      await tester.pumpWidget(MaterialApp(
+        theme: VelaTheme.dark(),
+        home: Scaffold(body: TalkScreen(controller: c, offerMicPrePrompt: true)),
+      ));
+      await pumpFrames(tester);
+      await tester.tap(find.byKey(const ValueKey<String>('talk_primary_cta')));
+      await pumpFrames(tester);
+      expect(find.byKey(const ValueKey<String>('mic_pre_prompt_sheet')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+
+      await tester.pumpWidget(MaterialApp(
+        theme: VelaTheme.dark(),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => ElevatedButton(
+              onPressed: () => showSeedClearPromptIfNeeded(ctx, c),
+              child: const Text('OpenSeedPrompt'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('OpenSeedPrompt'));
+      await pumpFrames(tester);
+      expect(find.byKey(const ValueKey<String>('seed_clear_confirm_btn')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+
+      // 3. Demo starter tray hides when keyboard is open and updates badge when seed vocab is cleared.
+      final cDemo = VelaController(
+        storage: InMemoryVelaStorage(),
+        audioEngine: VelaAudioEngine(player: _SilentPlayer()),
+      );
+      addTearDown(cDemo.dispose);
+      await cDemo.initialize();
+      await cDemo.clearSeedDataOnly();
+      await cDemo.setTextInputMode(true);
+
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpWidget(VelaApp(controller: cDemo));
+      await pumpFrames(tester);
+      expect(find.byKey(const ValueKey<String>('demo_guided_starter_tray')), findsOneWidget);
+      expect(find.text('命中词单'), findsNothing);
+      expect(find.text('自然接话'), findsOneWidget);
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await pumpFrames(tester);
+      expect(find.byKey(const ValueKey<String>('demo_guided_starter_tray')), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
 }

@@ -63,11 +63,14 @@ Future<bool> showSeedClearPromptIfNeeded(
     backgroundColor: Colors.transparent,
     isScrollControlled: true,
     builder: (ctx) => Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
       child: Center(
         heightFactor: 1,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
+          constraints: BoxConstraints(
+            maxWidth: 520,
+            maxHeight: MediaQuery.sizeOf(ctx).height * 0.9,
+          ),
           child: Container(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
             decoration: BoxDecoration(
@@ -77,80 +80,82 @@ Future<bool> showSeedClearPromptIfNeeded(
             ),
             child: SafeArea(
               top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: p.borderHighlight,
+                          borderRadius: BorderRadius.circular(VelaRadius.pill),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: p.markerBg,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: p.markerBorder),
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          PhosphorIconsRegular.check,
+                          size: 18,
+                          color: p.markerInk,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Gemini Live 语音已就绪',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '是否顺手清空预置的示例记忆、示例词条与示例进度，让 Vela 从你自己的第一通对话开始记起？',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: p.borderHighlight,
-                        borderRadius: BorderRadius.circular(VelaRadius.pill),
+                        color: p.surface2,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: p.borderSubtle),
+                      ),
+                      child: Text(
+                        '只清理预置示例内容；你自己新建的记忆、词条、真实通话记录和搭子偏好会全部保留。',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: p.inkSecondary,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: p.markerBg,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: p.markerBorder),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        PhosphorIconsRegular.check,
-                        size: 18,
-                        color: p.markerInk,
-                      ),
+                    const SizedBox(height: 16),
+                    VelaButton(
+                      key: const ValueKey<String>('seed_clear_confirm_btn'),
+                      label: '清空示例，从空白开始（推荐）',
+                      expand: true,
+                      onPressed: () => Navigator.of(ctx).pop(true),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Gemini Live 语音已就绪',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '是否顺手清空预置的示例记忆和示例词条，让 Vela 从你自己的第一通对话开始记起？',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: p.surface2,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: p.borderSubtle),
+                    const SizedBox(height: 8),
+                    VelaButton(
+                      key: const ValueKey<String>('seed_clear_keep_btn'),
+                      label: '暂时保留示例',
+                      variant: VelaButtonVariant.secondary,
+                      expand: true,
+                      onPressed: () => Navigator.of(ctx).pop(false),
                     ),
-                    child: Text(
-                      '只清理带「示例」标签的预置内容；你自己新建的记忆、词条和搭子偏好会全部保留。',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: p.inkSecondary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  VelaButton(
-                    key: const ValueKey<String>('seed_clear_confirm_btn'),
-                    label: '清空示例，从空白开始（推荐）',
-                    expand: true,
-                    onPressed: () => Navigator.of(ctx).pop(true),
-                  ),
-                  const SizedBox(height: 8),
-                  VelaButton(
-                    key: const ValueKey<String>('seed_clear_keep_btn'),
-                    label: '暂时保留示例',
-                    variant: VelaButtonVariant.secondary,
-                    expand: true,
-                    onPressed: () => Navigator.of(ctx).pop(false),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -190,7 +195,7 @@ class _VelaOnboardingSheetState extends State<_VelaOnboardingSheet> {
   bool _testing = false;
   bool _saving = false;
   bool _urlCopied = false;
-  String? _clipboardKey;
+  String? _clipboardFeedback;
   ConnectionTestResult? _testResult;
 
   @override
@@ -215,20 +220,25 @@ class _VelaOnboardingSheetState extends State<_VelaOnboardingSheet> {
     super.dispose();
   }
 
-  Future<void> _probeClipboardForKey() async {
+  Future<void> _pasteKeyFromClipboard() async {
     try {
       final data = await Clipboard.getData(Clipboard.kTextPlain);
       final text = data?.text?.trim() ?? '';
       if (!mounted) return;
-      if (text.startsWith('AIza') &&
-          text.length >= 20 &&
-          text != _apiKeyCtrl.text.trim()) {
-        setState(() => _clipboardKey = text);
-      } else if (_clipboardKey != null) {
-        setState(() => _clipboardKey = null);
+      if (text.isEmpty) {
+        setState(() => _clipboardFeedback = '剪贴板为空，请先复制密钥');
+        return;
       }
+      setState(() {
+        _apiKeyCtrl.text = text;
+        _keyMissing = false;
+        _clipboardFeedback = text.startsWith('AIza')
+            ? '已粘贴剪贴板密钥'
+            : '已粘贴剪贴板内容（请确认是否为 Gemini Key）';
+      });
     } catch (_) {
-      // Clipboard access can be restricted on some platforms; ignore quietly.
+      if (!mounted) return;
+      setState(() => _clipboardFeedback = '当前环境无法读取剪贴板，请手动粘贴');
     }
   }
 
@@ -310,9 +320,6 @@ class _VelaOnboardingSheetState extends State<_VelaOnboardingSheet> {
 
   void _goToStep(int next) {
     setState(() => _step = next);
-    if (next == 2) {
-      _probeClipboardForKey();
-    }
   }
 
   @override
@@ -738,25 +745,33 @@ class _VelaOnboardingSheetState extends State<_VelaOnboardingSheet> {
               TactilePress(
                 key: const ValueKey<String>('onboarding_copy_key_url'),
                 onTap: _copyAiStudioUrl,
+                semanticLabel: _urlCopied ? '已复制链接' : '复制链接',
+                excludeChildSemantics: true,
                 borderRadius: BorderRadius.circular(VelaRadius.pill),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: p.markerBg,
-                    borderRadius: BorderRadius.circular(VelaRadius.pill),
-                    border: Border.all(color: p.markerBorder),
-                  ),
-                  child: Text(
-                    _urlCopied ? '已复制链接' : '复制链接',
-                    style: TextStyle(
-                      fontFamily: VelaFonts.sans,
-                      fontFamilyFallback: VelaFonts.cjkFallback,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: p.markerInk,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: Center(
+                    widthFactor: 1,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: p.markerBg,
+                        borderRadius: BorderRadius.circular(VelaRadius.pill),
+                        border: Border.all(color: p.markerBorder),
+                      ),
+                      child: Text(
+                        _urlCopied ? '已复制链接' : '复制链接',
+                        style: TextStyle(
+                          fontFamily: VelaFonts.sans,
+                          fontFamilyFallback: VelaFonts.cjkFallback,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: p.markerInk,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -764,45 +779,67 @@ class _VelaOnboardingSheetState extends State<_VelaOnboardingSheet> {
             ],
           ),
         ),
-        if (_clipboardKey != null) ...[
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TactilePress(
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            TactilePress(
               key: const ValueKey<String>('onboarding_paste_clipboard_key'),
-              onTap: () {
-                setState(() {
-                  _apiKeyCtrl.text = _clipboardKey!;
-                  _clipboardKey = null;
-                  _keyMissing = false;
-                });
-              },
+              onTap: _pasteKeyFromClipboard,
+              semanticLabel: '从剪贴板粘贴密钥',
+              excludeChildSemantics: true,
               borderRadius: BorderRadius.circular(VelaRadius.pill),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: p.markerBg,
-                  borderRadius: BorderRadius.circular(VelaRadius.pill),
-                  border: Border.all(color: p.markerBorder),
-                ),
-                child: Text(
-                  '检测到剪贴板密钥 · 点击一键粘贴',
-                  style: TextStyle(
-                    fontFamily: VelaFonts.sans,
-                    fontFamilyFallback: VelaFonts.cjkFallback,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: p.markerInk,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Center(
+                  widthFactor: 1,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.surface2,
+                      borderRadius: BorderRadius.circular(VelaRadius.pill),
+                      border: Border.all(color: p.borderSubtle),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          PhosphorIconsRegular.clipboardText,
+                          size: 14,
+                          color: p.inkSecondary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '从剪贴板粘贴密钥',
+                          style: TextStyle(
+                            fontFamily: VelaFonts.sans,
+                            fontFamilyFallback: VelaFonts.cjkFallback,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: p.inkSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
-        const SizedBox(height: 12),
+            if (_clipboardFeedback != null)
+              Text(
+                _clipboardFeedback!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: p.markerInk,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
         TextField(
           key: const ValueKey<String>('live_api_key'),
           controller: _apiKeyCtrl,
@@ -854,7 +891,7 @@ class _VelaOnboardingSheetState extends State<_VelaOnboardingSheet> {
                       color: p.markerInk,
                     ),
               label: Text(
-                _testing ? '测试中…' : '验证密钥',
+                _testing ? '测试中…' : '测试文字接口',
                 style: TextStyle(color: p.markerInk),
               ),
             ),
@@ -890,7 +927,9 @@ class _VelaOnboardingSheetState extends State<_VelaOnboardingSheet> {
               ),
             ),
             child: Text(
-              '${_testResult!.message} (${_testResult!.latencyMs}ms)',
+              _testResult!.ok
+                  ? '${_testResult!.message} (${_testResult!.latencyMs}ms) · 仅验证文字接口，语音通话将在开始后连接'
+                  : '${_testResult!.message} (${_testResult!.latencyMs}ms)',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: p.inkPrimary,
               ),

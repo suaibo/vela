@@ -166,11 +166,14 @@ class _TalkScreenState extends State<TalkScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
         child: Center(
           heightFactor: 1,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
+            constraints: BoxConstraints(
+              maxWidth: 520,
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.9,
+            ),
             child: Container(
               key: const ValueKey<String>('mic_pre_prompt_sheet'),
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
@@ -181,94 +184,96 @@ class _TalkScreenState extends State<TalkScreen> {
               ),
               child: SafeArea(
                 top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: p.borderHighlight,
-                          borderRadius: BorderRadius.circular(VelaRadius.pill),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Center(
-                      child: Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: p.markerBg,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: p.markerBorder),
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          PhosphorIconsRegular.microphone,
-                          size: 22,
-                          color: p.markerInk,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: p.surface2,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: p.borderSubtle),
-                        ),
-                        child: Text(
-                          '“I kept putting off my workout today.”',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: p.inkPrimary,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 36,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: p.borderHighlight,
+                            borderRadius: BorderRadius.circular(VelaRadius.pill),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      '开启麦克风，和 ${c.settings.companionName} 实时聊',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Vela 需要麦克风听你说英语并实时回应。通话中随时可以一键静音或切回打字。',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '实时音频仅用于当前对话回复，不会在后台录音。',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 18),
-                    VelaButton(
-                      key: const ValueKey<String>('mic_pre_prompt_allow'),
-                      label: '允许使用麦克风',
-                      expand: true,
-                      onPressed: () =>
-                          Navigator.of(ctx).pop(_MicPrePromptDecision.allowMic),
-                    ),
-                    const SizedBox(height: 8),
-                    VelaButton(
-                      key: const ValueKey<String>('mic_pre_prompt_text'),
-                      label: '先改用打字聊',
-                      variant: VelaButtonVariant.secondary,
-                      expand: true,
-                      onPressed: () =>
-                          Navigator.of(ctx).pop(_MicPrePromptDecision.useText),
-                    ),
-                  ],
+                      const SizedBox(height: 18),
+                      Center(
+                        child: Container(
+                          width: 52,
+                          height: 52,
+                          decoration: BoxDecoration(
+                            color: p.markerBg,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: p.markerBorder),
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            PhosphorIconsRegular.microphone,
+                            size: 22,
+                            color: p.markerInk,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.surface2,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: p.borderSubtle),
+                          ),
+                          child: Text(
+                            '“I kept putting off my workout today.”',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: p.inkPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        '开启麦克风，和 ${c.settings.companionName} 实时聊',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Vela 需要麦克风听你说英语并实时回应。通话中随时可以一键静音或切回打字。',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '实时音频仅用于当前对话回复，不会在后台录音。',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 18),
+                      VelaButton(
+                        key: const ValueKey<String>('mic_pre_prompt_allow'),
+                        label: '允许使用麦克风',
+                        expand: true,
+                        onPressed: () =>
+                            Navigator.of(ctx).pop(_MicPrePromptDecision.allowMic),
+                      ),
+                      const SizedBox(height: 8),
+                      VelaButton(
+                        key: const ValueKey<String>('mic_pre_prompt_text'),
+                        label: '先改用打字聊',
+                        variant: VelaButtonVariant.secondary,
+                        expand: true,
+                        onPressed: () =>
+                            Navigator.of(ctx).pop(_MicPrePromptDecision.useText),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -671,11 +676,19 @@ class _TalkScreenState extends State<TalkScreen> {
                               isSessionActive: true,
                             )
                           else ...[
-                            if (c.isDemoMode && viewport.maxHeight >= 360) ...[
+                            if (c.isDemoMode &&
+                                !keyboard &&
+                                viewport.maxHeight >=
+                                    (isDesktop ? 276.0 : 248.0) + 250.0) ...[
                               Center(
                                 child: ConstrainedBox(
                                   constraints: const BoxConstraints(maxWidth: 520),
                                   child: _DemoStarterTray(
+                                    hasProcrastinateVocab: c.vocab.any(
+                                      (v) =>
+                                          v.word.trim().toLowerCase() ==
+                                          'procrastinate',
+                                    ),
                                     onSelect: (phrase) => _handleSend(phrase),
                                   ),
                                 ),
@@ -2179,18 +2192,24 @@ class _ErrorBanner extends StatelessWidget {
 enum _MicPrePromptDecision { allowMic, useText, cancel }
 
 class _DemoStarterTray extends StatelessWidget {
-  const _DemoStarterTray({required this.onSelect});
+  const _DemoStarterTray({
+    required this.onSelect,
+    required this.hasProcrastinateVocab,
+  });
 
   final ValueChanged<String> onSelect;
-
-  static const List<(String, String)> _starters = <(String, String)>[
-    ('我最近一直把写报告拖到最后', '触发 put off'),
-    ('I kept procrastinating on my trip plan.', '命中词单'),
-  ];
+  final bool hasProcrastinateVocab;
 
   @override
   Widget build(BuildContext context) {
     final p = context.vela;
+    final starters = <(String, String)>[
+      ('我最近一直把写报告拖到最后', '触发 put off'),
+      (
+        'I kept procrastinating on my trip plan.',
+        hasProcrastinateVocab ? '命中词单' : '自然接话',
+      ),
+    ];
     return Container(
       key: const ValueKey<String>('demo_guided_starter_tray'),
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -2203,7 +2222,9 @@ class _DemoStarterTray extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '文字演示 · 点一句体验「词单命中 + 复盘」闭环',
+            hasProcrastinateVocab
+                ? '文字演示 · 点一句体验「词单命中 + 复盘」闭环'
+                : '文字演示 · 点一句体验「接话 + 复盘」闭环',
             style: VelaTheme.mono(
               color: p.markerInk,
               fontSize: 10.5,
@@ -2211,12 +2232,12 @@ class _DemoStarterTray extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          for (var i = 0; i < _starters.length; i++) ...[
+          for (var i = 0; i < starters.length; i++) ...[
             if (i > 0) const SizedBox(height: 6),
             TactilePress(
               key: ValueKey<String>('demo_guided_starter_$i'),
-              onTap: () => onSelect(_starters[i].$1),
-              semanticLabel: '发送演示句：${_starters[i].$1}',
+              onTap: () => onSelect(starters[i].$1),
+              semanticLabel: '发送演示句：${starters[i].$1}',
               borderRadius: BorderRadius.circular(12),
               child: Container(
                 constraints: const BoxConstraints(minHeight: 44),
@@ -2233,7 +2254,7 @@ class _DemoStarterTray extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        _starters[i].$1,
+                        starters[i].$1,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -2254,7 +2275,7 @@ class _DemoStarterTray extends StatelessWidget {
                         border: Border.all(color: p.markerBorder),
                       ),
                       child: Text(
-                        _starters[i].$2,
+                        starters[i].$2,
                         style: VelaTheme.mono(
                           color: p.markerInk,
                           fontSize: 10,
