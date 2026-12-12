@@ -252,6 +252,12 @@ class VelaController extends ChangeNotifier {
   List<VocabItem> get activeTodayVocab =>
       vocab.where((v) => v.activeToday).toList(growable: false);
 
+  /// The shared plan is frozen at setup, even if the shelf changes later.
+  VocabItem? get openingWord {
+    if (!isMicReady) return null;
+    return (_useBackend ? _sessionVocab : activeTodayVocab).firstOrNull;
+  }
+
   DailyProgress get todayProgress {
     final key = DailyProgress.formatDateKey(_clock());
     for (final item in _dailyProgress) {

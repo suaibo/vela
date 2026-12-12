@@ -16,6 +16,7 @@ import 'package:vela/models/vela_models.dart';
 import 'package:vela/screens/talk_screen.dart';
 import 'package:vela/services/audio_engine.dart';
 import 'package:vela/services/gemini_live_service.dart';
+import 'package:vela/services/memory_backend.dart';
 import 'package:vela/services/speech_synthesizer.dart';
 import 'package:vela/state/vela_controller.dart';
 import 'package:vela/theme/vela_theme.dart';
@@ -690,6 +691,53 @@ void main() {
     c.dispose();
     await tester.pump(const Duration(seconds: 2));
   });
+
+  for (final noPlan in [false, true]) {
+    testWidgets('connected hint uses the call plan (empty=$noPlan)', (tester) async {
+      const shelf = ['anchor', 'budget', 'commute', 'sustain'];
+      const plan = ['sustain', 'budget', 'commute'];
+      final backend = MemoryBackend(
+        baseUrl: 'http://localhost', token: 'fixture',
+        client: MockClient((request) async {
+          final isPlan = request.url.path.endsWith('/plan');
+          final words = isPlan ? (noPlan ? const <String>[] : plan) : shelf;
+          return http.Response(jsonEncode({
+            'items': [for (final word in words)
+              {'term': word, 'selected': true, 'created_at': '2026-12-10T12:00:00Z'}],
+          }), 200);
+        }),
+      );
+      final c = VelaController(
+        storage: InMemoryVelaStorage(),
+        memoryBackend: backend,
+        audioEngine: VelaAudioEngine(player: _SilentPlayer(), recorder: _TestMic()..allowed = true),
+        liveService: GeminiLiveService(channelFactory: (_) => _FakeWebSocketChannel(
+          onSend: (data, socket) {
+            if (jsonDecode(data as String)['setup'] != null) {
+              socket.emitServerFrame('{"setupComplete":{}}');
+            }
+          },
+        )),
+      );
+      addTearDown(c.dispose);
+      await c.initialize();
+      await c.updateSettings(c.settings.copyWith(apiKey: 'fixture', preferDemoMode: false));
+      await tester.pumpWidget(MaterialApp(
+        theme: VelaTheme.dark(), home: Scaffold(body: TalkScreen(controller: c)),
+      ));
+      await pumpFrames(tester);
+      await tester.tap(find.byKey(const ValueKey('talk_primary_cta')));
+      await pumpFrames(tester);
+      expect(c.isMicReady, isTrue);
+      expect(c.activeTodayVocab.first.word, 'anchor');
+      expect(c.buildCurrentSystemInstruction().contains('sustain'), !noPlan);
+      expect(find.text('anchor'), findsNothing);
+      expect(find.text('sustain'), noPlan ? findsNothing : findsOneWidget);
+      expect(find.byKey(const ValueKey('talk_connected_icebreaker')),
+          noPlan ? findsNothing : findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('mic pre-prompt explains permission once, supports switching to text, and connects on allow', (tester) async {
     SharedPreferences.setMockInitialValues({});

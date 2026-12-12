@@ -1058,9 +1058,9 @@ class _TalkScreenState extends State<TalkScreen> {
                 color: p.inkSecondary,
               ),
             ),
-            if (!c.isDemoMode && c.isMicReady && c.activeTodayVocab.isNotEmpty) ...[
+            if (c.openingWord case final word?) ...[
               const SizedBox(height: 12),
-              _ConnectedIcebreakerCard(word: c.activeTodayVocab.first),
+              _ConnectedIcebreakerCard(word: word),
             ],
           ] else if (!latestTurn.isUser && _hideAssistantCaptions)
             TactilePress(
