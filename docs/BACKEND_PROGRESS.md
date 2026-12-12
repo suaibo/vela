@@ -14,6 +14,12 @@
 
 ### 本轮修改与复跑
 
+**12 月 12 日 · Android 独立包与本机联调复验**　候选 d1f59f9。git archive 提取 android、lib、assets 和 pubspec 两文件，补入本机 Gradle wrapper，临时 ID com.vela.speak.vela.qa1212、标签 Vela QA。flutter pub get --offline 后 flutter build apk --profile --no-pub --target-platform android-arm64，实机包 SHA-256 为 39c8fbb0e59cd8db61494314d87ce546d876f863c9d6263483d2ccde359b9d76。V2307A 上选择 2 分钟，走完三步、跳过密钥、点英文演示句、全屏字幕、系统返回、挂断。回顾 1 轮 01:11，procrastinate 在重启前后均显示本机提及 1 次。清空预置后重启，连续 4 → 0 天，词单 0/0，演示 1 通、今日 1m11s 和目标保留，设置显示 SQLite。核对摘要后仅卸载临时包，原包仍为 712e053b 开头的旧版。未开麦或调用付费接口。flutter doctor 的 Android 诊断超时，独立构建和安装成功。
+
+静态分析与 node test/stage_visibility_test.mjs 通过，flutter test --no-pub -j 1 常规 153 通过、9 跳过。按 backend/eval/mixed/README.md 启动隔离 pgvector 与 llama.cpp。用 .bench-env/Scripts/python.exe -B 运行 backend/eval/ 下的 client_smoke.py 14/14（含跳过项，不能累加）、vocab_usage_holdout.py 七例和七条边界各 7/7、cross_device_progress.py、fact_management.py、write_recovery.py 全通过。client_smoke.py --wording-probe replay 5/5，借词未算给本人。跨端为本机模拟客户端，含跨午夜、重复挂断、事实版本冲突和回执恢复。
+
+待决定：flutter build windows --release --no-pub 缺少 Visual Studio 工具链。可安装含 C++ 桌面组件的工具链后做原生交叉读写，或先仅用 Android 试用。是否将新版覆盖到日用包、是否让演示进度独立、可用模型与零自费条件、是否恢复此前暂停的 Windows 延迟排查均待确认。真实短通话、换线、一小时与七天练习没有签收。
+
 **12 月 12 日 · 测试文字接口检查生成结果**　按 [Google 生成响应](https://ai.google.dev/api/generate-content) 提取首个候选的可见文本，耗时统一由页面显示。HTTP 200 空候选、仅反馈、空白、非字符串、仅思考片段和被拦截候选，旧版 6 个均报成功，新版 6 个均为「文字接口可达，但未生成有效文字」。正常文本仍成功。引导第 3 步用模拟响应验证提示。flutter test --no-pub -j 1 test/rest_diagnostics_test.dart test/talk_reliability_ui_test.dart test/core_services_test.dart 64 通过、7 跳过。未验证实际项目额度、模型和语音。
 
 **12 月 12 日 · 首条有效输入再计时**　沿用单调计时器，文字发送或本人非空字幕定稿后启动，本机、回顾、服务提交共用时长。目标 2 分钟，模拟 Live 闲置 121 秒后挂断，存储从 121 秒已达标改为 0 秒、0 轮、未达标，历史与提交均为零。用 flutter test --no-pub --dart-define=VELA_IDLE_MS=121000 backend/eval/call_release_test.dart 可复查。长测时下一项引导页断言与运行中代码不一致，结束后以 flutter test --no-pub -j 1 backend/eval/call_release_test.dart test/core_services_test.dart test/talk_reliability_ui_test.dart 重跑，62 通过，7 项需临时服务。本人发言前助手独白不计时，三轮依旧达标。首轮后暂停仍算对话时间，未测实际发声时长。
