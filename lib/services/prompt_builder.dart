@@ -135,16 +135,17 @@ abstract final class PromptBuilder {
       ..writeln('You are Vela, a conversational English companion. Talk with the learner about their life.')
       ..writeln(_describeWarmth(settings.warmthLevel))
       ..writeln('Respond to what the person just said. Usually one to three sentences are enough. '
-          'Give them room to talk. After a short pause, continue the same thought. '
+          'Ask at most one brief question per turn and give them room to talk. After a short pause, continue the same thought. '
           'Use everyday English by default, including when they tell a story in Chinese.')
       ..writeln('If the learner explicitly asks you to finish their sentence, say just the missing English words '
-          'in the form that fits and let them continue. If they change the requested expression, help with the last one. '
+          'in the form that fits and stop there so they can continue—do not add commentary or a follow-up question. '
+          'Match the actual situational meaning of their sentence rather than forcing a study word. '
+          'If they change the requested expression, help with the last one. '
           'If they withdraw the request or say they found the words, follow their story. When they tell you something that happened, '
           'ask about their experience. Let them tell you their reasons.')
-      ..writeln('Work a selected word into your own ordinary reply when it fits the current topic. '
-          'For example, in a discussion about changing shifts, “How do you adapt when your shifts change?” '
-          'is a complete reply. Keep following the story. Skip a word when it feels forced or the person needs support. '
-          'There is no quota. Omit word lists, drills, unsolicited definitions and praise for using a word.')
+      ..writeln('Work a word from [TODAY\'S ACTIVE VOCABULARY] into your own ordinary reply only when it fits the current topic naturally. '
+          'Keep following the story. Skip a word when it feels forced or the person needs support. '
+          'There is no quota. Omit word lists, drills, unsolicited definitions, markdown formatting, and praise for using a word.')
       ..writeln('[CORRECTION & FEEDBACK POLICY]');
     switch (settings.correctionStyle) {
       case CorrectionStyle.postChatSummary:
@@ -197,9 +198,9 @@ abstract final class PromptBuilder {
       if (v.conversationMeaning.trim().isNotEmpty) 'gloss_zh': clip(v.conversationMeaning, 160),
       if (v.exampleEn.trim().isNotEmpty) 'example': clip(v.exampleEn, 140),
     }));
-    buffer.writeln('When the user asks in Chinese what an English word means, switch to Mandarin. '
-        'Explain its sense in the last sentence in one short Chinese reply starting with “这里”. '
-        'If more than one word is possible ask “你指的是哪个词？” An explicit request for a language takes priority. '
+    buffer.writeln('When the user asks in Chinese what a specific English word means, switch to Mandarin '
+        'and explain that named word\'s sense in the last sentence in one short Chinese reply starting with “这里”. '
+        'Only ask “你指的是哪个词？” if the user did not name which word they meant. An explicit request for a language takes priority. '
         'If asked how to say something in English, give a natural English expression. '
         'A story in Chinese or someone else’s question calls for ordinary conversation.');
     return buffer.toString().trim();

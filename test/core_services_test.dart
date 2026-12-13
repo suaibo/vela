@@ -314,17 +314,17 @@ void main() {
       expect(reply, {'status': 'fragment', 'fragment': 'putting it off'});
     });
 
-    test('parseServerMessage strips inline HTML emphasis tags from outputTranscription', () {
+    test('parseServerMessage strips inline HTML emphasis tags and markdown bold from outputTranscription', () {
       final frame = jsonEncode({
         'serverContent': {
           'outputTranscription': {
-            'text': 'Are you going to <b>address</b> this with the <em>school</em>?',
+            'text': 'Are you going to <b>address</b> this **commute** and `budget` with the <em>school</em>?',
           },
         },
       });
       final events = GeminiLiveService.parseServerMessage(frame);
       final out = events.whereType<GeminiLiveOutputTranscriptEvent>().single;
-      expect(out.text, 'Are you going to address this with the school?');
+      expect(out.text, 'Are you going to address this commute and budget with the school?');
     });
   });
 

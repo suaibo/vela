@@ -136,6 +136,10 @@ class ObservedSocket implements WebSocketChannel {
   @override
   Future<void> get ready => inner.ready;
   @override
+  int? get closeCode => inner.closeCode;
+  @override
+  String? get closeReason => inner.closeReason;
+  @override
   late final Stream<dynamic> stream = inner.stream.map((frame) {
     trace.received(frame);
     return frame;

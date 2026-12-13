@@ -320,10 +320,13 @@ class GeminiLiveService {
       final outputTranscript = serverContent['outputTranscription'];
       if (outputTranscript is Map<String, dynamic>) {
         final rawText = outputTranscript['text']?.toString() ?? '';
-        final text = rawText.replaceAll(
-          RegExp(r'</?(?:b|i|em|strong|u|mark|span)\b[^>]*>', caseSensitive: false),
-          '',
-        );
+        final text = rawText
+            .replaceAll(
+              RegExp(r'</?(?:b|i|em|strong|u|mark|span)\b[^>]*>', caseSensitive: false),
+              '',
+            )
+            .replaceAllMapped(RegExp(r'\*\*([^*\n]+)\*\*'), (m) => m[1]!)
+            .replaceAllMapped(RegExp(r'`([^`\n]+)`'), (m) => m[1]!);
         if (text.isNotEmpty) {
           results.add(GeminiLiveOutputTranscriptEvent(text));
         }
