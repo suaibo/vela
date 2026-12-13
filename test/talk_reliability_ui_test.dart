@@ -224,7 +224,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await launch();
     expect(find.text('初次使用 Vela'), findsNothing);
-    expect(find.text('设置语音'), findsOneWidget);
+    expect(find.text('开启语音'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -960,8 +960,10 @@ void main() {
       await tester.pumpWidget(VelaApp(controller: cDemo));
       await pumpFrames(tester);
       expect(find.byKey(const ValueKey<String>('demo_guided_starter_tray')), findsOneWidget);
+      expect(find.text('试着说一句，看看 Vela 怎么接话'), findsOneWidget);
+      expect(find.text('触发 put off'), findsNothing);
       expect(find.text('命中词单'), findsNothing);
-      expect(find.text('自然接话'), findsOneWidget);
+      expect(find.text('自然接话'), findsNothing);
 
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await pumpFrames(tester);

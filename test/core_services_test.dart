@@ -420,7 +420,7 @@ void main() {
       controller.dispose();
     });
 
-    test('hydrates rich seed data and computes unbroken prior floor streak', () {
+    test('hydrates rich seed data and starts new users at authentic 0-day streak', () {
       expect(controller.isInitialized, isTrue);
       expect(controller.isDemoMode, isTrue);
       expect(controller.memories.length, 5);
@@ -431,9 +431,36 @@ void main() {
       expect(controller.episodes.length, 2);
       expect(controller.dailyProgress.length, 7);
 
-      // Days -4..-1 met floor; today starts fresh at 0.
+      // Seed data never fabricates practice history; streak starts authentically at 0.
       expect(controller.todayProgress.floorMet, isFalse);
-      expect(controller.currentStreakDays, 4);
+      expect(controller.dailyProgress.where((d) => d.spokenSeconds > 0), isEmpty);
+      expect(controller.currentStreakDays, 0);
+    });
+
+    test('computes unbroken multi-day floor streak from persisted real daily progress', () async {
+      final storage = InMemoryVelaStorage();
+      await storage.markSeeded();
+      final base = DateTime(2026, 5, 10);
+      for (var d = 1; d <= 3; d++) {
+        await storage.upsertDailyProgress(
+          DailyProgress(
+            dateKey: DailyProgress.formatDateKey(base.subtract(Duration(days: d))),
+            spokenSeconds: 240,
+            turnsCount: 5,
+            floorMet: true,
+            fullFlowMet: false,
+          ),
+        );
+      }
+      final c = VelaController(
+        storage: storage,
+        audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()),
+        demoEngine: DemoCompanionEngine(chunkDelay: Duration.zero),
+        clock: () => DateTime(2026, 5, 10, 21, 0),
+      );
+      addTearDown(c.dispose);
+      await c.initialize();
+      expect(c.currentStreakDays, 3);
     });
 
     test('text demo follows the topic without assigning a study profile', () async {
@@ -581,7 +608,7 @@ void main() {
       expect(controller.todayProgress.floorMet, isTrue);
       expect(controller.celebrationCounter, 1);
       expect(controller.floorJustMetInSession, isTrue);
-      expect(controller.currentStreakDays, 5); // 4 prior days + today
+      expect(controller.currentStreakDays, 1); // first real day met
 
       final reflection = await controller.endSession();
       expect(reflection, isNotNull);

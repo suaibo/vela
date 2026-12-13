@@ -269,14 +269,19 @@ class _MobileMatteNavBar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: p.surface2,
+        color: p.isDark
+            ? p.surface1.withValues(alpha: 0.90)
+            : p.surface1.withValues(alpha: 0.94),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: p.borderSubtle, width: 1),
+        border: Border.all(
+          color: p.borderSubtle.withValues(alpha: p.isDark ? 0.52 : 0.72),
+          width: 1,
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: p.isDark ? 0.42 : 0.07),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+            color: Colors.black.withValues(alpha: p.isDark ? 0.24 : 0.05),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -301,11 +306,12 @@ class _MobileMatteNavBar extends StatelessWidget {
                 child: Container(
                   height: 48,
                   decoration: BoxDecoration(
-                    color: selected ? p.surface1 : Colors.transparent,
+                    color: selected
+                        ? (p.isDark
+                            ? p.inkPrimary.withValues(alpha: 0.07)
+                            : p.surface2)
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(16),
-                    border: selected
-                        ? Border.all(color: p.borderSubtle, width: 1)
-                        : null,
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,

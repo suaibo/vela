@@ -261,6 +261,7 @@ class VelaIconButton extends StatelessWidget {
     this.activeColor,
     this.badgeCount,
     this.size = 42,
+    this.borderless = false,
   });
 
   final IconData icon;
@@ -270,14 +271,21 @@ class VelaIconButton extends StatelessWidget {
   final Color? activeColor;
   final int? badgeCount;
   final double size;
+  final bool borderless;
 
   @override
   Widget build(BuildContext context) {
     final p = context.vela;
     final tint = activeColor ?? p.accent;
-    final bg = active ? tint.withValues(alpha: 0.16) : p.surface1;
-    final border = active ? tint.withValues(alpha: 0.5) : p.borderSubtle;
-    final fg = active ? tint : p.inkPrimary;
+    final bg = active
+        ? tint.withValues(alpha: 0.16)
+        : (borderless ? Colors.transparent : p.surface1);
+    final border = active
+        ? tint.withValues(alpha: 0.5)
+        : (borderless ? Colors.transparent : p.borderSubtle);
+    final fg = active
+        ? tint
+        : (borderless ? p.inkSecondary : p.inkPrimary);
 
     final targetSize = size < 44 ? 44.0 : size;
     final hasBadge = badgeCount != null && badgeCount! > 0;

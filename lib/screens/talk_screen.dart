@@ -524,7 +524,7 @@ class _TalkScreenState extends State<TalkScreen> {
                                     semanticLabel: saving
                                         ? '通话已结束'
                                         : isActive ? _rulerStatusLabel(c)
-                                        : c.isDemoMode ? '设置语音' : '开始说话',
+                                        : c.isDemoMode ? '开启语音' : '开始说话',
                                   ),
                                 ),
                               ),
@@ -535,7 +535,7 @@ class _TalkScreenState extends State<TalkScreen> {
                               !hideBoat &&
                               belowBoat >= voicePillSpace)
                             Positioned(
-                              top: idleTop + height + 8,
+                              top: idleTop + height + 10,
                               left: pad,
                               right: pad,
                               child: Center(
@@ -544,7 +544,7 @@ class _TalkScreenState extends State<TalkScreen> {
                                     'talk_voice_status_pill',
                                   ),
                                   onTap: saving ? null : _handleSailTap,
-                                  semanticLabel: '语音未配置，点按设置语音',
+                                  semanticLabel: '随时可以开始一段轻松的英语聊天，点按开启语音',
                                   excludeChildSemantics: true,
                                   borderRadius: BorderRadius.circular(
                                     VelaRadius.pill,
@@ -555,49 +555,25 @@ class _TalkScreenState extends State<TalkScreen> {
                                     ),
                                     child: Center(
                                       widthFactor: 1,
-                                      child: Container(
+                                      child: Padding(
                                         padding: const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 7,
+                                          horizontal: 10,
+                                          vertical: 6,
                                         ),
-                                        decoration: BoxDecoration(
-                                          color: p.surface2,
-                                          borderRadius: BorderRadius.circular(
-                                            VelaRadius.pill,
+                                        child: Text(
+                                          '随时可以开始一段轻松的英语聊天',
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontFamily: VelaFonts.sans,
+                                            fontFamilyFallback:
+                                                VelaFonts.cjkFallback,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w400,
+                                            letterSpacing: 0.1,
+                                            color: p.inkMuted,
                                           ),
-                                          border: Border.all(
-                                            color: p.borderSubtle,
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Container(
-                                              width: 7,
-                                              height: 7,
-                                              decoration: BoxDecoration(
-                                                color: p.vermilion,
-                                                shape: BoxShape.circle,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Flexible(
-                                              child: Text(
-                                                '语音未配置',
-                                                maxLines: 1,
-                                                softWrap: false,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontFamily: VelaFonts.sans,
-                                                  fontFamilyFallback:
-                                                      VelaFonts.cjkFallback,
-                                                  fontSize: 12.5,
-                                                  fontWeight: FontWeight.w500,
-                                                  color: p.inkSecondary,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
                                         ),
                                       ),
                                     ),
@@ -684,11 +660,6 @@ class _TalkScreenState extends State<TalkScreen> {
                                 child: ConstrainedBox(
                                   constraints: const BoxConstraints(maxWidth: 520),
                                   child: _DemoStarterTray(
-                                    hasProcrastinateVocab: c.vocab.any(
-                                      (v) =>
-                                          v.word.trim().toLowerCase() ==
-                                          'procrastinate',
-                                    ),
                                     onSelect: (phrase) => _handleSend(phrase),
                                   ),
                                 ),
@@ -752,16 +723,10 @@ class _TalkScreenState extends State<TalkScreen> {
                     constraints: const BoxConstraints(minHeight: 44),
                     child: Center(
                       widthFactor: 1,
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 38),
+                      child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
+                          horizontal: 10,
                           vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: p.surface1,
-                          borderRadius: BorderRadius.circular(VelaRadius.pill),
-                          border: Border.all(color: p.borderSubtle),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -781,7 +746,7 @@ class _TalkScreenState extends State<TalkScreen> {
                                 style: TextStyle(
                                   fontFamily: VelaFonts.sans,
                                   fontFamilyFallback: VelaFonts.cjkFallback,
-                                  fontSize: 12.5,
+                                  fontSize: 13,
                                   fontWeight: FontWeight.w500,
                                   color: p.inkSecondary,
                                 ),
@@ -797,49 +762,26 @@ class _TalkScreenState extends State<TalkScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Center(
-                  child: Container(
+                  child: Padding(
                     key: const ValueKey<String>('talk_identity_pill'),
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 15,
-                      vertical: c.isDemoMode ? 8 : 5,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
                     ),
-                    decoration: BoxDecoration(
-                      color: p.surface1,
-                      borderRadius: BorderRadius.circular(VelaRadius.pill),
-                      border: Border.all(color: p.borderSubtle),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          c.settings.companionName,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: VelaFonts.sans,
-                            fontFamilyFallback: VelaFonts.cjkFallback,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            height: 1.15,
-                            color: p.inkPrimary,
-                          ),
-                        ),
-                        if (!c.isDemoMode) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            'Gemini Live',
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: VelaTheme.mono(
-                              color: p.inkMuted,
-                              fontSize: 10,
-                              height: 1.1,
-                            ),
-                          ),
-                        ],
-                      ],
+                    child: Text(
+                      c.settings.companionName,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: VelaFonts.sans,
+                        fontFamilyFallback: VelaFonts.cjkFallback,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.15,
+                        height: 1.15,
+                        color: p.inkPrimary,
+                      ),
                     ),
                   ),
                 ),
@@ -851,6 +793,7 @@ class _TalkScreenState extends State<TalkScreen> {
                 icon: PhosphorIconsRegular.dotsThree,
                 tooltip: '更多选项',
                 size: 38,
+                borderless: true,
                 onPressed: () => _openOverflowMenu(context, c),
               ),
             ],
@@ -881,6 +824,7 @@ class _TalkScreenState extends State<TalkScreen> {
             icon: c.isSpeakerMuted ? PhosphorIconsRegular.speakerSlash : PhosphorIconsRegular.speakerHigh,
             tooltip: c.isSpeakerMuted ? '打开声音' : '关闭声音',
             size: 38,
+            borderless: true,
             active: c.isSpeakerMuted,
             activeColor: p.vermilion,
             onPressed: c.toggleSpeakerMute,
@@ -890,6 +834,7 @@ class _TalkScreenState extends State<TalkScreen> {
           icon: _showTranscript ? PhosphorIconsRegular.arrowsIn : PhosphorIconsRegular.arrowsOut,
           tooltip: _showTranscript ? '收起全文' : '全屏字幕',
           size: 38,
+          borderless: true,
           onPressed: () => setState(() => _showTranscript = !_showTranscript),
         ),
         VelaIconButton(
@@ -897,6 +842,7 @@ class _TalkScreenState extends State<TalkScreen> {
           icon: PhosphorIconsRegular.dotsThree,
           tooltip: '更多选项',
           size: 38,
+          borderless: true,
           onPressed: () => _openOverflowMenu(context, c),
         ),
       ],
@@ -982,16 +928,19 @@ class _TalkScreenState extends State<TalkScreen> {
       padding: const EdgeInsets.only(top: 12),
       decoration: BoxDecoration(
         border: Border(
-          top: BorderSide(color: p.borderSubtle, width: 1),
+          top: BorderSide(
+            color: p.borderSubtle.withValues(alpha: p.isDark ? 0.65 : 0.9),
+            width: 1,
+          ),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Dimmed previous turn for natural reading flow
+          // Legible previous turn for natural reading flow and self-checking
           if (prevTurn != null) ...[
             Opacity(
-              opacity: 0.56,
+              opacity: 0.84,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1012,8 +961,10 @@ class _TalkScreenState extends State<TalkScreen> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: p.inkSecondary,
-                      height: 1.45,
+                      color: p.isDark
+                          ? p.inkPrimary.withValues(alpha: 0.86)
+                          : p.inkSecondary,
+                      height: 1.48,
                     ),
                   ),
                 ],
@@ -1145,23 +1096,27 @@ class _TalkScreenState extends State<TalkScreen> {
               children: latestTurn.highlightedVocab.map((word) {
                 return TactilePress(
                   onTap: () => _openWordByText(word),
-                  semanticLabel: '查看命中词 $word',
-                  borderRadius: BorderRadius.circular(6),
+                  semanticLabel: '查看已用上的表达 $word',
+                  borderRadius: BorderRadius.circular(VelaRadius.pill),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
+                      horizontal: 10,
+                      vertical: 4,
                     ),
                     decoration: BoxDecoration(
                       color: p.markerBg,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: p.markerBorder),
+                      borderRadius: BorderRadius.circular(VelaRadius.pill),
+                      border: Border.all(
+                        color: p.markerBorder.withValues(alpha: 0.72),
+                      ),
                     ),
                     child: Text(
-                      'HIT · $word',
-                      style: VelaTheme.mono(
+                      '用上了 $word',
+                      style: TextStyle(
+                        fontFamily: VelaFonts.sans,
+                        fontFamilyFallback: VelaFonts.cjkFallback,
                         color: p.markerInk,
-                        fontSize: 10,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1248,11 +1203,13 @@ class _TalkScreenState extends State<TalkScreen> {
             decoration: BoxDecoration(
               color: p.surface1,
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: p.borderSubtle),
+              border: Border.all(
+                color: p.borderSubtle.withValues(alpha: p.isDark ? 0.62 : 0.85),
+              ),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(
-                    alpha: p.isDark ? 0.36 : 0.08,
+                    alpha: p.isDark ? 0.28 : 0.06,
                   ),
                   blurRadius: 18,
                   offset: const Offset(0, 6),
@@ -1278,7 +1235,7 @@ class _TalkScreenState extends State<TalkScreen> {
                       vertical: 8,
                     ),
                     child: Text(
-                      c.isDemoMode ? '打字开始文字演示…' : '点此打字开始…',
+                      c.isDemoMode ? '先发一句试试…' : '今天想聊点什么…',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -1303,15 +1260,8 @@ class _TalkScreenState extends State<TalkScreen> {
                         child: Container(
                           constraints: const BoxConstraints(minHeight: 44),
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 13,
+                            horizontal: 8,
                             vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: p.surface2,
-                            borderRadius: BorderRadius.circular(
-                              VelaRadius.pill,
-                            ),
-                            border: Border.all(color: p.borderSubtle),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -1347,7 +1297,7 @@ class _TalkScreenState extends State<TalkScreen> {
                       child: TactilePress(
                         key: const ValueKey<String>('talk_primary_cta'),
                         onTap: _handleSailTap,
-                        semanticLabel: c.isDemoMode ? '设置语音' : '开始说话',
+                        semanticLabel: c.isDemoMode ? '开启语音' : '开始说话',
                         excludeChildSemantics: true,
                         borderRadius: BorderRadius.circular(VelaRadius.pill),
                         child: Container(
@@ -1373,7 +1323,7 @@ class _TalkScreenState extends State<TalkScreen> {
                               const SizedBox(width: 7),
                               Flexible(
                                 child: Text(
-                                  c.isDemoMode ? '设置语音' : '开始说话',
+                                  c.isDemoMode ? '开启语音' : '开始说话',
                                   maxLines: 1,
                                   softWrap: false,
                                   overflow: TextOverflow.ellipsis,
@@ -1401,8 +1351,10 @@ class _TalkScreenState extends State<TalkScreen> {
       );
     }
 
-    // Only offer capture controls when this session can send audio.
+    // Active call dock: compact centered circular hang-up keeps focus on dialogue.
+    final hangUpBg = p.isDark ? const Color(0xFFA93525) : p.dangerFill;
     return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (!c.isDemoMode && !c.isTextInputMode) ...[
           _DockCircleButton(
@@ -1414,71 +1366,55 @@ class _TalkScreenState extends State<TalkScreen> {
             activeFill: p.vermilion,
             onPressed: c.toggleMute,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 24),
         ],
-        Expanded(
+        Tooltip(
+          message: '结束并复盘',
+          excludeFromSemantics: true,
           child: TactilePress(
+            key: const ValueKey<String>('talk_end_call_btn'),
             onTap: c.isFinalizingSession ? null : _handleEndSession,
-            semanticLabel: 'End & Reflect',
+            semanticLabel: '结束并复盘',
             excludeChildSemantics: true,
             borderRadius: BorderRadius.circular(VelaRadius.pill),
             child: Container(
-              height: 52,
-              padding: const EdgeInsets.symmetric(horizontal: 18),
+              width: 58,
+              height: 58,
               decoration: BoxDecoration(
-                color: p.vermilionSoft,
-                borderRadius: BorderRadius.circular(VelaRadius.pill),
-                border: Border.all(
-                  color: p.vermilion.withValues(alpha: 0.38),
-                  width: 1,
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (c.isFinalizingSession)
-                    SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(p.vermilion),
-                      ),
-                    )
-                  else
-                    Container(
-                      width: 9,
-                      height: 9,
-                      decoration: BoxDecoration(
-                        color: p.vermilion,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  const SizedBox(width: 9),
-                  Flexible(
-                    child: Text(
-                      '结束并复盘',
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: VelaFonts.sans,
-                        fontFamilyFallback: VelaFonts.cjkFallback,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
-                        color: p.vermilion,
-                      ),
-                    ),
+                color: hangUpBg,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: hangUpBg.withValues(alpha: p.isDark ? 0.34 : 0.24),
+                    blurRadius: 16,
+                    offset: const Offset(0, 5),
                   ),
                 ],
               ),
+              alignment: Alignment.center,
+              child: c.isFinalizingSession
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      ),
+                    )
+                  : const Icon(
+                      PhosphorIconsRegular.phoneDisconnect,
+                      size: 23,
+                      color: Colors.white,
+                    ),
             ),
           ),
         ),
         if (!c.isDemoMode) ...[
-          const SizedBox(width: 10),
+          const SizedBox(width: 24),
           _DockCircleButton(
-            icon: c.isTextInputMode ? PhosphorIconsRegular.microphone : PhosphorIconsRegular.keyboard,
+            icon: c.isTextInputMode
+                ? PhosphorIconsRegular.microphone
+                : PhosphorIconsRegular.keyboard,
             tooltip: c.isTextInputMode ? '切换到语音' : '切换到打字',
             active: c.isTextInputMode,
             activeFill: p.ctaBackground,
@@ -1525,13 +1461,15 @@ class _DockCircleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.vela;
-    final fill = active ? (activeFill ?? p.surface2) : p.surface1;
+    final fill = active
+        ? (activeFill ?? p.surface2)
+        : (p.isDark ? p.inkPrimary.withValues(alpha: 0.06) : p.surface1);
     final fg = active
         ? (activeForeground ?? Colors.white)
-        : p.inkSecondary;
+        : p.inkPrimary;
     final border = active
         ? (activeFill ?? p.borderHighlight)
-        : p.borderSubtle;
+        : p.borderSubtle.withValues(alpha: p.isDark ? 0.55 : 0.85);
 
     return Tooltip(
       message: tooltip,
@@ -1588,13 +1526,13 @@ class _InlineToolChip extends StatelessWidget {
     final p = context.vela;
     final bg = active
         ? p.ctaBackground
-        : (emphasized ? p.surface1 : p.surface2);
+        : (p.isDark ? p.inkPrimary.withValues(alpha: 0.04) : p.surface1);
     final fg = active
         ? p.ctaForeground
         : (emphasized ? p.inkPrimary : p.inkSecondary);
     final border = active
         ? p.ctaBackground
-        : (emphasized ? p.borderHighlight : p.borderSubtle);
+        : p.borderSubtle.withValues(alpha: p.isDark ? 0.65 : 0.9);
 
     return TactilePress(
       onTap: onTap,
@@ -2194,96 +2132,71 @@ enum _MicPrePromptDecision { allowMic, useText, cancel }
 class _DemoStarterTray extends StatelessWidget {
   const _DemoStarterTray({
     required this.onSelect,
-    required this.hasProcrastinateVocab,
   });
 
   final ValueChanged<String> onSelect;
-  final bool hasProcrastinateVocab;
+
+  static const List<String> _starters = <String>[
+    '我最近一直把写报告拖到最后',
+    'I kept procrastinating on my trip plan.',
+  ];
 
   @override
   Widget build(BuildContext context) {
     final p = context.vela;
-    final starters = <(String, String)>[
-      ('我最近一直把写报告拖到最后', '触发 put off'),
-      (
-        'I kept procrastinating on my trip plan.',
-        hasProcrastinateVocab ? '命中词单' : '自然接话',
-      ),
-    ];
     return Container(
       key: const ValueKey<String>('demo_guided_starter_tray'),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
       decoration: BoxDecoration(
-        color: p.surface1,
+        color: p.isDark ? p.surface1.withValues(alpha: 0.9) : p.surface1,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: p.borderSubtle),
+        border: Border.all(
+          color: p.borderSubtle.withValues(alpha: p.isDark ? 0.6 : 0.88),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            hasProcrastinateVocab
-                ? '文字演示 · 点一句体验「词单命中 + 复盘」闭环'
-                : '文字演示 · 点一句体验「接话 + 复盘」闭环',
-            style: VelaTheme.mono(
-              color: p.markerInk,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
+            '试着说一句，看看 Vela 怎么接话',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: p.inkSecondary,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
             ),
           ),
-          const SizedBox(height: 8),
-          for (var i = 0; i < starters.length; i++) ...[
+          const SizedBox(height: 9),
+          for (var i = 0; i < _starters.length; i++) ...[
             if (i > 0) const SizedBox(height: 6),
             TactilePress(
               key: ValueKey<String>('demo_guided_starter_$i'),
-              onTap: () => onSelect(starters[i].$1),
-              semanticLabel: '发送演示句：${starters[i].$1}',
+              onTap: () => onSelect(_starters[i]),
+              semanticLabel: '发送示例句：${_starters[i]}',
               borderRadius: BorderRadius.circular(12),
               child: Container(
                 constraints: const BoxConstraints(minHeight: 44),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 9,
+                  horizontal: 12,
+                  vertical: 10,
                 ),
+                alignment: Alignment.centerLeft,
                 decoration: BoxDecoration(
-                  color: p.surface2,
+                  color: p.isDark
+                      ? p.inkPrimary.withValues(alpha: 0.04)
+                      : p.surface2,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: p.borderSubtle),
+                  border: Border.all(
+                    color: p.borderSubtle.withValues(alpha: p.isDark ? 0.55 : 0.8),
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        starters[i].$1,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: p.inkPrimary,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: p.markerBg,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: p.markerBorder),
-                      ),
-                      child: Text(
-                        starters[i].$2,
-                        style: VelaTheme.mono(
-                          color: p.markerInk,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  _starters[i],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: p.inkPrimary,
+                    fontSize: 13.5,
+                  ),
                 ),
               ),
             ),
