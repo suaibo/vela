@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LaunchTheme" parent="VelaLaunchBase">
+        <item name="android:windowSplashScreenBackground">@color/vela_pine</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/vela_foreground</item>
+    </style>
+</resources>

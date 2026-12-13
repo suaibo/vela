@@ -176,3 +176,11 @@ Android 独立 profile 包在真机跳过引导，检查首页、记忆、词库
 启动时本地数据仍在读取、WebGL 未就绪、渲染失败或系统要求减少动态时，使用相同主题的真实场景首帧。固定两组星尘随机序列与初始时间，按相机纵向视野居中裁切，宽屏两侧淡出。收到 ready 后 220 ms 淡出静态层，前 650 ms 逐步恢复运动，未就绪时仍可点帆船。
 
 在仓库根目录运行 `node tool/export_stage.mjs` 可用本机 Chrome 离线重导两张 1080×496 PNG，也可传入 Chromium 路径。两轮输出哈希相同。已检查 390×248 深浅主题 Flutter 画面，运行 `node test/stage_visibility_test.mjs` 检查首帧、隐藏恢复和上下文丢失，`flutter test --no-pub` 167 通过、9 跳过，`flutter analyze --no-pub` 无问题。切换测试以替代控件模拟平台视图，手机冷启动与实际合成时序留待安装后验证。
+
+## 12 月 13 日 应用图标定稿
+
+选用 C 款，松绿底、薄荷绿和暖白双翼 V。iOS AppIcon 的 1024 像素版本是仓库内的平面母图。Android 依照[自适应图标规范](https://developer.android.com/develop/ui/views/launch/icon_design_adaptive)重绘双翼矢量前景，复用轮廓适配单色主题，旧系统保留五档位图。启动页、桌面侧栏和设置页统一标识，Web 与 Windows 同步更新。
+
+复跑 flutter test --no-pub 共 167 通过、9 跳过，flutter analyze --no-pub 无问题。flutter build apk --profile --no-pub --target-platform android-arm64 -t lib/main.dart 成功。apksigner verify 通过，aapt2 dump badging 和 dump xmltree 确认默认桌面图标与三层资源，APK 内有两张首帧。圆形、圆角和单色使用矢量路径模拟；iOS 19 项尺寸与不透明通道、Web 清单、Windows ICO 七档仅做资源级检查。
+
+部署暂停在本地 Profile 包构建完成。手机保留原版及数据。恢复时核对提交与包，推送 main 后再安装，按此前要求核对设备与包哈希后清除 Vela 应用数据，检查首次引导和冷启动衔接。

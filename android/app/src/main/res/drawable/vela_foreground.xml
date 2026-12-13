@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="2100" android:viewportHeight="2100">
+    <!-- C monogram. Keep both tips within the central 66dp safe circle. -->
+    <group android:translateX="423" android:translateY="423">
+        <path android:pathData="M147,398 C340,429 503,482 577,599 C446,770 529,866 608,1042 C440,836 360,534 147,398 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="250" android:startY="398" android:endX="597" android:endY="1034"
+                    android:startColor="#92EDBA" android:endColor="#54AC72"/>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M1122,236 C713,314 444,618 615,1057 C763,778 946,387 1122,236 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="1000" android:startY="240" android:endX="615" android:endY="1057"
+                    android:startColor="#FFF4DA" android:centerColor="#FBF1D8" android:endColor="#EFDCB2"/>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

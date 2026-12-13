@@ -7,6 +7,7 @@ import '../theme/vela_theme.dart';
 import '../widgets/active_context_sheet.dart';
 import '../widgets/specular_glass.dart';
 import '../widgets/tactile_button.dart';
+import '../widgets/vela_app_icon.dart';
 
 /// Page 4 — Craft Studio (V2 Opal Grouped Rows + Pi Voice Sheet).
 /// Clean vessel identity & physical material switch (白瓷 / 炭石),
@@ -379,20 +380,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            width: 52,
-                            height: 52,
-                            decoration: BoxDecoration(
-                              color: p.surface2,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: p.borderSubtle),
-                            ),
-                            child: CustomPaint(
-                              painter: _VesselTwinSailMonogramPainter(
-                                isDark: p.isDark,
-                              ),
-                            ),
-                          ),
+                          const VelaAppIcon(size: 52),
                           const SizedBox(width: 14),
                           Expanded(
                             child: Column(
@@ -1510,79 +1498,4 @@ class _PersonalServiceDialogState extends State<_PersonalServiceDialog> {
       ),
     ],
   );
-}
-
-/// Unified minimalist twin-sail monogram matching the prototype Studio vessel
-/// plate (`.vt-mark`) across both Porcelain Light and Obsidian Dark themes.
-class _VesselTwinSailMonogramPainter extends CustomPainter {
-  const _VesselTwinSailMonogramPainter({required this.isDark});
-
-  final bool isDark;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final sx = size.width / 64.0;
-    final sy = size.height / 64.0;
-    canvas.save();
-    canvas.scale(sx, sy);
-
-    final jib = Path()
-      ..moveTo(31.5, 16)
-      ..cubicTo(25.5, 25, 19.5, 34.5, 15, 43.5)
-      ..quadraticBezierTo(23, 41.5, 31.5, 43)
-      ..close();
-    final main = Path()
-      ..moveTo(33.5, 11)
-      ..cubicTo(41.5, 20.5, 47.5, 31.5, 49.5, 43.5)
-      ..quadraticBezierTo(41, 41.2, 33.5, 43)
-      ..close();
-
-    canvas.drawPath(
-      jib,
-      Paint()
-        ..color = isDark ? const Color(0xFF68A798) : const Color(0xFF9AC8BA),
-    );
-    canvas.drawPath(
-      main,
-      Paint()
-        ..color = isDark ? const Color(0xFFD6CBB5) : const Color(0xFFE7E2D6),
-    );
-
-    canvas.drawLine(
-      const Offset(32.5, 10),
-      const Offset(32.5, 44.5),
-      Paint()
-        ..color = isDark ? const Color(0xFF9AA5A0) : const Color(0xFF8C8B84)
-        ..strokeWidth = 1.1
-        ..strokeCap = StrokeCap.round,
-    );
-
-    final keel = Path()
-      ..moveTo(13, 46.2)
-      ..quadraticBezierTo(32, 48.2, 51, 46.2);
-    canvas.drawPath(
-      keel,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..color = isDark ? const Color(0xFFD0CFC7) : const Color(0xFF2B2B28)
-        ..strokeWidth = 1.5
-        ..strokeCap = StrokeCap.round,
-    );
-
-    canvas.drawLine(
-      const Offset(10, 49.5),
-      const Offset(54, 49.5),
-      Paint()
-        ..color = (isDark ? const Color(0xFF7BC4AA) : const Color(0xFF5D9285))
-            .withValues(alpha: 0.55)
-        ..strokeWidth = 0.9
-        ..strokeCap = StrokeCap.round,
-    );
-
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _VesselTwinSailMonogramPainter oldDelegate) =>
-      oldDelegate.isDark != isDark;
 }

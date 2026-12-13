@@ -42,6 +42,7 @@ flutter:
 
   assets:
     - assets/animations/
+    - assets/brand/
     - assets/stage/
     - assets/stage/vendor/
 

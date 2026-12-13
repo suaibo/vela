@@ -10,6 +10,7 @@ import 'package:vela/services/demo_companion_engine.dart';
 import 'package:vela/state/vela_controller.dart';
 import 'package:vela/theme/vela_theme.dart';
 import 'package:vela/widgets/liquid_streaming_text.dart';
+import 'package:vela/widgets/vela_app_icon.dart';
 
 void main() {
   VelaController buildTestController() {
@@ -191,6 +192,7 @@ void main() {
         await pumpFrames(tester, count: 4);
         expect(find.text('白瓷'), findsOneWidget);
         expect(find.text('炭石'), findsOneWidget);
+        expect(find.byType(VelaAppIcon), findsOneWidget);
         expectNoException(tester);
 
         await tester.tap(find.byKey(const ValueKey<String>('theme_btn_light')));
@@ -288,6 +290,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey<String>('nav_tab_studio')));
         await pumpFrames(tester, count: 5);
         expect(find.text('对话偏好'), findsOneWidget);
+        expect(find.byType(VelaAppIcon), findsNWidgets(2));
         expect(find.byKey(const ValueKey<String>('studio_row_prompt')), findsNothing);
         await tester.ensureVisible(
           find.byKey(const ValueKey<String>('studio_row_advanced')),

@@ -7,6 +7,7 @@ import '../theme/vela_theme.dart';
 import '../widgets/memory_pulse_toast.dart';
 import '../widgets/specular_glass.dart';
 import '../widgets/tactile_button.dart';
+import '../widgets/vela_app_icon.dart';
 import '../widgets/vela_onboarding_sheet.dart';
 import 'memory_screen.dart';
 import 'settings_screen.dart';
@@ -419,22 +420,12 @@ class _DesktopEditorialSidebar extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // Minimalist Sailboat + Vermilion Dot Architectural Wordmark
+                            // Vela wordmark
                             Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 6),
                               child: Row(
                                 children: [
-                                  SizedBox(
-                                    width: 30,
-                                    height: 30,
-                                    child: CustomPaint(
-                                      painter: _VelaSailEmblemPainter(
-                                        ink: p.inkPrimary,
-                                        seaGlass: p.markerInk,
-                                        vermilion: p.vermilion,
-                                      ),
-                                    ),
-                                  ),
+                                  const VelaAppIcon(size: 30),
                                   const SizedBox(width: 11),
                                   Expanded(
                                     child: Text(
@@ -711,63 +702,4 @@ class _DesktopEditorialSidebar extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Minimal architectural sailboat + vermilion anchor emblem for Vela sidebar.
-class _VelaSailEmblemPainter extends CustomPainter {
-  const _VelaSailEmblemPainter({
-    required this.ink,
-    required this.seaGlass,
-    required this.vermilion,
-  });
-
-  final Color ink;
-  final Color seaGlass;
-  final Color vermilion;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-
-    // Mainsail silhouette
-    final mainSail = Path()
-      ..moveTo(w * 0.50, h * 0.14)
-      ..quadraticBezierTo(w * 0.22, h * 0.44, w * 0.18, h * 0.72)
-      ..lineTo(w * 0.48, h * 0.72)
-      ..close();
-    canvas.drawPath(mainSail, Paint()..color = ink);
-
-    // Sea-glass jib sail
-    final jibSail = Path()
-      ..moveTo(w * 0.55, h * 0.28)
-      ..quadraticBezierTo(w * 0.76, h * 0.50, w * 0.80, h * 0.72)
-      ..lineTo(w * 0.55, h * 0.72)
-      ..close();
-    canvas.drawPath(
-      jibSail,
-      Paint()..color = seaGlass.withValues(alpha: 0.75),
-    );
-
-    // Hull crescent
-    final hull = Path()
-      ..moveTo(w * 0.14, h * 0.78)
-      ..lineTo(w * 0.84, h * 0.78)
-      ..quadraticBezierTo(w * 0.72, h * 0.90, w * 0.28, h * 0.90)
-      ..close();
-    canvas.drawPath(hull, Paint()..color = ink);
-
-    // Signature vermilion dot
-    canvas.drawCircle(
-      Offset(w * 0.76, h * 0.22),
-      w * 0.085,
-      Paint()..color = vermilion,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _VelaSailEmblemPainter oldDelegate) =>
-      oldDelegate.ink != ink ||
-      oldDelegate.seaGlass != seaGlass ||
-      oldDelegate.vermilion != vermilion;
 }
