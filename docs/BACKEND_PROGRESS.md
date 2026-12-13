@@ -2,17 +2,22 @@
 
 ## 生产验收边界
 
-**2026-12-11 · 本地 main 已合入联调分支 `9e0071b`。** Android 已完成独立测试包的界面与性能抽查。未进行真实一小时通话，尚未签收生产。服务器选型和启停排除在本次任务之外。
+**2026-12-13 · 已在独立 worktree 分支 `feat/real-gemini-acceptance` 完成真实 Gemini 四阶段核心验收与优化，进入可日常试用候选阶段。** 未实跑约 1 小时连续多轮换真人长聊，尚未签收正式生产；服务器选型和启停排除在本次任务之外。
 
 | 当前证据 | 解释和限制 |
 | --- | --- |
-| Flutter 静态分析、舞台脚本通过，常规 144 通过、9 跳过。 | 模拟音频测通知次数，[Flutter profile](https://docs.flutter.dev/perf/ui-performance) 真机重复切页已改善，首次记忆页绘制仍慢。 |
-| `python -B backend/eval/client_smoke.py` 单启临时服务，Flutter → HTTP → PostgreSQL 14/14。 | 已验证跨场、未确认更名、回执丢失后核对。两台设备交叉操作仍待验。 |
-| 学习档案、词单排序独立实测，相邻回归 13 组。自然带词三版均淘汰。 | 生成、用户归属和持久化分别计分。提示词未改。 |
-| 一小时模拟时钟、12 次换线，文本长聊另测。 | 未测真实语音识别、耗电、模型续接、词汇自然度或网络。Windows 延迟和语音识别问题按要求暂缓。 |
-| `flutter build apk --release --no-pub` 成功，59,081,437 字节。SHA-256 为 `65a384e60387a70ba7b177f3cfe5c7325f4e78417467d09cdb03da51ec9f0895`。 | `apksigner verify --print-certs` 返回 1，缺少 META-INF/MANIFEST.MF。未配置正式签名，未安装。Windows 发布工具链及异盘恢复待验证。 |
+| Flutter 静态分析 0 问题、舞台脚本通过，常规 163 通过、9 跳过、0 失败。 | 真机（V2307A）原生 `AudioTrack` 流式播音已消除 24 kHz 分片卡顿（0 次段间断音），首开记忆页仍偏慢。 |
+| `client_smoke.py` 14/14、`cross_device_progress.py` / `fact_management.py` / `write_recovery.py` 全通过；**V2307A 真机 + PC HTTP 共用临时个人服务** 闭环通过。 | 已验证真实写入、冷重启读回、跨端改写、`412` 冲突与撤回；原生 Windows 桌面客户端仍缺 VS C++ 工具链。 |
+| 真实 Gemini 九大核心对话场景（含 3 次重复对比）、240 轮密集全词表保存、Live 协议 `realtimeInput.audio` 与繁简归一化均已实测通过。 | 中文人物更正的 Live 自主调工具率仍约 1/3（未确认前数据库 3/3 严守不误改）；REST 偶发云端 503 无自动重试。 |
+| **17.26 分钟真实 Gemini Live 会话** 实测收到真实 `GoAway`（`+541.1s`）并在 1.1 s 内无缝续接，轮换后准确回忆开场人物与宠物。 | 该次测试在 17.26 分钟末段因宿主机重启中断于最终落盘前；完整 1 小时连续多轮换真实语音与耗电尚未实测。 |
+| `flutter build apk --release --no-pub` 与独立 profile 包均可构建；测试后已卸载临时包 `com.vela.speak.vela.eval1213`，日用包 `com.vela.speak.vela` 保持未动。 | 正式发布签名、Windows 发布工具链、异盘恢复及本人开口实测（口音/外放回声）仍待确认。 |
 
 ### 本轮修改与复跑
+
+**12 月 13 日 · 第四阶段 15 分钟以上真实 Live 连接轮换、Android 跨端个人服务与 Windows HTTP 集成验收**　在完成前三阶段修复（代码 `1032698`，全量本地套件 `flutter analyze --no-pub` 0 问题、`node test/stage_visibility_test.mjs` 通过、`flutter test --no-pub -j 1` 163 通过 / 9 跳过 / 0 失败）后，完成第四阶段真实长会话与跨端集成验证：
+- **17.26 分钟真实 Gemini Live 连接轮换**：使用默认 `gemini-2.5-flash-native-audio-preview-12-2025` 开启上下文压缩与会话恢复，并以 16 kHz PCM 音频帧保持活跃会话，完整推进 13 轮（`@0.23m` 至 `@17.26m`，0 报错、26 次 `resumptionUpdate`）。在 **`+541.1 s`（约 9 分 01 秒）** 实测收到 Google 服务端下发的真实 `GoAway`（`timeLeft=50s`），客户端按协议无缝发起第 1 次会话续接并于 **`+542.2 s`（耗时 1.1 s）** 收到 `setupComplete #2` 恢复就绪。轮换后第 10 轮（`@15.43m`）回问开场第 0 轮的邻居信息，模型直接准确答出 `"Yes, Clara moved to Ghent, and her grey rabbit is named Mochi."`，验证跨连接轮换上下文完整保持。首音频耗时方面，除第 3 轮偶发 1 次 27.86 s 云端抖动外，轮换前中位数 5,984 ms（3.78–7.26 s），轮换后 7 轮稳定在 3,118–5,681 ms（中位数 5,302 ms），无明显延迟恶化，且对话自然带出 `procrastinate`、`articulate` 并遵守每轮单问。局限：该次测试在第 12 轮后因宿主机/服务重启中断于最终 `endSession()` 落盘前（会后保存另由 Android 真机端到端与 240 轮密集长聊分别实证）；完整约 1 小时连续多轮换真实语音与手机耗电尚未实跑，明确保留为可选后续项。
+- **Android 真机 + 同临时个人服务跨端闭环**：在 V2307A 独立测试包 `com.vela.speak.vela.eval1213` 经 `adb reverse` 直连本机隔离个人服务（PostgreSQL + 本地 Qwen 1.5B + 真实 Gemini 2.5 Flash）完成两阶段实测：（A）Android 端写入个人事实 `user/speaking_goal = 每天用英语聊通勤见闻`，并发起真实 Gemini 对话（提及 `Marta` 住 `Lund`），挂断同时落盘本机 `SQLite (vela_memory.db)` 与云端个人服务（`episodeTurnCount=1`、`episodeMemoriesCount=1`）；（B）PC 端通过 HTTP 立即读到该通记录与事实，并通过 `POST /v1/recall` 准确查得 `Marta → Lund`，随后 PC 端改写目标为 `准备下个月英文项目汇报`；（C）对 Android 执行 `am force-stop` 冷重启后，本机 SQLite 与云端通话记录均正确读回；Android 持旧 `ETag` 写入触发 `412` 版本冲突保护，刷新后读到 PC 新值；再由 Android 撤回该事实（`value: null`），PC 端核验活跃列表不再包含该目标且 `POST /v1/recall` 返回 `unknown`。验收后已卸载临时包 `com.vela.speak.vela.eval1213` 并删除临时构建目录，复核日用包 `com.vela.speak.vela`（首次安装时间 `2026-12-10 15:48:15`）完好未动。
+- **Windows 侧 HTTP 集成验证**：本机缺少 Visual Studio C++ 桌面工具链（`vswhere.exe` 不存在），原生 Windows 桌面端构建与录音验收继续保留；在当前最新代码 `1032698` 上独立复跑完成全套 HTTP 集成套件：`.bench-env/Scripts/python.exe -B backend/eval/cross_device_progress.py`、`fact_management.py`、`write_recovery.py` 全通过，`.bench-env/Scripts/python.exe -B backend/eval/client_smoke.py` 14/14 全通过（`Stale reply teaching records: 0`）。
 
 **12 月 13 日 · 第三阶段 Android 真机语音基线实测与原生 `AudioTrack` 流式播音优化**　在 V2307A（Android 16，1260×2800，高通音频 HAL 48 kHz）上安装独立测试包 `com.vela.speak.vela.eval1213`（标签 `Vela Eval`，未触碰日用包 `com.vela.speak.vela`），结合真实麦克风、真实扬声器、真实 `gemini-2.5-flash-native-audio-preview-12-2025` 与 3 段 16 kHz 合成语音完成全链路延迟与稳定性测量。**基线实测（原 `IoAudioPcmPlayer` / `audioplayers` WAV 分片播放）**：点击到可说话 1,049 ms（`setupComplete` 1,049 ms、麦克风启动 923 ms），2 秒真实麦克风采集 22 片 / 56,320 字节（RMS 峰值 0.7061）；用户说完到首个音频包 2,160 ms（首条字幕提前 554 ms 于 1,606 ms 到达）；首包到实际开播 84–128 ms；但连续播报暴露严重分片卡顿与积压——Turn 1（6,240 ms 音频）拆为 8 段 WAV，产生 7 次 39–86 ms（均值 62.0 ms）段间断音与 +364 ms 播放积压；Turn 2（9,000 ms 音频）产生 24 次 43–81 ms（均值 58.8 ms）段间断音（累计约 1.41 秒卡顿）且 2 段未完成。依据 [Android AudioTrack](https://developer.android.com/reference/android/media/AudioTrack) 与 [Flutter MethodChannel](https://docs.flutter.dev/platform-integration/platform-channels)，在 `MainActivity.kt` 新增零新增第三方依赖的原生 `AudioTrack`（`MODE_STREAM`，24 kHz 单声道 PCM16，`USAGE_MEDIA` + `CONTENT_TYPE_SPEECH`，独立高优先级写线程与约 400 ms 环形缓冲），在 `lib/services/audio_player_io.dart` 新增 `AndroidStreamPcmPlayer`（桌面/无插件测试自动回退 `IoAudioPcmPlayer`）。**同机同样例复测（原生 `AudioTrack`）**：Turn 1（8,520 ms 音频，190 次入队）实现 `writtenMs = playedMs = 8,520 ms`、`queuedBytes = 0`、段间断音 7–24 次 → 0 次（均值 62.0/58.8 ms → 0.0 ms）、首包到开播 128 ms → 84 ms、冷启动欠载仅 1 次；打断 1,520 ms 收到 `interrupted`，原生 `pause()+flush()` 停播耗时 0 ms；静音（0 片泄漏）、切文字停麦收回复再切回开麦、按 Home 退后台 3 秒返回（通话/Live/麦克风均保持存活）、挂断停麦写 SQLite 与重拨（1,435 ms 就绪，自动解除静音）全部通过。另观察到中文长句中间停顿较长时，服务端默认 VAD 可能提前截断断句（Turn 2 在句中逗号处触发）。复跑 `flutter analyze --no-pub` 0 问题、`flutter test --no-pub -j 1 test/core_services_test.dart` 37 通过、7 跳过。局限：本轮使用合成语音完成自动化测量，真实人声口音、外放近场回声抑制与不同噪声环境仍须用户本人开口验证。
 
@@ -878,12 +883,9 @@ Live 尚未就绪时，在第一通等待文字回复期间挂断。第二通得
 
 ## 待本人决定或参与
 
-- 实际 Gemini 短通话可直接沿用已冻结的用词场景。重点听目标词是否自然融入、换话题后是否停止带词，以及中文问多义词时能否用中文给出当前语境义。真实通话的理想用词频率留给本人使用后判断。当前上限为每场三个候选，允许整场不使用。[提示词实测](#vela-的对话系统提示)
-
-- 是否希望系统自动长期保存开放生活话题，例如器材偏好、工作事件和社交习惯，留待本人决定。当前能明确验证的是这类覆盖有限。公开英文小样本的 12 道可答题均没有取回所需证据，2 道应答未知的题均正确拒答。送入全部 25 个证据会话后写出 0 条事实。原始合成对话只在评测期间处理，仓库保留匿名题号和计数。[LongMemEval 来源检查](MEMORY_CONTEXT.md#longmemeval-公开小样本的首次来源检查)
-- 纠错时机已经可以跨会话存取和查回本人原先的偏好。设备设置仍独立控制当前提示词。本人在另一端说出的长期偏好与本机手选的纠错模式冲突时，哪一方优先，留待产品与前端确定。[存取验收](MEMORY_CONTEXT.md#谁要求在什么时候纠错)
-
-- 润色卡含本人原话，当前仅本机保存。是否同步收藏的单卡、Android 数据是否允许云备份及换机迁移，分别待本人决定。[联调清单](BACKEND_FOLLOWUPS_FROM_FRONTEND.md)
-- 首次真实短测先核对项目额度、模型与费用，再验证“说错名字”是否先追问，未确认挂断时不得更改两人事实。短测通过后再安排约一小时。仅记模型、调用结果、计数与结论。[免费层核对](BACKEND_PLAN.md#进度和验收)
-- 已验证无需本人开麦的短测输入。Windows 脚本从原有冻结样例读取模糊更名句，用系统自带的英语或普通话音色在内存中合成。运行 `powershell.exe -NoProfile -File backend/eval/long/synthesize_cue.ps1 -Language zh` 输出音频规格；改用 `en` 可复测英文，加 `-Raw` 可向调用进程提供二进制 PCM。实测“刚才那个名字说错了。”为 91,200 字节、2.85 秒，“I got one of those names wrong.” 为 80,320 字节、2.51 秒。已独立检查二进制管道，两段均为非静音 16 kHz 单声道 PCM16，符合应用的发送格式。真实项目额度、模型主动调用、真人网络和长通话仍待验收。[复跑脚本](../backend/eval/long/synthesize_cue.ps1) · [微软合成流](https://learn.microsoft.com/en-us/dotnet/api/system.speech.synthesis.speechsynthesizer.setoutputtoaudiostream) · [语音引擎选择](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ms722624(v=vs.85)) · [应用发送格式](../lib/services/gemini_live_service.dart)
-- 安卓本地录音的 M4A 格式已记录在后端约定，手机端实现与回放验收属于客户端工作。服务端不接收录音。
+- **必须由本人开口参与的真机验证**：本轮已完成基于合成语音的端到端延迟、原生 `AudioTrack` 无卡顿播音、打断、静音、切文字、退后台返回、重拨与 17 分钟连接轮换实测；但**真人自然口音/语速识别、中文长句停顿断句体感、扬声器外放近场回声抑制（AEC）与不同噪声环境**必须由本人实际开口验收。
+- **约一小时连续真实通话耐力**：当前已完成 17.26 分钟真实连接轮换与 240 轮密集长聊落盘验证，但尚未在免费层 1M TPM 额度下实跑约 60 分钟连续多轮换真实语音及手机耗电/发热测试。
+- **日用包升级与正式签名**：独立测试包 `com.vela.speak.vela.eval1213` 已清理，手机日用包 `com.vela.speak.vela` 仍保持 12 月 11 日版本。是否用当前含原生 `AudioTrack` 与真实 Live 修复的候选版升级日用包，以及是否配置正式发布签名，留待本人决定。
+- **Windows 原生桌面端验收**：本机尚未安装含 C++ 桌面组件的 Visual Studio 工具链，已完成 Windows 侧 HTTP 集成验收；原生 `.exe` 构建、Windows 麦克风采集与播音延迟排查留待工具链就绪后推进。
+- **真实对话用词频率与开放话题记忆边界**：默认 3 词/场且允许整场不用已在真实模型上表现自然（实测会顺势带出且换话题即停）；是否希望系统自动长期保存开放生活话题（LongMemEval 公开英文小样本 12 道可答题均未取回证据，2 道未知题正确拒答）、跨设备纠错偏好与本机手选冲突的优先级、润色卡是否跨端同步及 Android 云备份策略，仍留待本人决定。[联调清单](BACKEND_FOLLOWUPS_FROM_FRONTEND.md) · [LongMemEval 来源检查](MEMORY_CONTEXT.md#longmemeval-公开小样本的首次来源检查)
+- **已知可继续优化的云端与协议边界**：（1）默认 `gemini-2.5-flash` REST 接口偶发云端 503 抖动，目前无自动重试；（2）中文人物更正时 `gemini-2.5-flash-native-audio-preview-12-2025` 自主触发 `clarify_memory_name` 稳定性约 1/3（未确认前数据库仍 3/3 严守不误改）；（3）中文长句句中停顿较长时，Live 服务端默认 VAD 可能提前截断；（4）安卓本地可选 M4A 录音功能属于独立客户端待实现项，服务端不接收录音。
