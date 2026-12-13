@@ -37,6 +37,8 @@ void main() {
     final failures = <String>[];
     for (final (turn, expected) in [
       ('往后拖，用英语怎么说？', true),
+      ('往後拖，用英語怎麼說？', true),
+      ('往 後 拖，用 英 語 怎 麼 說？', true),
       ('“往后拖”英文怎么说？', true),
       ('开，用英文怎么接？', true),
       ("What's the English for 接？", true),

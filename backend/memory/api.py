@@ -28,6 +28,7 @@ from .vocab import router as vocab_router
 from .retrieval import hybrid
 from .preview import residence_preview
 from .readiness import dependencies
+from .text_norm import normalize_zh
 
 
 def owner(authorization: Annotated[str, Header()] = ""):
@@ -200,6 +201,7 @@ def recall(body: Recall):
 
 
 def recall_at(db, question, at):
+    question = normalize_zh(question)
     usage = usage_example(db, question, at)
     if usage is not None:
         return usage

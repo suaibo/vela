@@ -5,6 +5,7 @@ import re
 from .corrections import distinct_names, resolve_correction, reassign_residence, ZH_NAME
 from .extraction import extract_updates
 from .postgres import fact_key
+from .text_norm import normalize_zh
 
 
 CUE = re.compile(r"(?:(?:不好意思[,， ]*)?(?:我)?(?:刚才|之前|前面)?(?:说的)?(?:那个|一个|有个)?"
@@ -26,17 +27,17 @@ SPOKEN_PAIR = re.compile(r"(?:(?:did|do) you mean\s+(.+?)\s*,?\s+or\s+(.+?)|"
 
 
 def clean(text):
-    return text.strip().rstrip("。.!！ ").strip()
+    return normalize_zh(text).strip().rstrip("。.!！ ").strip()
 
 
 def signature(text):
-    return re.sub(r"[\W_]+", "", text.casefold())
+    return re.sub(r"[\W_]+", "", normalize_zh(text).casefold())
 
 
 def spoken_pair(text, candidates):
     if len(candidates) != 2:
         return []
-    match = SPOKEN_PAIR.fullmatch(text.strip().rstrip("?？。.!！").strip())
+    match = SPOKEN_PAIR.fullmatch(normalize_zh(text).strip().rstrip("?？。.!！").strip())
     if not match:
         return []
     first, second = [s.strip().casefold() for s in match.groups() if s is not None]
@@ -52,7 +53,7 @@ def asks_selected_name(text, selected):
     return re.fullmatch(
         rf"what(?: is|['’]s) (?:{who}['’]s {correct}|the {correct} for {who})|"
         rf"(?:那\s*)?{who}\s*(?:的正确名字是什么|应该叫什么(?:名字)?)",
-        text.strip().rstrip("?？。.!！").strip(), re.I,
+        normalize_zh(text).strip().rstrip("?？。.!！").strip(), re.I,
     ) is not None
 
 
@@ -226,10 +227,11 @@ def review(turns, *, known_person=None, stored_city=None):
             result.needs_stored_city = True
             return None
 
-        updates = resolve_correction(t.text, current_city, lambda c: mentions.get(c.casefold(), set()),
+        normalized_text = normalize_zh(t.text)
+        updates = resolve_correction(normalized_text, current_city, lambda c: mentions.get(c.casefold(), set()),
                                      inline_latest=inline_city)
         if updates is None:
-            updates = extract_updates([{"role":"user","text":t.text}], t.at.date().isoformat(),
+            updates = extract_updates([{"role":"user","text":normalized_text}], t.at.date().isoformat(),
                                       lambda *_: {"events":[]})
         for who, field_name, value in updates:
             if field_name == "practice_partner" and who == "user":

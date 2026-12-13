@@ -5,6 +5,7 @@ from .inference import complete_text
 from .limits import IncompleteModelOutput
 from .vocab_practice import outside_quotes, REPORTED
 from .vocab_matching import offered_term
+from .text_norm import normalize_zh
 
 REQUEST = re.compile(
     r"借(?:我)?半句|(?:用)?(?:英语|英文)(?:里|中)?(?:怎么说|怎么接)|怎么(?:用英语说|用英文说)"
@@ -28,7 +29,7 @@ REPORT_END = re.compile(r"(?:\b(?:said|says|wrote|replied|texted)|[他她]说|�
 
 
 def direct_request(text):
-    text = text.replace("...", "…")
+    text = normalize_zh(text).replace("...", "…")
     visible = outside_quotes(text).replace("’", "'")
     # A quoted or reported cancellation belongs to the other speaker.
     cut = 0
