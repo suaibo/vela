@@ -86,7 +86,7 @@ void main() {
         await tester.pumpWidget(VelaApp(controller: controller));
         await pumpFrames(tester, count: 6);
         expectNoException(tester);
-        expect(find.text('设置语音'), findsOneWidget);
+        expect(find.text('开启语音'), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('talk_keyboard_toggle')));
         await pumpFrames(tester);
 
@@ -143,8 +143,9 @@ void main() {
         expect(toastRect.top, greaterThanOrEqualTo(64.0));
 
         // 2. End session -> opens Session Reflection Sheet cleanly
-        await tester.ensureVisible(find.text('结束并复盘'));
-        await tester.tap(find.text('结束并复盘'));
+        final endBtn = find.byKey(const ValueKey<String>('talk_end_call_btn'));
+        await tester.ensureVisible(endBtn);
+        await tester.tap(endBtn);
         await pumpFrames(tester, count: 6);
         expectNoException(tester);
         expect(find.text('通话回顾'), findsOneWidget);

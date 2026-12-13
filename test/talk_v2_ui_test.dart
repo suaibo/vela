@@ -131,7 +131,7 @@ void main() {
     await pumpFrames(tester);
     expect(find.byKey(const ValueKey('fullscreen_transcript')), findsOneWidget);
     expect(input.hitTestable(), findsOneWidget);
-    expect(find.text('结束并复盘').hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('talk_end_call_btn')).hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tap(expand);
     tester.view.resetViewInsets();
@@ -140,7 +140,7 @@ void main() {
     expect(controller.isSessionActive, isTrue);
     await tester.tap(expand);
     await pumpFrames(tester);
-    await tester.tap(find.text('结束并复盘'));
+    await tester.tap(find.byKey(const ValueKey<String>('talk_end_call_btn')));
     await pumpFrames(tester);
     expect(controller.isSessionActive, isFalse);
     expect(find.byKey(const ValueKey('fullscreen_transcript')), findsNothing);
@@ -174,9 +174,10 @@ void main() {
         expect(find.text('文字演示'), findsNothing);
         expect(find.text('今日词单'), findsOneWidget);
         expect(find.byKey(const ValueKey('talk_identity_pill')), findsOneWidget);
-        expect(find.text('语音未配置'), findsOneWidget);
+        expect(find.text('随时可以开始一段轻松的英语聊天'), findsOneWidget);
+        expect(find.text('语音未配置'), findsNothing);
         expect(find.byKey(const ValueKey('talk_keyboard_toggle')), findsOneWidget);
-        expect(find.text('设置语音'), findsOneWidget);
+        expect(find.text('开启语音'), findsOneWidget);
         for (final label in ['考后复盘', '日常吐槽', '练今日词', '用掉今日词', '随便聊聊', '海外搭话', 'How did your exam go?']) {
           expect(find.text(label), findsNothing);
         }
@@ -258,7 +259,10 @@ void main() {
         expect(find.byKey(const ValueKey('fullscreen_transcript')), findsOneWidget);
         expect(stageFinder, findsNothing);
         expect(find.text('I postponed my trip until Friday.'), findsOneWidget);
-        expect(find.text('结束并复盘').hitTestable(), findsOneWidget);
+        final endBtn = find.byKey(const ValueKey<String>('talk_end_call_btn'));
+        expect(endBtn.hitTestable(), findsOneWidget);
+        expect(tester.getRect(endBtn).width, greaterThanOrEqualTo(44.0));
+        expect(tester.getRect(endBtn).height, greaterThanOrEqualTo(44.0));
         expect(find.byKey(const ValueKey('talk_composer_field')), findsOneWidget);
         await tester.binding.handlePopRoute();
         await pumpFrames(tester);
@@ -271,8 +275,8 @@ void main() {
         expect(controller.currentTranscript.first.text, 'I postponed my trip until Friday.');
         expect(controller.currentTranscript.last.text, isNot(contains('exam')));
 
-        await tester.ensureVisible(find.text('结束并复盘'));
-        await tester.tap(find.text('结束并复盘'));
+        await tester.ensureVisible(endBtn);
+        await tester.tap(endBtn);
         await pumpFrames(tester, count: 6);
         await tester.ensureVisible(find.text('完成'));
         await tester.tap(find.text('完成'));
@@ -465,7 +469,9 @@ void main() {
         );
         await pumpFrames(tester, count: 5);
         expect(tester.takeException(), isNull);
-        expect(find.text('Gemini Live'), findsOneWidget);
+        expect(find.text('Gemini Live'), findsNothing);
+        expect(find.text('开始说话'), findsOneWidget);
+        expect(find.byKey(const ValueKey<String>('talk_voice_status_pill')), findsNothing);
         expect(
           tester.getRect(find.byKey(const ValueKey<String>('talk_words'))).width,
           greaterThanOrEqualTo(110.0),
