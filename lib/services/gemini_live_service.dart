@@ -737,12 +737,10 @@ class GeminiLiveService {
     }
     final frame = <String, dynamic>{
       'realtimeInput': <String, dynamic>{
-        'mediaChunks': <Map<String, dynamic>>[
-          <String, dynamic>{
-            'mimeType': 'audio/pcm;rate=16000',
-            'data': base64Encode(pcm16k),
-          },
-        ],
+        'audio': <String, dynamic>{
+          'mimeType': 'audio/pcm;rate=16000',
+          'data': base64Encode(pcm16k),
+        },
       },
     };
     try {

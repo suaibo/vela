@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vela/models/vela_models.dart';
@@ -201,5 +202,43 @@ void main() {
         .firstWhere((e) => e is GeminiLiveSetupCompleteEvent)
         .timeout(const Duration(seconds: 4));
     expect(connections, 2);
+  });
+
+  test('sendAudioChunk emits realtimeInput.audio payload compatible with 2.5/3.x/4 Live', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final service = GeminiLiveService(maxReconnectAttempts: 0);
+    final received = Completer<Map<String, dynamic>>();
+    server.listen((request) async {
+      final socket = await WebSocketTransformer.upgrade(request);
+      socket.listen((raw) {
+        final frame = jsonDecode(raw as String) as Map<String, dynamic>;
+        if (frame.containsKey('setup')) {
+          socket.add('{"setupComplete":{}}');
+        } else if (frame.containsKey('realtimeInput') && !received.isCompleted) {
+          received.complete(frame);
+        }
+      });
+    });
+    addTearDown(() async {
+      await service.dispose();
+      await server.close(force: true);
+    });
+    await service.connect(
+      settings: AppSettings(
+        apiKey: 'local-test',
+        customHost: '127.0.0.1:${server.port}',
+        useTls: false,
+      ),
+      systemInstruction: 'Test',
+    );
+    await service.events
+        .firstWhere((e) => e is GeminiLiveSetupCompleteEvent)
+        .timeout(const Duration(seconds: 3));
+    service.sendAudioChunk(Uint8List.fromList([1, 2, 3, 4]));
+    final frame = await received.future.timeout(const Duration(seconds: 3));
+    final audio = frame['realtimeInput']['audio'] as Map<String, dynamic>;
+    expect(audio['mimeType'], 'audio/pcm;rate=16000');
+    expect(base64Decode(audio['data'] as String), [1, 2, 3, 4]);
+    expect(frame['realtimeInput'].containsKey('mediaChunks'), isFalse);
   });
 }

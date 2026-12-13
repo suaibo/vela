@@ -199,7 +199,11 @@ Future<HttpServer> replayPeer(
       } else if (frame.containsKey('clientContent')) {
         answer('Tell me more.');
       } else if (frame.containsKey('realtimeInput')) {
-        for (final chunk in frame['realtimeInput']['mediaChunks']) {
+        final input = frame['realtimeInput'] as Map;
+        final chunks = input['audio'] != null
+            ? [input['audio']]
+            : (input['mediaChunks'] as List? ?? const []);
+        for (final chunk in chunks) {
           if (chunk['mimeType'] != 'audio/pcm;rate=16000') {
             throw StateError('Unexpected cue format');
           }
