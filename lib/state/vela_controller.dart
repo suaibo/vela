@@ -548,7 +548,7 @@ class VelaController extends ChangeNotifier {
   }
 
   Future<String?> _clarifyVoiceTurn() async {
-    const captionWait = Duration(milliseconds: 800);
+    const captionWait = Duration(milliseconds: 1800);
     final turn = _voiceTurn;
     final elapsed = Stopwatch()..start();
     while (_isSessionActive && !_isDisposed && _closingSession == null && _voiceTurn == turn) {
@@ -577,33 +577,51 @@ class VelaController extends ChangeNotifier {
 
   Future<Map<String, dynamic>> _wordingForVoiceTurn() async {
     const unavailable = {'status': 'unavailable'};
+    const captionWait = Duration(milliseconds: 1600);
+    const streamSettle = Duration(milliseconds: 220);
     final turn = _voiceTurn;
     final elapsed = Stopwatch()..start();
     bool isCurrent() => _isSessionActive && !_isDisposed && _closingSession == null && _voiceTurn == turn;
-    while (isCurrent()) {
-      final index = _voiceInputIndex;
-      if (index != null) {
-        final input = _currentTranscript[index];
-        if (!input.isStreaming && input.isUser && !_interruptedTurnIds.contains(input.id)) {
-          final previous = _previousVoiceInputIndex;
-          String? context;
-          if (previous != null && previous < index && PromptBuilder.isWordingRequest(input.text)) {
-            final last = _currentTranscript[previous];
-            if (last.isUser && !last.isStreaming && !_interruptedTurnIds.contains(last.id) &&
-                !PromptBuilder.isWordingRequest(last.text)) {
-              context = last.text;
-            }
-          }
-          final result = await _memoryBackend.wordingHint(input.text, context: context);
-          return isCurrent() && _voiceInputIndex == index ? result : unavailable;
+    Future<Map<String, dynamic>> lookup(int index, TranscriptTurn input) async {
+      final previous = _previousVoiceInputIndex;
+      String? context;
+      if (previous != null && previous < index && PromptBuilder.isWordingRequest(input.text)) {
+        final last = _currentTranscript[previous];
+        if (last.isUser && !last.isStreaming && !_interruptedTurnIds.contains(last.id) &&
+            !PromptBuilder.isWordingRequest(last.text)) {
+          context = last.text;
         }
       }
-      final remaining = const Duration(milliseconds: 800) - elapsed.elapsed;
+      final result = await _memoryBackend.wordingHint(input.text, context: context);
+      return isCurrent() && _voiceInputIndex == index ? result : unavailable;
+    }
+
+    while (isCurrent()) {
+      final index = _voiceInputIndex;
+      var settledWording = false;
+      if (index != null) {
+        final input = _currentTranscript[index];
+        if (input.isUser && !_interruptedTurnIds.contains(input.id)) {
+          if (!input.isStreaming) {
+            return lookup(index, input);
+          }
+          settledWording = PromptBuilder.isWordingRequest(input.text);
+        }
+      }
+      final remaining = captionWait - elapsed.elapsed;
       if (remaining <= Duration.zero) break;
+      final wait = settledWording && remaining > streamSettle ? streamSettle : remaining;
       final change = _captionChange ??= Completer<void>();
       try {
-        await change.future.timeout(remaining);
+        await change.future.timeout(wait);
       } on TimeoutException {
+        if (settledWording && isCurrent() && _voiceInputIndex == index && index != null) {
+          final input = _currentTranscript[index];
+          if (input.isUser && !_interruptedTurnIds.contains(input.id) &&
+              PromptBuilder.isWordingRequest(input.text)) {
+            return lookup(index, input);
+          }
+        }
         break;
       }
     }

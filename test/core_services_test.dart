@@ -252,6 +252,80 @@ void main() {
 
       expect(events.whereType<GeminiLiveTurnCompleteEvent>(), hasLength(1));
     });
+
+    test('spoken wording tool settles streaming inputTranscription when provider omits finished=true', () async {
+      final socket = _FakeWebSocketChannel();
+      final requested = <String>[];
+      final backend = MemoryBackend(
+        baseUrl: 'http://127.0.0.1:1',
+        token: 'test-token',
+        client: MockClient((request) async {
+          if (request.url.path == '/v1/vocab/plan') {
+            return http.Response(jsonEncode({'items': []}), 200);
+          }
+          if (request.url.path == '/v1/vocab/targets') {
+            return http.Response(jsonEncode({'items': [], 'next': null}), 200);
+          }
+          if (request.url.path == '/v1/vocab/wording') {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            requested.add(body['utterance'] as String);
+            return http.Response(jsonEncode({'status': 'fragment', 'fragment': 'putting it off'}), 200);
+          }
+          return http.Response('{}', 200);
+        }),
+      );
+      final controller = VelaController(
+        storage: InMemoryVelaStorage(),
+        speechSynthesizer: _MockSpeechSynthesizer(),
+        audioEngine: VelaAudioEngine(player: _NoopPcmPlayer()),
+        memoryBackend: backend,
+        restService: GeminiRestService(client: MockClient((_) async => http.Response('', 503))),
+        liveService: GeminiLiveService(channelFactory: (_) => socket),
+      );
+      addTearDown(controller.dispose);
+      await controller.initialize();
+      await controller.updateSettings(controller.settings.copyWith(apiKey: 'test', preferDemoMode: false));
+      await controller.startSession(voiceEnabled: false, playGreeting: false);
+      socket.emitServerFrame('{"setupComplete":{}}');
+      await Future<void>.delayed(Duration.zero);
+      // Real Gemini Live streams inputTranscription without setting finished:true before toolCall.
+      socket.emitServerFrame(jsonEncode({
+        'serverContent': {'inputTranscription': {'text': 'I kept… 拖着没去，怎么说？'}},
+      }));
+      socket.emitServerFrame(jsonEncode({
+        'toolCall': {
+          'functionCalls': [{'id': 'stream-1', 'name': 'borrow_english_phrase', 'args': {}}],
+        },
+      }));
+      Map<String, dynamic>? reply;
+      final sw = Stopwatch()..start();
+      while (sw.elapsed < const Duration(seconds: 3)) {
+        for (final frame in socket.sentFrames.reversed) {
+          final responses = jsonDecode(frame)['toolResponse']?['functionResponses'] as List?;
+          if (responses != null && responses.single['id'] == 'stream-1') {
+            reply = Map<String, dynamic>.from(responses.single['response'] as Map);
+            break;
+          }
+        }
+        if (reply != null) break;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(requested, ['I kept… 拖着没去，怎么说？']);
+      expect(reply, {'status': 'fragment', 'fragment': 'putting it off'});
+    });
+
+    test('parseServerMessage strips inline HTML emphasis tags from outputTranscription', () {
+      final frame = jsonEncode({
+        'serverContent': {
+          'outputTranscription': {
+            'text': 'Are you going to <b>address</b> this with the <em>school</em>?',
+          },
+        },
+      });
+      final events = GeminiLiveService.parseServerMessage(frame);
+      final out = events.whereType<GeminiLiveOutputTranscriptEvent>().single;
+      expect(out.text, 'Are you going to address this with the school?');
+    });
   });
 
   group('PromptBuilder.buildSystemInstruction', () {

@@ -319,7 +319,11 @@ class GeminiLiveService {
 
       final outputTranscript = serverContent['outputTranscription'];
       if (outputTranscript is Map<String, dynamic>) {
-        final text = outputTranscript['text']?.toString() ?? '';
+        final rawText = outputTranscript['text']?.toString() ?? '';
+        final text = rawText.replaceAll(
+          RegExp(r'</?(?:b|i|em|strong|u|mark|span)\b[^>]*>', caseSensitive: false),
+          '',
+        );
         if (text.isNotEmpty) {
           results.add(GeminiLiveOutputTranscriptEvent(text));
         }
