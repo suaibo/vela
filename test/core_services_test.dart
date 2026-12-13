@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -11,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vela/data/vela_storage.dart';
 import 'package:vela/models/vela_models.dart';
 import 'package:vela/services/audio_engine.dart';
+import 'package:vela/services/audio_player_io.dart';
 import 'package:vela/services/demo_companion_engine.dart';
 import 'package:vela/services/gemini_live_service.dart';
 import 'package:vela/services/gemini_rest_service.dart';
@@ -430,6 +432,50 @@ void main() {
         recentEpisodes: episodes,
       );
       expect(gentlePrompt, contains('Mode: Gentle Inline Echo'));
+    });
+
+    test('AndroidStreamPcmPlayer streams raw PCM to MethodChannel and falls back on MissingPluginException', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const channel = MethodChannel('com.vela.speak.vela/pcm_player_test');
+      final calls = <(String, Object?)>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        calls.add((call.method, call.arguments));
+        return null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      final player = AndroidStreamPcmPlayer(channel: channel);
+      final amps = <double>[];
+      final sub = player.outputAmplitudeStream.listen(amps.add);
+      await player.unlock();
+      final chunk1 = Uint8List.fromList([0, 64, 0, 64]);
+      final chunk2 = Uint8List.fromList([0, 32, 0, 32]);
+      await player.enqueuePcm24k(chunk1);
+      await player.enqueuePcm24k(chunk2);
+      await player.interrupt();
+      await player.dispose();
+      await sub.cancel();
+
+      expect(calls.map((c) => c.$1).toList(), ['unlock', 'write', 'write', 'interrupt', 'dispose']);
+      expect(calls[1].$2, equals(chunk1));
+      expect(calls[2].$2, equals(chunk2));
+      expect(amps, isNotEmpty);
+      expect(amps.last, 0.0);
+
+      final fallbackPlayer = _NoopPcmPlayer();
+      const missingChannel = MethodChannel('com.vela.speak.vela/pcm_player_missing');
+      final fallbackWrapper = AndroidStreamPcmPlayer(
+        channel: missingChannel,
+        fallback: fallbackPlayer,
+      );
+      await fallbackWrapper.unlock();
+      await fallbackWrapper.enqueuePcm24k(chunk1);
+      await fallbackWrapper.interrupt();
+      await fallbackWrapper.dispose();
     });
   });
 

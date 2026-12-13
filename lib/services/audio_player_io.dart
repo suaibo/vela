@@ -1,13 +1,130 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/services.dart';
 
 import 'audio_player_base.dart';
 import 'wav_encoder.dart';
 
-VelaPcmPlayer createPlatformPcmPlayer() => IoAudioPcmPlayer();
+VelaPcmPlayer createPlatformPcmPlayer() =>
+    Platform.isAndroid ? AndroidStreamPcmPlayer() : IoAudioPcmPlayer();
+
+/// Android low-latency gapless 24kHz mono PCM16 streaming player backed by
+/// native `AudioTrack` (`MODE_STREAM`) via [MethodChannel], with safe fallback
+/// to [IoAudioPcmPlayer] when the native channel is unavailable (e.g. unit tests).
+class AndroidStreamPcmPlayer implements VelaPcmPlayer {
+  AndroidStreamPcmPlayer({
+    MethodChannel? channel,
+    VelaPcmPlayer? fallback,
+  }) : _channel = channel ?? const MethodChannel('com.vela.speak.vela/pcm_player'),
+       _fallback = fallback;
+
+  final MethodChannel _channel;
+  VelaPcmPlayer? _fallback;
+  bool _useFallback = false;
+  bool _disposed = false;
+  Timer? _idleAmpTimer;
+
+  final StreamController<double> _amplitudeController =
+      StreamController<double>.broadcast();
+
+  VelaPcmPlayer _ensureFallback() => _fallback ??= IoAudioPcmPlayer();
+
+  @override
+  Stream<double> get outputAmplitudeStream => _useFallback
+      ? _ensureFallback().outputAmplitudeStream
+      : _amplitudeController.stream;
+
+  @override
+  Future<void> unlock() async {
+    if (_disposed) return;
+    if (_useFallback) {
+      await _ensureFallback().unlock();
+      return;
+    }
+    try {
+      await _channel.invokeMethod<void>('unlock');
+    } on MissingPluginException {
+      _useFallback = true;
+      await _ensureFallback().unlock();
+    } catch (_) {
+      _useFallback = true;
+      await _ensureFallback().unlock();
+    }
+  }
+
+  @override
+  Future<void> enqueuePcm24k(Uint8List pcmBytes) async {
+    if (_disposed || pcmBytes.isEmpty) return;
+    if (_useFallback) {
+      await _ensureFallback().enqueuePcm24k(pcmBytes);
+      return;
+    }
+    if (!_amplitudeController.isClosed) {
+      _amplitudeController.add(WavEncoder.computeNormalizedRms(pcmBytes));
+    }
+    _idleAmpTimer?.cancel();
+    _idleAmpTimer = Timer(const Duration(milliseconds: 320), () {
+      if (!_disposed && !_amplitudeController.isClosed) {
+        _amplitudeController.add(0.0);
+      }
+    });
+    try {
+      await _channel.invokeMethod<void>('write', pcmBytes);
+    } on MissingPluginException {
+      _useFallback = true;
+      await _ensureFallback().enqueuePcm24k(pcmBytes);
+    } catch (_) {
+      _useFallback = true;
+      await _ensureFallback().enqueuePcm24k(pcmBytes);
+    }
+  }
+
+  @override
+  Future<void> flush() async {
+    if (_disposed) return;
+    if (_useFallback) {
+      await _ensureFallback().flush();
+      return;
+    }
+    try {
+      await _channel.invokeMethod<void>('flush');
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> interrupt() async {
+    _idleAmpTimer?.cancel();
+    if (!_amplitudeController.isClosed) {
+      _amplitudeController.add(0.0);
+    }
+    if (_disposed) return;
+    if (_useFallback) {
+      await _ensureFallback().interrupt();
+      return;
+    }
+    try {
+      await _channel.invokeMethod<void>('interrupt');
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> dispose() async {
+    _disposed = true;
+    _idleAmpTimer?.cancel();
+    if (_useFallback) {
+      await _fallback?.dispose();
+    } else {
+      try {
+        await _channel.invokeMethod<void>('dispose');
+      } catch (_) {}
+    }
+    await _amplitudeController.close();
+  }
+}
 
 /// Native IO (Android / iOS / Windows / macOS / Linux) 24kHz PCM16 player.
 /// Batches incoming micro-chunks into smooth WAV segments and plays them
