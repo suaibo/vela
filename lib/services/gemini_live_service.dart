@@ -427,6 +427,35 @@ class GeminiLiveService {
     await _openSocket(isReconnect: true);
   }
 
+  /// Maps deterministic server close frames to safe, actionable non-retryable
+  /// messages without echoing raw provider text.
+  static String? terminalCloseMessage(
+    int? closeCode,
+    String? closeReason, {
+    required bool setupComplete,
+  }) {
+    final lower = (closeReason ?? '').toLowerCase();
+    if (lower.contains('prepayment') ||
+        lower.contains('credits are depleted') ||
+        lower.contains('billing') ||
+        lower.contains('quota')) {
+      return 'Gemini Live 额度或预付余额不足，请前往 AI Studio 检查账单或切换免费项目。';
+    }
+    if (!setupComplete && closeCode == 1007) {
+      return 'Gemini Live 初始化参数被服务端拒绝（1007），请检查模型与语音配置。';
+    }
+    if (!setupComplete &&
+        (closeCode == 1008 ||
+            lower.contains('api key') ||
+            lower.contains('permission') ||
+            lower.contains('not found') ||
+            lower.contains('not supported'))) {
+      final codeLabel = closeCode != null ? '（$closeCode）' : '';
+      return 'Gemini Live 鉴权或模型不可用$codeLabel，请检查 API Key、项目权限与模型名称。';
+    }
+    return null;
+  }
+
   Future<void> _openSocket({required bool isReconnect}) async {
     final generation = ++_socketGeneration;
     final settings = _activeSettings;
@@ -467,7 +496,17 @@ class GeminiLiveService {
           _transportEnded('WebSocket transport error');
         },
         onDone: () {
-          if (generation == _socketGeneration) _transportEnded('Connection closed by remote server');
+          if (generation != _socketGeneration) return;
+          final terminal = terminalCloseMessage(
+            channel.closeCode,
+            channel.closeReason,
+            setupComplete: _setupComplete,
+          );
+          if (terminal != null) {
+            _failImmediately(terminal);
+            return;
+          }
+          _transportEnded('Connection closed by remote server');
         },
         cancelOnError: false,
       );
@@ -613,6 +652,18 @@ class GeminiLiveService {
     _setupComplete = false;
     _reconnectTimer?.cancel();
     unawaited(_openSocket(isReconnect: true));
+  }
+
+  void _failImmediately(String message) {
+    if (_manualDisconnect) return;
+    _socketGeneration++;
+    _setupComplete = false;
+    _reconnectingFromGoAway = false;
+    _attemptedWithResumptionHandle = false;
+    _reconnectTimer?.cancel();
+    unawaited(_closeSocketOnly());
+    _emit(GeminiLiveErrorEvent(message));
+    _setState(GeminiLiveConnectionState.failed, detail: message);
   }
 
   void _transportEnded(String reason) {

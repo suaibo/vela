@@ -89,6 +89,20 @@ void main() {
         429,
       ),
     ),
+    'prepayment depleted 402': (
+      402,
+      '预付额度',
+      (_) async => http.Response(
+        jsonEncode({
+          'error': {
+            'code': 402,
+            'message': 'Your prepayment credits are depleted. $keyMarker $speechMarker',
+            'status': 'RESOURCE_EXHAUSTED',
+          },
+        }),
+        402,
+      ),
+    ),
     'proxy with HTML echo': (
       502,
       '502',

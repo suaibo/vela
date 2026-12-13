@@ -120,4 +120,86 @@ void main() {
       });
     }
   }
+
+  test('Live fails immediately on prepayment-depleted close without retry loop or raw echo', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final service = GeminiLiveService(maxReconnectAttempts: 3);
+    final errors = <String>[];
+    final states = <GeminiLiveConnectionEvent>[];
+    final sub = service.events.listen((event) {
+      if (event is GeminiLiveErrorEvent) errors.add(event.message);
+      if (event is GeminiLiveConnectionEvent) states.add(event);
+    });
+    var connections = 0;
+    server.listen((request) async {
+      connections++;
+      final socket = await WebSocketTransformer.upgrade(request);
+      socket.listen((_) {
+        socket.close(
+          1011,
+          'Your prepayment credits are depleted. secret-marker-xyz',
+        );
+      });
+    });
+    addTearDown(() async {
+      await sub.cancel();
+      await service.dispose();
+      await server.close(force: true);
+    });
+    final settings = AppSettings(
+      apiKey: 'local-test',
+      customHost: '127.0.0.1:${server.port}',
+      useTls: false,
+    );
+    await service.connect(settings: settings, systemInstruction: 'Test');
+    final failed = await service.events
+        .firstWhere(
+          (e) =>
+              e is GeminiLiveConnectionEvent &&
+              e.state == GeminiLiveConnectionState.failed,
+        )
+        .timeout(const Duration(seconds: 3)) as GeminiLiveConnectionEvent;
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(connections, 1);
+    expect(failed.detail, contains('预付余额'));
+    expect(failed.detail, isNot(contains('secret-marker-xyz')));
+    expect(errors, isNotEmpty);
+    expect(errors.first, contains('预付余额'));
+    expect(errors.first, isNot(contains('secret-marker-xyz')));
+    expect(
+      states.where((s) => s.state == GeminiLiveConnectionState.reconnecting),
+      isEmpty,
+    );
+  });
+
+  test('Live still retries on generic 1011 close without billing keywords', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final service = GeminiLiveService(maxReconnectAttempts: 2);
+    var connections = 0;
+    server.listen((request) async {
+      final index = connections++;
+      final socket = await WebSocketTransformer.upgrade(request);
+      socket.listen((_) {
+        if (index == 0) {
+          socket.close(1011, 'Internal error encountered.');
+        } else {
+          socket.add('{"setupComplete":{}}');
+        }
+      });
+    });
+    addTearDown(() async {
+      await service.dispose();
+      await server.close(force: true);
+    });
+    final settings = AppSettings(
+      apiKey: 'local-test',
+      customHost: '127.0.0.1:${server.port}',
+      useTls: false,
+    );
+    await service.connect(settings: settings, systemInstruction: 'Test');
+    await service.events
+        .firstWhere((e) => e is GeminiLiveSetupCompleteEvent)
+        .timeout(const Duration(seconds: 4));
+    expect(connections, 2);
+  });
 }
