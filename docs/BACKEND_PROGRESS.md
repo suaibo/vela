@@ -14,6 +14,8 @@
 
 ### 本轮修改与复跑
 
+**12 月 13 日 · Android 打断计数**　独立 QA 包用 flutter build apk --profile --no-pub --target-platform android-arm64 -t backend/eval/android_pcm_probe.dart 构建静音探针。24 kHz 单声道写入 96000 字节，140 ms 后打断，再送 600 ms。旧写入在清空后扣账，打断与恢复均为 -96000。改为在同一把锁内切换轮次并核销本轮数据，阻塞写仍在锁外，只有完整写入才累计片段。V2307A 同样例两次复验队列均为 0，恢复播放 600 ms，最后一次记录 underrun 1。静音样例只验状态，不能据此判断听感。
+
 **12 月 13 日 · 本地 main 合入验收分支**　以 b430e21 和 142ad0d 的合并结果复跑。真实 Gemini 2.5 Flash 文字探针 HTTP 200，有可见文字。真实 Live 用文字发起 checkup 合成对话，收到非静音音频、补词和接回话题。复跑入口为 `flutter test --no-pub --dart-define=VELA_VOCAB_PROVIDER=google-free-project --dart-define=VELA_VOCAB_BRANCH=checkup backend/eval/vocab_live_test.dart`，须在现有测试环境提供已核对的项目配置。
 
 本机 `flutter test --no-pub -r expanded`、`flutter analyze --no-pub`、`node test/stage_visibility_test.mjs`，另用 `flutter test --no-pub -j 1 backend/eval/call_release_test.dart backend/eval/vocab_live_test.dart` 得到 27 项离线通过。按 mixed/README 启动临时 PostgreSQL 和 Qwen。模型尚未就绪时有 503，模型并发跑澄清和客户端用例时补词接口也出现一次 3016 ms 的 503。串行复跑 client_smoke.py 14/14，long/spoken_choices.py 27/27，long/check_corrections.py 和 vocab_borrow.py 通过。long/dense_hour.py --full-shelf 模拟 4802 词、240 轮，保存 12.34 秒。未重跑真实长通话。下列第四阶段及更早记录为源分支证据。

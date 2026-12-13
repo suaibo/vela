@@ -142,10 +142,8 @@ private class NativePcmStreamPlayer {
 
     fun interrupt() {
         val started = SystemClock.elapsedRealtime()
-        generation.incrementAndGet()
-        queue.clear()
-        queuedBytes.set(0)
         synchronized(lock) {
+            invalidateQueueLocked()
             val track = audioTrack
             if (track != null && track.state == AudioTrack.STATE_INITIALIZED) {
                 try {
@@ -213,6 +211,12 @@ private class NativePcmStreamPlayer {
         )
     }
 
+    private fun invalidateQueueLocked() {
+        generation.incrementAndGet()
+        queue.clear()
+        queuedBytes.set(0)
+    }
+
     private fun runWriterLoop() {
         while (running.get()) {
             val chunk = try {
@@ -220,16 +224,20 @@ private class NativePcmStreamPlayer {
             } catch (_: InterruptedException) {
                 break
             }
-            if (chunk.generation != generation.get()) continue
-            val track = audioTrack ?: continue
-            if (track.state != AudioTrack.STATE_INITIALIZED) continue
             try {
-                if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
-                    track.play()
-                    if (firstPlayElapsedMs < 0L) {
-                        firstPlayElapsedMs = SystemClock.elapsedRealtime()
+                val track = synchronized(lock) {
+                    if (chunk.generation != generation.get()) return@synchronized null
+                    val current = audioTrack ?: return@synchronized null
+                    if (current.state != AudioTrack.STATE_INITIALIZED) return@synchronized null
+                    if (current.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                        current.play()
+                        if (firstPlayElapsedMs < 0L) {
+                            firstPlayElapsedMs = SystemClock.elapsedRealtime()
+                        }
                     }
-                }
+                    current
+                } ?: continue
+                // Keep blocking writes outside the lock so pause() can interrupt them.
                 var offset = 0
                 while (offset < chunk.pcm.size && running.get() && chunk.generation == generation.get()) {
                     val written = track.write(
@@ -242,22 +250,28 @@ private class NativePcmStreamPlayer {
                     offset += written
                     totalBytesWritten.addAndGet(written.toLong())
                 }
-                queuedBytes.addAndGet(-chunk.pcm.size.toLong()).coerceAtLeast(0)
-                chunksWritten.incrementAndGet()
-                lastWriteCompleteElapsedMs = SystemClock.elapsedRealtime()
+                if (offset == chunk.pcm.size) {
+                    chunksWritten.incrementAndGet()
+                    lastWriteCompleteElapsedMs = SystemClock.elapsedRealtime()
+                }
             } catch (_: Throwable) {
+            } finally {
+                synchronized(lock) {
+                    // A paused write can return after the next queue has started.
+                    if (chunk.generation == generation.get()) {
+                        queuedBytes.addAndGet(-chunk.pcm.size.toLong())
+                    }
+                }
             }
         }
     }
 
     fun dispose() {
         running.set(false)
-        generation.incrementAndGet()
-        queue.clear()
-        queuedBytes.set(0)
         writerThread?.interrupt()
         writerThread = null
         synchronized(lock) {
+            invalidateQueueLocked()
             try {
                 audioTrack?.stop()
                 audioTrack?.release()
