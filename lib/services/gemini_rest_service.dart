@@ -65,6 +65,11 @@ class GeminiRestService {
       );
     }
 
+    final selectedModel = settings.restModel.trim().isEmpty
+        ? AppSettings.defaultRestModel
+        : settings.restModel.trim();
+    final disableThinking = RegExp(r'gemini-(?:2\.5|3|4)').hasMatch(selectedModel);
+
     final stopwatch = Stopwatch()..start();
 
     try {
@@ -78,8 +83,10 @@ class GeminiRestService {
           },
         ],
         'generationConfig': <String, dynamic>{
-          'maxOutputTokens': 8,
+          'maxOutputTokens': 16,
           'temperature': 0.0,
+          if (disableThinking)
+            'thinkingConfig': <String, dynamic>{'thinkingBudget': 0},
         },
       }, const Duration(seconds: 12));
 
@@ -432,6 +439,7 @@ class GeminiRestService {
       final hint = switch (status) {
         400 => '请检查模型及请求参数',
         401 || 403 => '请检查 API Key 与项目权限',
+        402 => '项目预付额度已耗尽，请前往 AI Studio 检查账单或切换免费项目',
         404 => '请检查模型名称与反代路径',
         429 => '请检查配额或稍后重试',
         >= 500 => '服务暂时不可用，请稍后重试',

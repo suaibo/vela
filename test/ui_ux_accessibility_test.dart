@@ -41,6 +41,10 @@ class _InstantWebSocketChannel implements WebSocketChannel {
   @override
   Future<void> get ready => Future<void>.value();
   @override
+  int? get closeCode => null;
+  @override
+  String? get closeReason => null;
+  @override
   Stream<dynamic> get stream => const Stream<dynamic>.empty();
   @override
   WebSocketSink get sink => _NullSink();

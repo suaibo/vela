@@ -12,6 +12,7 @@ from .practice_dates import CANCELLED_PRACTICE, UNDATED_CANCEL, personal_plan_cl
 from .profile import learner_update
 from .quotations import QUOTE_GAP, mask_direct_speech, quote_spans
 from .residence_intent import PERSON
+from .text_norm import normalize_zh
 from .vocab_matching import term_pattern
 
 
@@ -199,7 +200,7 @@ def extract(turns, day, propose, *, current_practice_date=None, practice_terms=(
     for turn in turns:
         if turn["role"] != "user":
             continue
-        raw = turn["text"]
+        raw = normalize_zh(turn["text"])
         utterance = mask_direct_speech(raw)
         if retracts.search(utterance):
             continue

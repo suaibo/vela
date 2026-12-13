@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:vela/services/audio_engine.dart';
 import 'package:vela/services/gemini_live_service.dart';
+import 'package:vela/services/prompt_builder.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 const toolName = 'clarify_memory_name';
@@ -45,8 +46,9 @@ Future<void> waitFor(
   }
 }
 
-String words(String text) =>
-    text.toLowerCase().replaceAll(RegExp(r'[\s.!?,，。！？、]+'), '');
+String words(String text) => PromptBuilder.normalizeZh(text)
+    .toLowerCase()
+    .replaceAll(RegExp(r'[\s.!?,，。！？、]+'), '');
 
 // Observe the same frames on the loopback and Google connections. Only the
 // synthetic cue phase is scored. The URI, PCM and captions are never logged.
@@ -134,6 +136,10 @@ class ObservedSocket implements WebSocketChannel {
   @override
   Future<void> get ready => inner.ready;
   @override
+  int? get closeCode => inner.closeCode;
+  @override
+  String? get closeReason => inner.closeReason;
+  @override
   late final Stream<dynamic> stream = inner.stream.map((frame) {
     trace.received(frame);
     return frame;
@@ -199,7 +205,11 @@ Future<HttpServer> replayPeer(
       } else if (frame.containsKey('clientContent')) {
         answer('Tell me more.');
       } else if (frame.containsKey('realtimeInput')) {
-        for (final chunk in frame['realtimeInput']['mediaChunks']) {
+        final input = frame['realtimeInput'] as Map;
+        final chunks = input['audio'] != null
+            ? [input['audio']]
+            : (input['mediaChunks'] as List? ?? const []);
+        for (final chunk in chunks) {
           if (chunk['mimeType'] != 'audio/pcm;rate=16000') {
             throw StateError('Unexpected cue format');
           }

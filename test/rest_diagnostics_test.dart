@@ -37,6 +37,8 @@ void main() {
     final failures = <String>[];
     for (final (turn, expected) in [
       ('往后拖，用英语怎么说？', true),
+      ('往後拖，用英語怎麼說？', true),
+      ('往 後 拖，用 英 語 怎 麼 說？', true),
       ('“往后拖”英文怎么说？', true),
       ('开，用英文怎么接？', true),
       ("What's the English for 接？", true),
@@ -87,6 +89,20 @@ void main() {
           'error': {'message': '$keyMarker $speechMarker'},
         }),
         429,
+      ),
+    ),
+    'prepayment depleted 402': (
+      402,
+      '预付额度',
+      (_) async => http.Response(
+        jsonEncode({
+          'error': {
+            'code': 402,
+            'message': 'Your prepayment credits are depleted. $keyMarker $speechMarker',
+            'status': 'RESOURCE_EXHAUSTED',
+          },
+        }),
+        402,
       ),
     ),
     'proxy with HTML echo': (
@@ -259,5 +275,35 @@ void main() {
     expect(receivedKey, keyMarker);
     expect(receivedUri?.hasQuery, isFalse);
     expect(forwarded, 0);
+  });
+
+  test('testConnection disables thinking budget for Gemini 2.5/3.x/4 models so visible text is not starved', () async {
+    Map<String, dynamic>? captured;
+    final service = GeminiRestService(
+      client: MockClient((request) async {
+        captured = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'candidates': [
+              {
+                'finishReason': 'STOP',
+                'content': {
+                  'parts': [
+                    {'text': 'OK'},
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    final res = await service.testConnection(
+      settings.copyWith(restModel: 'gemini-3.8-flash'),
+    );
+    expect(res.ok, isTrue);
+    expect(captured?['generationConfig']?['thinkingConfig']?['thinkingBudget'], 0);
+    expect(captured?['generationConfig']?['maxOutputTokens'], 16);
   });
 }
