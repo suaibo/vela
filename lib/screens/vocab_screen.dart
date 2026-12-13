@@ -921,7 +921,7 @@ class _VocabScreenState extends State<VocabScreen> {
                               if (item.exampleEn.trim().isNotEmpty) ...[
                                 const SizedBox(height: 8),
                                 Text(
-                                  '“${item.exampleEn.trim()}”',
+                                  '例句 · ${item.exampleEn.trim()}',
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: Theme.of(context).textTheme.bodySmall

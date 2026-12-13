@@ -38,7 +38,7 @@ void main() {
     await storage.markSeeded();
     await storage.upsertVocab(VocabItem(
       id: 'local', word: 'put off', phonetic: '', meaningZh: '推迟',
-      exampleEn: '', activeToday: true, status: VocabStatus.queued,
+      exampleEn: 'Never put off a decision.', activeToday: true, status: VocabStatus.queued,
       spokenCount: 3, createdAt: DateTime.utc(2026),
     ));
     final c = VelaController(storage: storage);
@@ -48,6 +48,7 @@ void main() {
       theme: VelaTheme.light(), home: Scaffold(body: VocabScreen(controller: c)),
     ));
     expect(find.text('本机提及 3 次'), findsOneWidget);
+    expect(find.text('例句 · Never put off a decision.'), findsOneWidget);
     expect(find.text('我用过 3 场'), findsNothing);
   });
 

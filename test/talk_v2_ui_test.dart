@@ -550,6 +550,7 @@ void main() {
         );
         expect(find.byKey(const ValueKey<String>('memory_last_talk_card')), findsOneWidget);
         expect(find.text('对话示例'), findsOneWidget);
+        expect(find.textContaining(' · 04:20'), findsOneWidget);
         expect(find.text('上次聊到'), findsNothing);
         expect(find.text('查看通话记录'), findsOneWidget);
 

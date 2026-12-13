@@ -1143,6 +1143,12 @@ class _MemoryProseRow extends StatelessWidget {
   }
 }
 
+String _formatDur(int sec) {
+  final m = (sec ~/ 60).toString().padLeft(2, '0');
+  final s = (sec % 60).toString().padLeft(2, '0');
+  return '$m:$s';
+}
+
 class _LastTalkHighlightCard extends StatelessWidget {
   const _LastTalkHighlightCard({
     required this.episode,
@@ -1155,7 +1161,6 @@ class _LastTalkHighlightCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.vela;
-    final mins = (episode.durationSeconds / 60).ceil().clamp(1, 999);
     final dateStr = DateFormat('MM-dd').format(episode.startedAt.toLocal());
     final summary = episode.summary.trim().isNotEmpty
         ? episode.summary.trim()
@@ -1178,7 +1183,7 @@ class _LastTalkHighlightCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '$dateStr · 约 $mins 分钟',
+              '$dateStr · ${_formatDur(episode.durationSeconds)}',
               style: TextStyle(
                 fontFamily: VelaFonts.sans,
                 fontFamilyFallback: VelaFonts.cjkFallback,
@@ -1222,12 +1227,6 @@ class _LogbookTimelineEntry extends StatelessWidget {
 
   final ConversationEpisode episode;
   final bool showThread;
-
-  String _formatDur(int sec) {
-    final m = (sec ~/ 60).toString().padLeft(2, '0');
-    final s = (sec % 60).toString().padLeft(2, '0');
-    return '$m:$s';
-  }
 
   @override
   Widget build(BuildContext context) {

@@ -162,3 +162,11 @@ Windows 曾反馈延迟和识别不清，原因未定位，原排查仍暂停。
 场景依据见 [七条原始样例](../backend/eval/vocab_usage_holdout.py)、[单机匹配](../lib/services/demo_companion_engine.dart)、[服务判定](../backend/memory/vocab_practice.py)、[词库显示](../lib/screens/vocab_screen.dart)、[文字诊断](../lib/services/gemini_rest_service.dart)。临时核验未加入常规套件，修复时建议把第 3 页场景固化成回归测试。
 
 完整环境与历史结果见 [后端推进记录](BACKEND_PROGRESS.md)、[首版约定](BACKEND_PLAN.md) 和 [联调清单](BACKEND_FOLLOWUPS_FROM_FRONTEND.md)。本报告提出优先级和实验方案，未改变既定数据保留范围或开发计划。
+
+## 12 月 13 日 UI 合并复验
+
+本地 main 经 aad3f7b 合入 f2a126c。词库沿用分组卡片，保留本机提及次数与共享词本人、搭子使用场次的区别。预置通话标为「对话示例」，入口指向通话记录。新装连续天数从 0 开始，未重写旧库历史。
+
+Android 独立 profile 包在真机跳过引导，检查首页、记忆、词库和设置中的高级与数据。发送英文旅行示例句，展开字幕后点圆形挂断，复盘为 1 轮 00:15，procrastinate 本机提及 1 次。原记忆卡向上取整为「约 1 分钟」，词库引用的通用例句也和实际输入不同。改用通话记录的分秒格式并标注「例句」，覆盖更新独立包后同一记录显示 00:15，提及仍为 1 次，例句标识可见。
+
+复跑 `flutter test --no-pub -r expanded` 通过 156 项、跳过 9 项，`flutter analyze --no-pub` 无问题，`node test/stage_visibility_test.mjs` 通过。本轮使用文字演示，未验证真实语音、云服务或旧库迁移。后续建议在低亮度屏幕复查次要文字对比度。
