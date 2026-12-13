@@ -274,4 +274,34 @@ void main() {
     expect(receivedUri?.hasQuery, isFalse);
     expect(forwarded, 0);
   });
+
+  test('testConnection disables thinking budget for Gemini 2.5/3.x/4 models so visible text is not starved', () async {
+    Map<String, dynamic>? captured;
+    final service = GeminiRestService(
+      client: MockClient((request) async {
+        captured = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(
+          jsonEncode({
+            'candidates': [
+              {
+                'finishReason': 'STOP',
+                'content': {
+                  'parts': [
+                    {'text': 'OK'},
+                  ],
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    final res = await service.testConnection(
+      settings.copyWith(restModel: 'gemini-3.8-flash'),
+    );
+    expect(res.ok, isTrue);
+    expect(captured?['generationConfig']?['thinkingConfig']?['thinkingBudget'], 0);
+    expect(captured?['generationConfig']?['maxOutputTokens'], 16);
+  });
 }

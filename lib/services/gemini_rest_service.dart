@@ -65,6 +65,11 @@ class GeminiRestService {
       );
     }
 
+    final selectedModel = settings.restModel.trim().isEmpty
+        ? AppSettings.defaultRestModel
+        : settings.restModel.trim();
+    final disableThinking = RegExp(r'gemini-(?:2\.5|3|4)').hasMatch(selectedModel);
+
     final stopwatch = Stopwatch()..start();
 
     try {
@@ -78,8 +83,10 @@ class GeminiRestService {
           },
         ],
         'generationConfig': <String, dynamic>{
-          'maxOutputTokens': 8,
+          'maxOutputTokens': 16,
           'temperature': 0.0,
+          if (disableThinking)
+            'thinkingConfig': <String, dynamic>{'thinkingBudget': 0},
         },
       }, const Duration(seconds: 12));
 
