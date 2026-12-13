@@ -18,6 +18,13 @@
 
 import * as THREE from './vendor/three.module.min.js';
 
+// Independent streams keep the idle poster and every live launch aligned.
+function stageRandom(seed) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
 /**
  * Generates genuinely realistic 1024px procedural PBR Woven Sailcloth Maps:
  * - map:          cross-cut woven Dacron/linen panels, double-needle zig-zag
@@ -1132,13 +1139,14 @@ function createAtmosphereBackdrop() {
  * Upgraded to razor-sharp micro-diamond pinpoints (ZERO blurry green bubbles!)
  */
 function createInternalStardust(count = 26) {
+  const random = stageRandom(73);
   const positions = new Float32Array(count * 3);
   const seeds = new Float32Array(count);
 
   for (let i = 0; i < count; i++) {
     const isMain = i < Math.round(count * 0.62);
-    const v = 0.16 + Math.random() * 0.66;
-    const u = 0.14 + Math.random() * 0.66;
+    const v = 0.16 + random() * 0.66;
+    const u = 0.14 + random() * 0.66;
     const maxW = isMain ? 0.64 : 0.46;
     const side = isMain ? 1 : -1;
     const wAtV = maxW * Math.pow(1.0 - v, 0.78) * (0.84 + 0.24 * Math.sin(v * Math.PI));
@@ -1150,7 +1158,7 @@ function createInternalStardust(count = 26) {
     positions[i * 3] = x;
     positions[i * 3 + 1] = y;
     positions[i * 3 + 2] = z;
-    seeds[i] = Math.random() * 100.0;
+    seeds[i] = random() * 100.0;
   }
 
   const geo = new THREE.BufferGeometry();
@@ -1219,15 +1227,16 @@ function createInternalStardust(count = 26) {
  * - Smoothly drifts LEFT -> RIGHT behind the midground harbor headlands!
  */
 function createDeepSkyStars() {
+  const random = stageRandom(129);
   const pts = [];
   const seeds = [];
   const tiers = []; // 2.0 = 1st-mag bright white diamond, 1.0 = 2nd-mag silver diamond, 0.0 = 3rd-mag 1px cosmic dust
 
   const spanX = 6.2; // wraps seamlessly from -3.1 -> +3.1 behind the cliffs
   const pushStar = (x, y, tier, seedOffset = 0) => {
-    pts.push(x, y, -3.6 - Math.random() * 0.6);
+    pts.push(x, y, -3.6 - random() * 0.6);
     tiers.push(tier);
-    seeds.push(Math.random() * 100.0 + seedOffset);
+    seeds.push(random() * 100.0 + seedOffset);
   };
 
   // 1. 1st-Magnitude Pure-White Crisp Micro-Diamond Stars (14 stars, including 4 Opal close binary pairs!)
@@ -1246,15 +1255,15 @@ function createDeepSkyStars() {
 
   // 2. 2nd-Magnitude Crisp Silver-White Micro-Diamonds (34 stars across the canyon sky)
   for (let i = 0; i < 34; i++) {
-    const x = (Math.random() - 0.5) * spanX;
-    const y = 0.58 + Math.pow(Math.random(), 0.78) * 1.68;
+    const x = (random() - 0.5) * spanX;
+    const y = 0.58 + Math.pow(random(), 0.78) * 1.68;
     pushStar(x, y, 1.0);
   }
 
   // 3. 3rd-Magnitude Far Cosmic Pinpoint Dust (58 ultra-fine 1px stars for deep sky richness)
   for (let i = 0; i < 58; i++) {
-    const x = (Math.random() - 0.5) * spanX;
-    const y = 0.45 + Math.random() * 1.85;
+    const x = (random() - 0.5) * spanX;
+    const y = 0.45 + random() * 1.85;
     pushStar(x, y, 0.0);
   }
 
