@@ -1162,6 +1162,24 @@ void main() {
       });
     }
 
+    test('Traditional ASR name repair passes the local gate with original evidence', () async {
+      const cue = '剛 才 那 個 名 字 說 錯 了。';
+      const location = '我 的 語 伴 是 Marta。';
+      expect(MemoryBackend.isResidenceLookup('我 的 語 伴 住 在 哪 裡？'), isTrue);
+      final backend = MemoryBackend(baseUrl: 'http://localhost', token: 'test',
+        client: MockClient((request) async {
+          final body = jsonDecode(utf8.decode(request.bodyBytes)) as Map;
+          expect((body['turns'] as List).map((t) => t['text']), [location, cue]);
+          return http.Response('{"message":"Did you mean Marta or Nina?"}', 200);
+        }));
+      addTearDown(backend.close);
+      final turns = [
+        for (final text in [location, cue])
+          TranscriptTurn(id: text, isUser: true, text: text, timestamp: DateTime.utc(2026)),
+      ];
+      expect(await backend.clarification(turns, inputComplete: false), 'Did you mean Marta or Nina?');
+    });
+
     test('older memory servers can ask but cannot acknowledge an unfinished name correction', () async {
       var reply = '{"message":"Did you mean Marta or Nina?"}';
       final backend = MemoryBackend(baseUrl: 'http://localhost', token: 'test',

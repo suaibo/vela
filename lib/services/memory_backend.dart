@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:http/http.dart' as http;
 
 import '../models/vela_models.dart';
+import 'prompt_builder.dart';
 
 class MemoryHttpException extends StateError {
   MemoryHttpException(this.status) : super('Memory request failed (HTTP $status)');
@@ -532,11 +533,13 @@ class MemoryBackend {
     r'\b(?:live[sd]?|living|home city|based)\b|住|家在哪',
     caseSensitive: false,
   );
-  static bool isResidenceLookup(String question) =>
-      _namedCity.hasMatch(question.trim()) ||
-      (_partner.hasMatch(question) &&
-          _place.hasMatch(question) &&
-          _residence.hasMatch(question));
+  static bool isResidenceLookup(String question) {
+    final text = PromptBuilder.normalizeZh(question);
+    return _namedCity.hasMatch(text.trim()) ||
+        (_partner.hasMatch(text) &&
+            _place.hasMatch(text) &&
+            _residence.hasMatch(text));
+  }
 
   static final _nameRepair = RegExp(
     r'名字.{0,4}(?:错|反)|人名.{0,4}(?:错|反)|names?.{0,8}wrong|mixed up (?:a name|the names)',
@@ -555,8 +558,10 @@ class MemoryBackend {
     var through = -1;
     for (var i = 0; i < history.length; i++) {
       final turn = history[i];
-      if (turn.isUser && _nameRepair.hasMatch(turn.text)) through = i + 8;
-      if (i > through && (!turn.isUser || !_location.hasMatch(turn.text))) {
+      // Normalize for routing only. Keep the actual utterance as evidence.
+      final text = turn.isUser ? PromptBuilder.normalizeZh(turn.text) : '';
+      if (_nameRepair.hasMatch(text)) through = i + 8;
+      if (i > through && !_location.hasMatch(text)) {
         continue;
       }
       if (turn.text.trim() == omitQuestion || turn.text.trim().isEmpty) {
@@ -581,7 +586,7 @@ class MemoryBackend {
         !history.last.isUser ||
         !history.reversed
             .take(9)
-            .any((t) => t.isUser && _nameRepair.hasMatch(t.text))) {
+            .any((t) => t.isUser && _nameRepair.hasMatch(PromptBuilder.normalizeZh(t.text)))) {
       return null;
     }
     final evidence = _evidence(history);

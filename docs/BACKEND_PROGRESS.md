@@ -14,6 +14,8 @@
 
 ### 本轮修改与复跑
 
+**12 月 13 日 · 客户端中文更名澄清**　真实语音基线识别到更正且触发工具，但缺少配对的候选回复。另用「剛 才 那 個 名 字 說 錯 了」稳定复现客户端过滤返回空值。沿用 PromptBuilder.normalizeZh 对更名、住址和证据筛选做归一化，保留送往后端的原句。test/core_services_test.dart 的 Traditional ASR name repair 用例由失败转为通过，最终常规 165 通过、9 跳过，静态分析无问题，Android profile 构建通过，client_smoke.py 14/14。使用合成语音运行 .bench-env/Scripts/python.exe -B backend/eval/client_smoke.py --voice-probe google-free-project --language zh --stop-after cue 三次，识别 3/3，调用且得到配对追问 1/3，另两次模型未调工具，语音验收断言失败。数据库未确认不改名 3/3。仍需单独评估客户端主动澄清，不能认定模型调用率改善。
+
 **12 月 13 日 · Android 打断计数**　独立 QA 包用 flutter build apk --profile --no-pub --target-platform android-arm64 -t backend/eval/android_pcm_probe.dart 构建静音探针。24 kHz 单声道写入 96000 字节，140 ms 后打断，再送 600 ms。旧写入在清空后扣账，打断与恢复均为 -96000。改为在同一把锁内切换轮次并核销本轮数据，阻塞写仍在锁外，只有完整写入才累计片段。V2307A 同样例两次复验队列均为 0，恢复播放 600 ms，最后一次记录 underrun 1。静音样例只验状态，不能据此判断听感。
 
 **12 月 13 日 · 本地 main 合入验收分支**　以 b430e21 和 142ad0d 的合并结果复跑。真实 Gemini 2.5 Flash 文字探针 HTTP 200，有可见文字。真实 Live 用文字发起 checkup 合成对话，收到非静音音频、补词和接回话题。复跑入口为 `flutter test --no-pub --dart-define=VELA_VOCAB_PROVIDER=google-free-project --dart-define=VELA_VOCAB_BRANCH=checkup backend/eval/vocab_live_test.dart`，须在现有测试环境提供已核对的项目配置。
