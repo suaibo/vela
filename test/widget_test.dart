@@ -284,13 +284,18 @@ void main() {
         expect(find.text('地道表达'), findsOneWidget);
         expectNoException(tester);
 
-        // Switch to Studio tab, inspect Active Prompt, & toggle dark/light/dark theme from sidebar
+        // Switch to Studio tab, open Advanced & Data -> Active Prompt, & toggle dark/light/dark theme
         await tester.tap(find.byKey(const ValueKey<String>('nav_tab_studio')));
         await pumpFrames(tester, count: 5);
         expect(find.text('对话偏好'), findsOneWidget);
+        expect(find.byKey(const ValueKey<String>('studio_row_prompt')), findsNothing);
         await tester.ensureVisible(
-          find.byKey(const ValueKey<String>('studio_row_prompt')),
+          find.byKey(const ValueKey<String>('studio_row_advanced')),
         );
+        await tester.tap(
+          find.byKey(const ValueKey<String>('studio_row_advanced')),
+        );
+        await pumpFrames(tester, count: 5);
         await tester.tap(
           find.byKey(const ValueKey<String>('studio_row_prompt')),
         );

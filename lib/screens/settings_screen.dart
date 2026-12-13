@@ -205,6 +205,75 @@ class _SettingsScreenState extends State<SettingsScreen> {
     showEngineConfigSheet(context, c);
   }
 
+  void _openAdvancedDataSheet(VelaController c) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return ListenableBuilder(
+          listenable: c,
+          builder: (context, _) {
+            return _StudioSheetFrame(
+              title: '高级与数据',
+              subtitle: '查看系统提示词、本机存储、跨设备同步或恢复示例数据。',
+              child: _OpalGroupCard(
+                children: [
+                  _OpalRow(
+                    key: const ValueKey<String>('studio_row_prompt'),
+                    title: '对话提示词',
+                    trailingValue: '查看',
+                    monoValue: true,
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      showActiveContextSheet(this.context, controller: c);
+                    },
+                  ),
+                  _OpalRow(
+                    title: '本机存储',
+                    trailingValue: c.storageBackendLabel.contains('SQLite')
+                        ? 'SQLite'
+                        : c.storageBackendLabel,
+                    monoValue: true,
+                  ),
+                  if (c.supportsServiceSettings)
+                    _OpalRow(
+                      key: const ValueKey<String>('studio_row_service'),
+                      title: '个人记忆服务',
+                      subtitle: c.personalServiceUrl.isEmpty
+                          ? '可选：跨设备同步记忆与词单，单机无需配置'
+                          : c.personalServiceUrl,
+                      trailingValue:
+                          c.personalServiceUrl.isNotEmpty ? '已连接' : '可选',
+                      accentValue: c.personalServiceUrl.isNotEmpty,
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        showDialog<void>(
+                          context: this.context,
+                          builder: (_) => _PersonalServiceDialog(controller: c),
+                        );
+                      },
+                    ),
+                  _OpalRow(
+                    key: const ValueKey<String>('studio_row_reset'),
+                    title: '恢复示例数据',
+                    subtitle: '会替换本机记录',
+                    danger: true,
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      _confirmResetSeed(c);
+                    },
+                    isLast: true,
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   Future<void> _confirmResetSeed(VelaController c) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -245,7 +314,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final isDesktop = width >= 768;
 
         final warmthPct = (s.warmthLevel * 100).round();
-        final engineLabel = c.isDemoMode ? '文字演示' : 'Gemini Live';
+        final engineSubtitle = c.isDemoMode ? '文字演示模式' : '实时语音已就绪';
+        final voiceStatusLabel = c.isDemoMode ? '未开启' : '已开启';
 
         return SafeArea(
           bottom: false,
@@ -299,7 +369,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   decoration: BoxDecoration(
                     color: p.surface1,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: p.borderSubtle),
+                    border: Border.all(
+                      color: p.borderSubtle.withValues(
+                        alpha: p.isDark ? 0.65 : 0.88,
+                      ),
+                    ),
                   ),
                   child: Column(
                     children: [
@@ -367,7 +441,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  engineLabel,
+                                  engineSubtitle,
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
                               ],
@@ -447,15 +521,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 22),
 
-                // 4. Group 2: Voice Channel
-                const _OpalGroupLabel('语音通道'),
+                // 4. Group 2: Voice Connection
+                const _OpalGroupLabel('语音连接'),
                 _OpalGroupCard(
                   children: [
                     _OpalRow(
                       key: const ValueKey<String>('studio_row_engine'),
-                      title: '模型与 API',
-                      trailingValue: engineLabel,
-                      accentValue: true,
+                      title: '语音服务与密钥',
+                      trailingValue: voiceStatusLabel,
+                      accentValue: !c.isDemoMode,
                       onTap: () => _openEngineConfigSheet(c),
                       isLast: true,
                     ),
@@ -463,46 +537,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 22),
 
-                // 5. Group 3: Inspection, Data & Optional Cloud Sync
-                const _OpalGroupLabel('数据与同步'),
+                // 5. Group 3: More (Advanced & Data sheet)
+                const _OpalGroupLabel('更多'),
                 _OpalGroupCard(
                   children: [
                     _OpalRow(
-                      key: const ValueKey<String>('studio_row_prompt'),
-                      title: '对话提示词',
-                      trailingValue: '查看',
-                      monoValue: true,
-                      onTap: () =>
-                          showActiveContextSheet(context, controller: c),
-                    ),
-                    _OpalRow(
-                      title: '本机存储',
-                      trailingValue: c.storageBackendLabel.contains('SQLite')
-                          ? 'SQLite'
-                          : c.storageBackendLabel,
-                      monoValue: true,
-                    ),
-                    if (c.supportsServiceSettings)
-                      _OpalRow(
-                        key: const ValueKey<String>('studio_row_service'),
-                        title: '个人记忆服务',
-                        subtitle: c.personalServiceUrl.isEmpty
-                            ? '可选：跨设备同步记忆与词单，单机无需配置'
-                            : c.personalServiceUrl,
-                        trailingValue:
-                            c.personalServiceUrl.isNotEmpty ? '已连接' : '可选',
-                        accentValue: c.personalServiceUrl.isNotEmpty,
-                        onTap: () => showDialog<void>(
-                          context: context,
-                          builder: (_) => _PersonalServiceDialog(controller: c),
-                        ),
-                      ),
-                    _OpalRow(
-                      key: const ValueKey<String>('studio_row_reset'),
-                      title: '恢复示例数据',
-                      subtitle: '会替换本机记录',
-                      danger: true,
-                      onTap: () => _confirmResetSeed(c),
+                      key: const ValueKey<String>('studio_row_advanced'),
+                      title: '高级与数据',
+                      subtitle: '提示词查看、本机存储、跨设备同步与示例数据',
+                      onTap: () => _openAdvancedDataSheet(c),
                       isLast: true,
                     ),
                   ],
@@ -612,7 +655,9 @@ class _OpalGroupCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: p.surface1,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: p.borderSubtle),
+        border: Border.all(
+          color: p.borderSubtle.withValues(alpha: p.isDark ? 0.65 : 0.88),
+        ),
       ),
       child: Column(children: children),
     );
