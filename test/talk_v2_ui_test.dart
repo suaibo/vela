@@ -287,10 +287,11 @@ void main() {
         );
         expect(tester.takeException(), isNull);
 
-        // 6. Visit Memory sub-tabs: single-user mode shows 本机记忆 / 通话记录 and hides unconfigured 云端事实.
+        // 6. Visit Memory sub-tabs: single-user mode shows Vela 记得 / 通话记录 and hides unconfigured 云端事实.
+        await tester.pump(const Duration(seconds: 4));
         await tester.tap(find.byKey(const ValueKey<String>('nav_tab_memory')));
         await pumpFrames(tester, count: 4);
-        expect(find.text('本机记忆'), findsOneWidget);
+        expect(find.text('Vela 记得'), findsOneWidget);
         expect(find.byKey(const ValueKey<String>('mem_subtab_facts')), findsNothing);
         final offstageBoat = find.byType(VelaSailboatStage, skipOffstage: false);
         expect(TickerMode.of(tester.element(offstageBoat)), isFalse);
@@ -537,9 +538,23 @@ void main() {
 
         expect(find.byKey(const ValueKey<String>('mem_subtab_facts')), findsNothing);
         expect(find.byKey(const ValueKey<String>('memory_seed_clear_bar')), findsOneWidget);
+        expect(find.text('关于你的习惯与偏好'), findsOneWidget);
+        expect(find.text('存储模式'), findsNothing);
         expect(find.text('示例'), findsWidgets);
         expect(find.text('我自己的周报习惯'), findsOneWidget);
 
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey<String>('memory_last_talk_card')),
+          260,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.byKey(const ValueKey<String>('memory_last_talk_card')), findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey<String>('memory_seed_clear_btn')),
+          -260,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.tap(find.byKey(const ValueKey<String>('memory_seed_clear_btn')));
         await pumpFrames(tester, count: 4);
 
@@ -557,6 +572,8 @@ void main() {
         await pumpFrames(tester, count: 4);
 
         expect(find.byKey(const ValueKey<String>('vocab_subtab_borrowed')), findsNothing);
+        expect(find.text('开聊第一场后开始记录'), findsOneWidget);
+        expect(find.text('还没在对话中用过'), findsOneWidget);
         expect(find.text('follow through'), findsOneWidget);
         expect(find.text('示例'), findsNothing);
         expect(controller.vocab.length, 1);

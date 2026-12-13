@@ -528,8 +528,12 @@ class _VocabScreenState extends State<VocabScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   decoration: BoxDecoration(
                     border: Border(
-                      top: BorderSide(color: p.borderSubtle),
-                      bottom: BorderSide(color: p.borderSubtle),
+                      top: BorderSide(
+                        color: p.borderSubtle.withValues(alpha: p.isDark ? 0.65 : 0.9),
+                      ),
+                      bottom: BorderSide(
+                        color: p.borderSubtle.withValues(alpha: p.isDark ? 0.65 : 0.9),
+                      ),
                     ),
                   ),
                   child: Row(
@@ -577,14 +581,21 @@ class _VocabScreenState extends State<VocabScreen> {
                             ),
                             const SizedBox(height: 5),
                             Text(
-                              '今日 ${_formatSpoken(today.spokenSeconds)}',
-                              style: VelaTheme.mono(
-                                color: today.floorMet
-                                    ? p.markerInk
-                                    : p.inkMuted,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w500,
-                              ),
+                              streak == 0 && today.spokenSeconds == 0
+                                  ? '开聊第一场后开始记录'
+                                  : '今日 ${_formatSpoken(today.spokenSeconds)}',
+                              style: streak == 0 && today.spokenSeconds == 0
+                                  ? Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: p.inkMuted,
+                                      fontSize: 12,
+                                    )
+                                  : VelaTheme.mono(
+                                      color: today.floorMet
+                                          ? p.markerInk
+                                          : p.inkMuted,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                             ),
                           ],
                         ),
@@ -723,7 +734,7 @@ class _VocabScreenState extends State<VocabScreen> {
                     ),
                   if (words.isNotEmpty ||
                       (!c.loadingVocab && !c.vocabUnavailable))
-                    _buildLexiconSheet(context, c, p, words),
+                    ..._buildLexiconSlivers(context, c, p, words),
                 ] else
                   SliverToBoxAdapter(
                     child: effectiveSubTab == _VocabSubTab.polish
@@ -741,180 +752,314 @@ class _VocabScreenState extends State<VocabScreen> {
     );
   }
 
-  Widget _buildLexiconSheet(
+  List<Widget> _buildLexiconSlivers(
     BuildContext context,
     VelaController c,
     VelaPalette p,
     List<VocabItem> words,
   ) {
     if (words.isEmpty) {
-      return SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 36),
-          child: Column(
-            children: [
-              const VelaHarborEmptyMark(size: 76),
-              const SizedBox(height: 12),
-              Text(
-                '点「+ 加词」选一个想练的词',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ],
+      return [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 36),
+            child: Column(
+              children: [
+                const VelaHarborEmptyMark(size: 76),
+                const SizedBox(height: 12),
+                Text(
+                  '点「+ 加词」选一个想练的词',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ];
+    }
+
+    final usedWords = words
+        .where((w) => w.spokenCount > 0 || w.assistantSessions > 0)
+        .toList(growable: false);
+    final unusedWords = words
+        .where((w) => w.spokenCount == 0 && w.assistantSessions == 0)
+        .toList(growable: false);
+
+    Widget buildTogglePill(VocabItem item) {
+      return TactilePress(
+        key: ValueKey<String>('lex_toggle_${item.word}'),
+        onTap: () => c.toggleVocabActiveToday(item.id),
+        selected: item.activeToday,
+        borderRadius: BorderRadius.circular(VelaRadius.pill),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          decoration: BoxDecoration(
+            color: item.activeToday ? p.markerBg : p.surface2,
+            borderRadius: BorderRadius.circular(VelaRadius.pill),
+            border: Border.all(
+              color: item.activeToday ? p.markerBorder : p.borderSubtle,
+            ),
+          ),
+          child: Text(
+            item.activeToday ? '今天练' : '已暂停',
+            style: TextStyle(
+              fontFamily: VelaFonts.sans,
+              fontFamilyFallback: VelaFonts.cjkFallback,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: item.activeToday ? p.markerInk : p.inkMuted,
+            ),
           ),
         ),
       );
     }
 
-    return DecoratedSliver(
-      decoration: BoxDecoration(
-        color: p.surface1,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: p.borderSubtle),
-      ),
-      sliver: SliverList.builder(
-        itemCount: words.length,
-        itemBuilder: (context, i) {
-          final item = words[i];
-          final isLast = i == words.length - 1;
-          final hitCount = item.spokenCount;
-          final evidenceText = hitCount > 0
-              ? '我用过 $hitCount 场'
-              : (item.assistantSessions > 0
-                    ? '搭子用过 ${item.assistantSessions} 场'
-                    : '我还没用过');
+    Widget buildSeedTag(VocabItem item) {
+      return Container(
+        key: ValueKey<String>('seed_badge_${item.id}'),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+        decoration: BoxDecoration(
+          color: p.surface2,
+          borderRadius: BorderRadius.circular(5),
+          border: Border.all(color: p.borderSubtle),
+        ),
+        child: Text(
+          '示例',
+          style: TextStyle(
+            fontFamily: VelaFonts.sans,
+            fontFamilyFallback: VelaFonts.cjkFallback,
+            fontSize: 10,
+            fontWeight: FontWeight.w500,
+            color: p.inkMuted,
+          ),
+        ),
+      );
+    }
 
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-            decoration: BoxDecoration(
-              border: isLast
-                  ? null
-                  : Border(bottom: BorderSide(color: p.borderSubtle)),
+    return [
+      if (usedWords.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              '已在对话中用过',
+              style: TextStyle(
+                fontFamily: VelaFonts.sans,
+                fontFamilyFallback: VelaFonts.cjkFallback,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: p.inkSecondary,
+              ),
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: TactilePress(
-                    key: ValueKey<String>('vocab_detail_${item.word}'),
-                    onTap: () => _openWordDetail(c, item),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 2,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              item.word,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: VelaFonts.sans,
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: -0.2,
-                                color: p.inkPrimary,
+          ),
+        ),
+        SliverList.builder(
+          itemCount: usedWords.length,
+          itemBuilder: (context, i) {
+            final item = usedWords[i];
+            final evidenceText = item.spokenCount > 0
+                ? '对话中用过 ${item.spokenCount} 场'
+                : '搭子用过 ${item.assistantSessions} 场';
+            return Container(
+              margin: EdgeInsets.only(
+                bottom: i == usedWords.length - 1 ? 0 : 10,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(
+                color: p.surface1,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: p.markerBorder.withValues(alpha: p.isDark ? 0.72 : 0.85),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TactilePress(
+                          key: ValueKey<String>('vocab_detail_${item.word}'),
+                          onTap: () => _openWordDetail(c, item),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: 7,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    item.word,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: VelaFonts.sans,
+                                      fontSize: 16.5,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.25,
+                                      color: p.inkPrimary,
+                                    ),
+                                  ),
+                                  if (item.id.startsWith('seed_'))
+                                    buildSeedTag(item),
+                                ],
                               ),
-                            ),
-                            if (item.phonetic.isNotEmpty)
+                              if (item.meaningZh.isNotEmpty) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  item.meaningZh,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: p.inkSecondary),
+                                ),
+                              ],
+                              if (item.exampleEn.trim().isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  '“${item.exampleEn.trim()}”',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: p.inkPrimary.withValues(
+                                          alpha: p.isDark ? 0.88 : 0.9,
+                                        ),
+                                        fontStyle: FontStyle.italic,
+                                        fontSize: 13,
+                                        height: 1.45,
+                                      ),
+                                ),
+                              ],
+                              const SizedBox(height: 7),
                               Text(
-                                item.phonetic,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: VelaTheme.mono(
-                                  color: p.inkMuted,
-                                  fontSize: 11,
+                                evidenceText,
+                                style: TextStyle(
+                                  fontFamily: VelaFonts.sans,
+                                  fontFamilyFallback: VelaFonts.cjkFallback,
+                                  color: p.markerInk,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
-                            if (item.id.startsWith('seed_'))
-                              Container(
-                                key: ValueKey<String>('seed_badge_${item.id}'),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 1.5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: p.surface2,
-                                  borderRadius: BorderRadius.circular(5),
-                                  border: Border.all(color: p.borderSubtle),
-                                ),
-                                child: Text(
-                                  '示例',
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      buildTogglePill(item),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+        if (unusedWords.isNotEmpty)
+          const SliverToBoxAdapter(child: SizedBox(height: 18)),
+      ],
+      if (unusedWords.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              '还没在对话中用过',
+              style: TextStyle(
+                fontFamily: VelaFonts.sans,
+                fontFamilyFallback: VelaFonts.cjkFallback,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: p.inkSecondary,
+              ),
+            ),
+          ),
+        ),
+        DecoratedSliver(
+          decoration: BoxDecoration(
+            color: p.isDark ? p.surface1.withValues(alpha: 0.84) : p.surface1,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: p.borderSubtle.withValues(alpha: p.isDark ? 0.6 : 0.88),
+            ),
+          ),
+          sliver: SliverList.builder(
+            itemCount: unusedWords.length,
+            itemBuilder: (context, i) {
+              final item = unusedWords[i];
+              final isLast = i == unusedWords.length - 1;
+              return Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 15,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  border: isLast
+                      ? null
+                      : Border(
+                          bottom: BorderSide(
+                            color: p.borderSubtle.withValues(
+                              alpha: p.isDark ? 0.58 : 0.85,
+                            ),
+                          ),
+                        ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: TactilePress(
+                        key: ValueKey<String>('vocab_detail_${item.word}'),
+                        onTap: () => _openWordDetail(c, item),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 7,
+                              runSpacing: 2,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  item.word,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontFamily: VelaFonts.sans,
-                                    fontFamilyFallback: VelaFonts.cjkFallback,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w500,
-                                    color: p.inkMuted,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: -0.2,
+                                    color: p.inkPrimary,
                                   ),
                                 ),
+                                if (item.id.startsWith('seed_'))
+                                  buildSeedTag(item),
+                              ],
+                            ),
+                            if (item.meaningZh.isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                item.meaningZh,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: p.inkSecondary),
                               ),
+                            ],
                           ],
                         ),
-                        if (item.meaningZh.isNotEmpty) ...[
-                          const SizedBox(height: 3),
-                          Text(
-                            item.meaningZh,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: p.inkSecondary),
-                          ),
-                        ],
-                        const SizedBox(height: 4),
-                        Text(
-                          evidenceText,
-                          style: VelaTheme.mono(
-                            color: hitCount > 0 ? p.markerInk : p.inkMuted,
-                            fontSize: 10.5,
-                            fontWeight: hitCount > 0
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                TactilePress(
-                  key: ValueKey<String>('lex_toggle_${item.word}'),
-                  onTap: () => c.toggleVocabActiveToday(item.id),
-                  selected: item.activeToday,
-                  borderRadius: BorderRadius.circular(VelaRadius.pill),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: item.activeToday ? p.markerBg : p.surface2,
-                      borderRadius: BorderRadius.circular(VelaRadius.pill),
-                      border: Border.all(
-                        color: item.activeToday
-                            ? p.markerBorder
-                            : p.borderSubtle,
                       ),
                     ),
-                    child: Text(
-                      item.activeToday ? '今天练' : '已暂停',
-                      style: TextStyle(
-                        fontFamily: VelaFonts.sans,
-                        fontFamilyFallback: VelaFonts.cjkFallback,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: item.activeToday ? p.markerInk : p.inkMuted,
-                      ),
-                    ),
-                  ),
+                    const SizedBox(width: 12),
+                    buildTogglePill(item),
+                  ],
                 ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
+              );
+            },
+          ),
+        ),
+      ],
+    ];
   }
 
   Widget _buildPolishList(

@@ -188,69 +188,16 @@ abstract final class VelaSeedData {
     ];
   }
 
-  /// Last 7 calendar days ending today:
-  /// Days -6..-1 establish an authentic, motivating floor streak,
-  /// while today begins fresh at 0s so the user's first session can trigger
-  /// the live Floor Goal celebration!
+  /// Last 7 calendar days ending today, all starting authentically at 0
+  /// so new users never see fabricated streak history before their first talk.
   static List<DailyProgress> dailyProgress([DateTime? reference]) {
     final today = reference ?? DateTime.now();
     final baseDay = DateTime(today.year, today.month, today.day);
-    return <DailyProgress>[
-      DailyProgress(
-        dateKey: DailyProgress.formatDateKey(
-          baseDay.subtract(const Duration(days: 6)),
-        ),
-        spokenSeconds: 215,
-        turnsCount: 5,
-        floorMet: true,
-        fullFlowMet: false,
+    return List<DailyProgress>.generate(
+      7,
+      (i) => DailyProgress.emptyForDate(
+        baseDay.subtract(Duration(days: 6 - i)),
       ),
-      DailyProgress(
-        dateKey: DailyProgress.formatDateKey(
-          baseDay.subtract(const Duration(days: 5)),
-        ),
-        spokenSeconds: 0,
-        turnsCount: 0,
-        floorMet: false,
-        fullFlowMet: false,
-      ),
-      DailyProgress(
-        dateKey: DailyProgress.formatDateKey(
-          baseDay.subtract(const Duration(days: 4)),
-        ),
-        spokenSeconds: 310,
-        turnsCount: 7,
-        floorMet: true,
-        fullFlowMet: false,
-      ),
-      DailyProgress(
-        dateKey: DailyProgress.formatDateKey(
-          baseDay.subtract(const Duration(days: 3)),
-        ),
-        spokenSeconds: 785,
-        turnsCount: 14,
-        floorMet: true,
-        fullFlowMet: true,
-      ),
-      DailyProgress(
-        dateKey: DailyProgress.formatDateKey(
-          baseDay.subtract(const Duration(days: 2)),
-        ),
-        spokenSeconds: 425,
-        turnsCount: 9,
-        floorMet: true,
-        fullFlowMet: false,
-      ),
-      DailyProgress(
-        dateKey: DailyProgress.formatDateKey(
-          baseDay.subtract(const Duration(days: 1)),
-        ),
-        spokenSeconds: 260,
-        turnsCount: 6,
-        floorMet: true,
-        fullFlowMet: false,
-      ),
-      DailyProgress.emptyForDate(baseDay),
-    ];
+    );
   }
 }

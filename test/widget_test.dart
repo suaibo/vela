@@ -271,19 +271,11 @@ void main() {
         Navigator.of(tester.element(find.text('这句怎么说'))).pop();
         await pumpFrames(tester, count: 4);
 
-        // Switch to Memory tab & open Inspect Active Prompt sheet
+        // Switch to Memory tab
         await tester.tap(find.byKey(const ValueKey<String>('nav_tab_memory')));
         await pumpFrames(tester, count: 5);
-        expect(find.text('本机记忆'), findsOneWidget);
-        await tester.tap(
-          find.byKey(const ValueKey<String>('memory_inspect_prompt_btn')),
-        );
-        await pumpFrames(tester, count: 5);
-        expect(find.text('对话提示词'), findsOneWidget);
+        expect(find.text('Vela 记得'), findsOneWidget);
         expectNoException(tester);
-
-        Navigator.of(tester.element(find.text('对话提示词'))).pop();
-        await pumpFrames(tester, count: 4);
 
         // Switch to Vocab tab
         await tester.tap(find.byKey(const ValueKey<String>('nav_tab_vocab')));
@@ -292,11 +284,21 @@ void main() {
         expect(find.text('地道表达'), findsOneWidget);
         expectNoException(tester);
 
-        // Switch to Studio tab & toggle dark/light/dark theme from sidebar
+        // Switch to Studio tab, inspect Active Prompt, & toggle dark/light/dark theme from sidebar
         await tester.tap(find.byKey(const ValueKey<String>('nav_tab_studio')));
         await pumpFrames(tester, count: 5);
         expect(find.text('对话偏好'), findsOneWidget);
+        await tester.ensureVisible(
+          find.byKey(const ValueKey<String>('studio_row_prompt')),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey<String>('studio_row_prompt')),
+        );
+        await pumpFrames(tester, count: 5);
+        expect(find.text('对话提示词'), findsWidgets);
         expectNoException(tester);
+        Navigator.of(tester.element(find.text('对话提示词').last)).pop();
+        await pumpFrames(tester, count: 4);
 
         await tester.tap(find.byKey(const ValueKey<String>('sidebar_theme_toggle')));
         await pumpFrames(tester, count: 4);

@@ -5,7 +5,6 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../models/vela_models.dart';
 import '../state/vela_controller.dart';
 import '../theme/vela_theme.dart';
-import '../widgets/active_context_sheet.dart';
 import '../widgets/create_fact_dialog.dart';
 import '../widgets/personal_fact_sheet.dart';
 import '../widgets/shared_logbook_sheet.dart';
@@ -278,6 +277,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                   icon: PhosphorIconsRegular.magnifyingGlass,
                   tooltip: '搜索记忆',
                   size: 36,
+                  borderless: true,
                   active: _searchOpen,
                   activeColor: p.inkPrimary,
                   onPressed: () {
@@ -289,15 +289,6 @@ class _MemoryScreenState extends State<MemoryScreen> {
                       }
                     });
                   },
-                ),
-                const SizedBox(width: 4),
-                VelaIconButton(
-                  key: const ValueKey<String>('memory_inspect_prompt_btn'),
-                  icon: PhosphorIconsRegular.terminalWindow,
-                  tooltip: '查看对话提示词',
-                  size: 36,
-                  onPressed: () =>
-                      showActiveContextSheet(context, controller: c),
                 ),
                 const SizedBox(width: 6),
                 TactilePress(
@@ -375,48 +366,53 @@ class _MemoryScreenState extends State<MemoryScreen> {
             ),
             const SizedBox(height: 16),
 
-            // 2. Quiet Unboxed Voyage Telemetry Strip
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(color: p.borderSubtle),
-                  bottom: BorderSide(color: p.borderSubtle),
+            // 2. Telemetry Strip only when Personal Service is enabled
+            if (c.usesPersonalService) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(color: p.borderSubtle),
+                    bottom: BorderSide(color: p.borderSubtle),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _TelemetryStat(
+                        value: '${c.pinnedMemories.length}',
+                        label: '已置顶',
+                      ),
+                    ),
+                    Container(width: 1, height: 26, color: p.borderSubtle),
+                    Expanded(
+                      child: _TelemetryStat(
+                        value: '${c.episodes.length}',
+                        label: '本机通话',
+                      ),
+                    ),
+                    Container(width: 1, height: 26, color: p.borderSubtle),
+                    Expanded(
+                      child: _TelemetryStat(
+                        value: storageLabel,
+                        label: storageSub,
+                        accent: true,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _TelemetryStat(
-                      value: '${c.pinnedMemories.length}',
-                      label: '已置顶',
-                    ),
-                  ),
-                  Container(width: 1, height: 26, color: p.borderSubtle),
-                  Expanded(
-                    child: _TelemetryStat(
-                      value: '${c.episodes.length}',
-                      label: '本机通话',
-                    ),
-                  ),
-                  Container(width: 1, height: 26, color: p.borderSubtle),
-                  Expanded(
-                    child: _TelemetryStat(
-                      value: storageLabel,
-                      label: storageSub,
-                      accent: c.usesPersonalService,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 16),
+            ],
 
             // 3. Editorial Underline Sub-Tabs (horizontally scrollable for 1.5x+ font scale)
             Container(
               decoration: BoxDecoration(
                 border: Border(
-                  bottom: BorderSide(color: p.borderSubtle, width: 1),
+                  bottom: BorderSide(
+                    color: p.borderSubtle.withValues(alpha: p.isDark ? 0.65 : 0.9),
+                    width: 1,
+                  ),
                 ),
               ),
               child: SingleChildScrollView(
@@ -425,7 +421,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
                   children: [
                     _EditorialSubTab(
                       key: const ValueKey<String>('mem_subtab_anchors'),
-                      label: '本机记忆',
+                      label: '${c.settings.companionName} 记得',
                       selected: effectiveSubTab == _MemorySubTab.anchors,
                       onTap: () =>
                           setState(() => _subTab = _MemorySubTab.anchors),
@@ -548,27 +544,11 @@ class _MemoryScreenState extends State<MemoryScreen> {
       ];
     }
 
-    List<Widget> section(String title, List<MemoryItem> items) => [
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: _SectionCountHead(title: title, count: items.length),
-        ),
-      ),
-      SliverList.builder(
-        itemCount: items.length,
-        itemBuilder: (context, index) {
-          final item = items[index];
-          return _MemoryProseRow(
-            item: item,
-            onTap: () => _openMemoryDetailSheet(item),
-          );
-        },
-      ),
-    ];
-
+    final ordered = <MemoryItem>[...pinned, ...others];
     final p = context.vela;
     final showSeedBar = _searchQuery.isEmpty && c.seedMemoryCount > 0;
+    final latestEpisode =
+        _searchQuery.isEmpty && c.episodes.isNotEmpty ? c.episodes.first : null;
 
     return [
       if (showSeedBar)
@@ -578,15 +558,19 @@ class _MemoryScreenState extends State<MemoryScreen> {
             margin: const EdgeInsets.only(bottom: 16),
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
             decoration: BoxDecoration(
-              color: p.surface1,
+              color: p.isDark
+                  ? p.inkPrimary.withValues(alpha: 0.03)
+                  : p.surface1,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: p.borderSubtle),
+              border: Border.all(
+                color: p.borderSubtle.withValues(alpha: p.isDark ? 0.6 : 0.85),
+              ),
             ),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
-                    '当前含预置示例（${c.seedMemoryCount} 条记忆等），可一键清空全部示例，保留自建内容',
+                    '以下含预置示例，首次真实聊天后可随时一键清空',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: p.inkSecondary,
                       height: 1.4,
@@ -611,16 +595,56 @@ class _MemoryScreenState extends State<MemoryScreen> {
             ),
           ),
         ),
-      if (pinned.isNotEmpty) ...section('置顶记忆', pinned),
-      if (pinned.isNotEmpty && others.isNotEmpty)
-        const SliverToBoxAdapter(child: SizedBox(height: 22)),
-      if (others.isNotEmpty) ...section('其他记忆', others),
+      const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.only(bottom: 10),
+          child: _WarmSectionHead(
+            title: '关于你的习惯与偏好',
+            trailing: '点按可编辑',
+          ),
+        ),
+      ),
+      DecoratedSliver(
+        decoration: BoxDecoration(
+          color: p.surface1,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: p.borderSubtle.withValues(alpha: p.isDark ? 0.65 : 0.88),
+          ),
+        ),
+        sliver: SliverList.builder(
+          itemCount: ordered.length,
+          itemBuilder: (context, index) {
+            final item = ordered[index];
+            return _MemoryProseRow(
+              item: item,
+              isLast: index == ordered.length - 1,
+              onTap: () => _openMemoryDetailSheet(item),
+            );
+          },
+        ),
+      ),
+      if (latestEpisode != null) ...[
+        const SliverToBoxAdapter(child: SizedBox(height: 20)),
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: _WarmSectionHead(title: '上次聊到'),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: _LastTalkHighlightCard(
+            episode: latestEpisode,
+            onTap: () => setState(() => _subTab = _MemorySubTab.logbook),
+          ),
+        ),
+      ],
       if (!c.usesPersonalService)
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.only(top: 18),
             child: Text(
-              '单机模式 · 记忆仅存于本机，可在「设置」中按需开启跨设备同步',
+              '记忆仅存于本机，可在「设置 · 高级与数据」中按需开启跨设备同步',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: p.inkMuted,
@@ -970,11 +994,11 @@ class _EditorialSubTab extends StatelessWidget {
   }
 }
 
-class _SectionCountHead extends StatelessWidget {
-  const _SectionCountHead({required this.title, required this.count});
+class _WarmSectionHead extends StatelessWidget {
+  const _WarmSectionHead({required this.title, this.trailing});
 
   final String title;
-  final int count;
+  final String? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -986,16 +1010,22 @@ class _SectionCountHead extends StatelessWidget {
           style: TextStyle(
             fontFamily: VelaFonts.sans,
             fontFamilyFallback: VelaFonts.cjkFallback,
-            fontSize: 12,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: p.inkMuted,
+            color: p.inkSecondary,
           ),
         ),
         const Spacer(),
-        Text(
-          '$count',
-          style: VelaTheme.mono(color: p.inkMuted, fontSize: 11),
-        ),
+        if (trailing != null)
+          Text(
+            trailing!,
+            style: TextStyle(
+              fontFamily: VelaFonts.sans,
+              fontFamilyFallback: VelaFonts.cjkFallback,
+              fontSize: 11.5,
+              color: p.inkMuted,
+            ),
+          ),
       ],
     );
   }
@@ -1005,41 +1035,72 @@ class _MemoryProseRow extends StatelessWidget {
   const _MemoryProseRow({
     required this.item,
     required this.onTap,
+    this.isLast = false,
   });
 
   final MemoryItem item;
   final VoidCallback onTap;
+  final bool isLast;
 
   @override
   Widget build(BuildContext context) {
     final p = context.vela;
-    final dateStr = DateFormat('MM-dd').format(item.updatedAt.toLocal());
 
     return TactilePress(
       key: ValueKey<String>('memory_prose_${item.id}'),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: p.borderSubtle)),
+          border: isLast
+              ? null
+              : Border(
+                  bottom: BorderSide(
+                    color: p.borderSubtle.withValues(alpha: p.isDark ? 0.6 : 0.85),
+                  ),
+                ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Text(
-                  item.category.labelZh,
-                  style: TextStyle(
-                    fontFamily: VelaFonts.sans,
-                    fontFamilyFallback: VelaFonts.cjkFallback,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: item.pinned ? p.markerInk : p.inkMuted,
-                  ),
+            Text(
+              item.title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: p.inkPrimary,
+                fontWeight: FontWeight.w600,
+                fontSize: 14.5,
+              ),
+            ),
+            if (item.content.trim().isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                item.content,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: p.inkSecondary,
+                  height: 1.52,
                 ),
-                if (item.id.startsWith('seed_')) ...[
-                  const SizedBox(width: 6),
+              ),
+            ],
+            const SizedBox(height: 7),
+            Wrap(
+              spacing: 7,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (item.pinned)
+                  Text(
+                    '置顶',
+                    style: TextStyle(
+                      fontFamily: VelaFonts.sans,
+                      fontFamilyFallback: VelaFonts.cjkFallback,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: p.markerInk,
+                    ),
+                  ),
+                if (item.id.startsWith('seed_'))
                   Container(
                     key: ValueKey<String>('seed_badge_${item.id}'),
                     padding: const EdgeInsets.symmetric(
@@ -1062,30 +1123,86 @@ class _MemoryProseRow extends StatelessWidget {
                       ),
                     ),
                   ),
-                ],
-                const Spacer(),
                 Text(
-                  dateStr,
-                  style: VelaTheme.mono(color: p.inkMuted, fontSize: 10.5),
+                  item.category.labelZh,
+                  style: TextStyle(
+                    fontFamily: VelaFonts.sans,
+                    fontFamilyFallback: VelaFonts.cjkFallback,
+                    fontSize: 11,
+                    color: p.inkMuted,
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 5),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LastTalkHighlightCard extends StatelessWidget {
+  const _LastTalkHighlightCard({
+    required this.episode,
+    required this.onTap,
+  });
+
+  final ConversationEpisode episode;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.vela;
+    final mins = (episode.durationSeconds / 60).ceil().clamp(1, 999);
+    final dateStr = DateFormat('MM-dd').format(episode.startedAt.toLocal());
+    final summary = episode.summary.trim().isNotEmpty
+        ? episode.summary.trim()
+        : episode.title;
+
+    return TactilePress(
+      key: const ValueKey<String>('memory_last_talk_card'),
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        decoration: BoxDecoration(
+          color: p.markerBg.withValues(alpha: p.isDark ? 0.52 : 0.45),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: p.markerBorder.withValues(alpha: p.isDark ? 0.65 : 0.75),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Text(
-              item.title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: p.inkPrimary,
+              '$dateStr · 约 $mins 分钟',
+              style: TextStyle(
+                fontFamily: VelaFonts.sans,
+                fontFamilyFallback: VelaFonts.cjkFallback,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w600,
+                color: p.markerInk,
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             Text(
-              item.content,
+              summary,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: p.inkSecondary,
+                color: p.inkPrimary,
                 height: 1.52,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '查看完整对话记录',
+              style: TextStyle(
+                fontFamily: VelaFonts.sans,
+                fontFamilyFallback: VelaFonts.cjkFallback,
+                fontSize: 11.5,
+                color: p.inkMuted,
               ),
             ),
           ],
