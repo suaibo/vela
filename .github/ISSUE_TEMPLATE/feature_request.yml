@@ -1,0 +1,28 @@
+name: Feature Request
+description: Suggest a focused improvement grounded in a real speaking or vocabulary learning scenario
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Learner scenario
+      description: Who encounters this need, during what conversation or review flow, and what problem does it solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: What should the user see or be able to do?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Trade-offs and privacy considerations
+      description: Optional notes on single-user hosting cost, offline behavior, or data retention.
+    validations:
+      required: false

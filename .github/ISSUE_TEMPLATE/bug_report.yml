@@ -1,0 +1,75 @@
+name: Bug Report
+description: Report a reproducible bug in Vela (Android, Web, Desktop, or Personal Memory Backend)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Privacy reminder:** Never paste Gemini API keys, personal memory bearer tokens, real names/addresses, database dumps, or raw personal audio/transcripts. Use synthetic examples (e.g., fictional names and cities).
+
+  - type: input
+    id: version
+    attributes:
+      label: App version / commit
+      description: Release tag, app version (e.g., v1.0.0-beta.1), or Git commit SHA.
+      placeholder: "v1.0.0-beta.1"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Device and environment
+      description: Device OS version (avoid personal serial numbers), or Flutter/Docker/OS versions if built from source.
+      placeholder: "Android 15 (arm64) / Windows 11 + Docker Desktop"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Text Demo (no API key)
+        - Gemini Live (voice)
+        - Gemini REST (text fallback / recap)
+        - Self-hosted Personal Memory Backend
+        - Build / CI / Documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps needed to trigger the issue.
+      placeholder: |
+        1. Open Talk screen
+        2. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      placeholder: What you expected Vela to do.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      placeholder: What happened instead (include redacted error messages if any).
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: redaction
+    attributes:
+      label: Redaction check
+      options:
+        - label: I have removed all API keys, tokens, personal data, and private logs from this report.
+          required: true
