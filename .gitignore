@@ -70,6 +70,17 @@ venv/
 .env
 .env.*
 !.env.example
+*.jks
+*.keystore
+*.p12
+*.pem
+key.properties
+
+# Local build, review & release outputs
+/output/
+*.apk
+*.aab
+*.sha256
 
 # Local design prototypes & preview screenshots
 /design_prototype/

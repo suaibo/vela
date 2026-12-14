@@ -1,24 +1,24 @@
-# 项目协作约定
+# Repository Guidelines
 
-## 动手前
+## Before Making Changes
 
-- 每项功能或修复先用一个具体场景说明谁会用、用户应当看到什么结果，以及做到哪里就算完成。功能取舍围绕 Vela 服务的人群和实际对话体验。
-- 先查能解决同类问题的成熟 skill、官方文档或已有实现。动手前向用户给出来源、适用条件，说明哪部分直接复用、哪部分需要适配、哪部分由项目自己实现及原因。查不到合适方案就如实说明。评估新依赖时考虑单人使用成本和项目的数据保留约定。
-- 修复已有行为时，先用用户遇到的场景复现并记录基线。比较不同方案时固定输入、预期结果和评价标准，把资料中描述的能力与本项目实测结果写清楚。
+- Ground every feature or bug fix in a concrete learner scenario: who uses it, what they should see, and what defines completion. Keep scope focused on Vela's core spoken-English practice and memory experience.
+- Check existing implementations, official platform documentation, and tests before introducing new dependencies or abstractions. Keep single-user self-hosting cost and privacy boundaries in mind.
+- When fixing existing behavior, reproduce the issue with a deterministic test or synthetic scenario first and record the baseline before changing code.
 
-## 实现、验证与记录
+## Implementation and Verification
 
-- 一次完成一个可独立验证的改动。沿用户实际使用的入口验证结果。涉及存储时检查写入后能否读回，涉及界面反馈时检查用户最终看到什么。
-- 改进后优先复跑修复前的同一批样例，记录前后差异，再检查相邻流程。遇到低概率、低影响的问题，记下触发条件和影响，留待后续处理。说明哪些结果来自模拟、本机集成或真实设备。
-- 后端每完成一项，将做法、复跑命令、结果、局限和待决定事项写回 [后端推进记录](docs/BACKEND_PROGRESS.md)。方案或接口约定有变化时同步修订 [后端约定](docs/BACKEND_PLAN.md)。需要 Antigravity 接入时列清接口、关键字段、异常处理和页面验收场景。
+- Keep each change focused and independently verifiable. Test through the actual user-facing path where possible, verify persistence round-trips when changing storage, and verify visible UI state when changing widgets.
+- Re-run deterministic tests before committing:
+  - `flutter analyze --no-pub`
+  - `flutter test --no-pub`
+  - `node test/stage_visibility_test.mjs`
+  - `flutter test --no-pub -j 1 backend/eval/call_release_test.dart backend/eval/vocab_live_test.dart`
+- Keep live-provider tests (real Gemini API calls) separate from deterministic CI checks. Never commit API keys, tokens, signing keystores, local databases, audio recordings, or unredacted personal transcripts.
+- Update relevant documentation under `docs/` (`architecture.md`, `self-hosting.md`, `testing.md`, `privacy.md`) when behavior, API contracts, or setup requirements change.
 
-## Git 提交
+## Git Commits
 
-- 每项完整且已验证的功能或修复单独提交。实现、对应回归用例和本项文档记录放在同一次提交里。提交前核对暂存差异，避免夹带其他工作或用户已有的改动。
-- 采用中文 Conventional Commits，格式为 `<type>(<scope>): <中文主题>`。scope 写模块名，难以明确时可省略。主题描述实际行为变化，末尾不加句号；破坏性变更在冒号前加 `!`。
-- type 取 `feat`、`fix`、`docs`、`style`、`refactor`、`perf`、`test`、`build`、`ci`、`chore` 或 `revert`。例如 `fix(session): 按开场配置保存通话并隔离演示数据`。
-
-## 连续推进与暂停
-
-- 用户已授权连续推进时，完成、验证、记录并提交一项后，自行处理范围内的下一项。发现值得扩展的方向，先说明为什么现在值得做，由用户决定是否扩大范围。
-- 需要用户决定时，把问题、选项和影响写入现有文档，先做可以独立完成的工作。用户明确要求“先讨论”“暂停”或“等我说继续”时，记录当前状态和恢复入口，等用户明确恢复。
+- Keep each verified feature or fix in its own commit together with its regression tests and documentation updates. Review staged diffs before committing.
+- Use Conventional Commits: `<type>(<scope>): <subject>` (Chinese or English subject matching repository history, no trailing period; append `!` before `:` for breaking changes).
+- Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.

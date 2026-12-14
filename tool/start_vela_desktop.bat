@@ -1,19 +1,21 @@
 @echo off
 chcp 65001 >nul
-title Vela - Always-On English Companion
+setlocal
+for %%I in ("%~dp0..") do set "REPO_ROOT=%%~fI"
+title Vela - Spoken English Companion (Web Preview)
 echo ========================================================
-echo   Vela · Always-On English Companion (Desktop Preview)
+echo   Vela - Spoken English Companion (Web Preview)
 echo ========================================================
 echo.
-if not exist "%~dp0build\web\index.html" (
+if not exist "%REPO_ROOT%\build\web\index.html" (
   echo [!] build\web not found. Building Flutter Web first...
-  pushd "%~dp0"
+  pushd "%REPO_ROOT%"
   call flutter build web
   popd
 )
 
 echo [*] Starting local Vela server at http://127.0.0.1:8765 ...
-start "" /B python -m http.server 8765 --directory "%~dp0build\web" --bind 127.0.0.1
+start "" /B python -m http.server 8765 --directory "%REPO_ROOT%\build\web" --bind 127.0.0.1
 timeout /t 1 /nobreak >nul
 
 set "CHROME=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
