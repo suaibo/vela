@@ -1,27 +1,109 @@
-# Vela
+<p align="center">
+  <img src="assets/brand/vela.png" alt="Vela icon" width="96" height="96" />
+</p>
 
-**Practice spoken English, switch to Chinese when you get stuck, then pick up where you left off.**
+<h1 align="center">Vela</h1>
 
-Vela is a Flutter app for Chinese-speaking learners. It pairs a live conversation with a vocabulary list and an optional personal memory service. The first version is designed for one learner. Android is the primary test platform.
+<p align="center">
+  <strong>A personal AI companion for spoken English practice, featuring real-time voice conversations, persistent memory, and conversation-based vocabulary learning.</strong>
+</p>
 
-![Vela's twin sails in a quiet harbor](assets/stage/harbor-dark.png)
+<p align="center">
+  <a href="https://github.com/suaibo/vela/releases"><img src="https://img.shields.io/github/v/release/suaibo/vela?include_prereleases&label=Release&color=22c58b" alt="Latest Release" /></a>
+  <a href="https://github.com/suaibo/vela/actions/workflows/ci.yml"><img src="https://github.com/suaibo/vela/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <img src="https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white" alt="Platform Android" />
+  <img src="https://img.shields.io/badge/Flutter-3.38.7+-02569B?logo=flutter&logoColor=white" alt="Flutter 3.38.7+" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License" /></a>
+</p>
 
-[Try it](#try-it) · [Architecture](#architecture) · [Tests](#tests) · [中文试用说明](#中文试用说明)
+<p align="center">
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-## A conversation worth testing
+<p align="center">
+  <a href="https://github.com/suaibo/vela/releases/tag/v1.0.0-beta.1"><strong>Download Android APK (v1.0.0-beta.1)</strong></a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#optional-self-hosted-memory-service">Self-Hosting</a> ·
+  <a href="#privacy--security">Privacy</a> ·
+  <a href="#development--contributing">Contributing</a>
+</p>
 
+---
+
+Vela is a Flutter app built for Chinese-speaking English learners who want to open the app, start talking naturally, switch to Chinese whenever they get stuck, and turn real conversations into durable vocabulary and memory—without rigid drills or bloated course menus. Android is the primary platform; it is designed for individual use with your own API key and an optional self-hosted personal memory backend.
+
+## Real App Screenshots
+
+Captured on Android 15 (API 35) using synthetic sample data:
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/talk-home.png" alt="Talk home screen with 3D sailboat harbor" width="240" /><br />
+      <sub><strong>Home</strong> — Sailboat stage & unified dock</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/talk-chat.png" alt="Active conversation with live captions and word cue" width="240" /><br />
+      <sub><strong>Conversation</strong> — Captions, Blind Listen &amp; How to say?</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/session-recap.png" alt="Post-chat reflection and native polish card" width="240" /><br />
+      <sub><strong>Recap</strong> — Spoken duration, mentions &amp; Native Polish</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/vocab.png" alt="Vocabulary screen with daily words and mention counts" width="240" /><br />
+      <sub><strong>Vocabulary</strong> — Daily target words &amp; attribution</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/memory.png" alt="Persistent memory cards with clearable sample entries" width="240" /><br />
+      <sub><strong>Memory</strong> — Transparent, editable facts &amp; history</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/settings.png" alt="Settings screen for theme, voice, correction style, and API key" width="240" /><br />
+      <sub><strong>Settings</strong> — Theme, voice, goals &amp; API setup</sub>
+    </td>
+  </tr>
+</table>
+
+## A Real Learning Scenario
+
+> **Learner:** I knew I should book my checkup, but I kept… 拖着没去，怎么说？
 >
-> **Learner** — I knew I should go, but I kept… 拖着没去，怎么说？
+> **Vela:** Putting it off.
 >
-> **Vela** — Putting it off.
->
-> **Learner** — Right. I kept putting it off because I hate blood tests.
+> **Learner:** Right. I kept putting it off because I hate blood tests.
 
-This is an illustrative exchange. The important detail is who supplied the phrase. The optional vocabulary service distinguishes an expression offered by the assistant, an immediate repetition and a later independent use. Local mode reports mentions. Those counts do not establish mastery.
+Two days later, when talking about a completely different topic, the learner says *"I put the dentist off again"* on their own.
 
-## Try it
+The key design principle is **who supplied the phrase and when**:
+- **Local mode** counts mentions honestly (at most once per word per session) and does not pretend a single mention equals mastery.
+- **Optional personal memory service** distinguishes assistant modeling (`assistant_use` / `assistant_first`), immediate repetition (`user_followup`), later same-session reuse (`user_after_cue`), and independent production (`user_first`), while letting you explicitly adopt borrowed expressions from *"How to say?"*.
 
-Use Flutter 3.38.4 or newer with Dart 3.10.7 or newer in the 3.x line. For Android, install the Android SDK and check the toolchain with `flutter doctor`.
+## Core Capabilities
+
+- **Try Immediately Without an API Key:** Built-in Text Demo lets you experience the harbor stage, guided conversation starters, vocabulary tracking, and post-chat recap offline before configuring anything.
+- **Real-Time Voice with Gemini Live:** Streams 16 kHz microphone audio and plays 24 kHz PCM via native Android `AudioTrack` with interruption flushing, sliding-window context compression, and `GoAway` session resumption.
+- **Low-Friction Code-Switching & Polish:** Choose post-chat polish (default), gentle echo, or inline native coach. Ask *"How to say?"* mid-conversation without derailing the flow.
+- **Transparent, Editable Memory:** Review, pin, edit, retract, or delete every stored memory. Ambiguous in-call corrections trigger a clarification prompt instead of silently overwriting facts.
+- **Conversation-Based Vocabulary:** Maintain a daily practice word list (plus an optional offline 4,801-word Kaoyan catalog in the backend) and review real phrasing upgrades after each session.
+
+## Quick Start
+
+### Option A: Install the Android Pre-Release APK
+
+1. Download **`Vela-v1.0.0-beta.1.apk`** and **`SHA256SUMS.txt`** from [GitHub Releases](https://github.com/suaibo/vela/releases/tag/v1.0.0-beta.1).
+2. Verify the SHA-256 checksum before installing (optional but recommended).
+3. Install the APK on Android (enable *Install unknown apps* if prompted).
+4. **Explore with zero setup:** Skip Step 3 of onboarding, tap the text input dock, try a starter sentence, and tap the red hang-up button to inspect the Session Recap.
+5. **Enable real-time voice:** Open **Settings → Voice Service & API Key**, paste your own [Google AI Studio Gemini API Key](https://aistudio.google.com/apikey), test the text endpoint, and grant microphone permission when starting your first voice call.
+
+> **API cost reminder:** Live voice calls use your own Gemini API key directly against Google's API (default models: `gemini-2.5-flash-native-audio-preview-12-2025` for Live voice and `gemini-2.5-flash` for text fallback/polish). Check your project's free-tier limits and [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) before long sessions.
+
+### Option B: Build from Source
+
+Prerequisites: Flutter **3.38.7+**, Dart **3.10.7+**, JDK **21**, Android SDK (**API 35/36**), and Node.js **22+**.
 
 ```sh
 git clone https://github.com/suaibo/vela.git
@@ -31,55 +113,71 @@ flutter devices
 flutter run -d <device-id>
 ```
 
-Replace `<device-id>` with a device listed by Flutter. The Android Gradle wrapper scripts and JAR are absent from this checkout. If your toolchain does not provision them, generate a disposable Android project with the same Flutter SDK and copy only the wrapper scripts and JAR, keeping Vela's [Gradle distribution settings](android/gradle/wrapper/gradle-wrapper.properties).
+To build an Android Debug APK directly (uses the bundled official Gradle 8.14 Wrapper):
 
-| Mode | What you need | What to try |
-| --- | --- | --- |
-| Text demo | No API key or server | Skip setup, tap the text field, send a sample sentence and end the session to see the recap. |
-| Live voice | Gemini API key, network and microphone permission | Configure voice in Settings. Ask for a phrase, interrupt a reply, then check the recap. Provider quotas and charges may apply. |
-| Personal memory | Optional self-hosted service and access token | Use the same service on two clients. Change a fact, reopen the other client and verify the revision. |
+```sh
+flutter build apk --debug --no-pub
+```
 
-The [personal service](backend/compose.yaml) uses FastAPI, PostgreSQL with pgvector and local inference. Its default host binding is loopback. Read the [deployment and verification notes](docs/BACKEND_PROGRESS.md) before enabling it. Model weights and credentials are not included.
+## Optional Self-Hosted Memory Service
+
+Vela works completely standalone on Android. If you want cross-device memory synchronization, local model-assisted extraction (`Qwen2.5-1.5B-Instruct` via `llama.cpp`), semantic vector recall (`multilingual-e5-small` via ONNX Runtime), and sentence-level vocabulary evidence stored in your own PostgreSQL + pgvector database:
+
+```sh
+python backend/ops/models.py "${XDG_STATE_HOME:-$HOME/.local/state}/vela/models"
+python backend/ops/personal.py start
+```
+
+The stack binds to `127.0.0.1:56441` by default, generates strong random credentials stored outside the repository, and includes checksummed backup/restore scripts. See [docs/self-hosting.md](docs/self-hosting.md) for the full guide.
 
 ## Architecture
 
-| Area | Start reading here |
-| --- | --- |
-| Session state, interruptions and recovery | [Controller](lib/state/vela_controller.dart) · [Gemini Live transport](lib/services/gemini_live_service.dart) |
-| Microphone and playback | [Audio engine](lib/services/audio_engine.dart) · [Android AudioTrack](android/app/src/main/kotlin/com/vela/speak/vela/MainActivity.kt) |
-| Vocabulary and memory | [Client](lib/services/memory_backend.dart) · [HTTP API](backend/memory/api.py) · [Clarification rules](backend/memory/clarification.py) · [Migrations](backend/migrations) |
-| Sailboat and static first frame | [Flutter stage](lib/widgets/vela_sailboat_stage.dart) · [Three.js scene](assets/stage/vela_3d.js) · [Poster exporter](tool/export_stage.mjs) |
+```mermaid
+flowchart LR
+    APP["Flutter Client (Android / Web / Desktop)\n3D Sailboat · AudioTrack · SQLite · SecureStorage"]
+    GEMINI["Gemini Live (WSS) & REST (HTTPS)\nUser's Own API Key"]
+    MEM["Optional Self-Hosted Memory Service\nFastAPI · PostgreSQL + pgvector · Qwen 1.5B + E5"]
 
-## Privacy and trust boundaries
+    APP <-->|"Real-time audio, captions, tools"| GEMINI
+    APP <-->|"HTTPS / Loopback HTTP (optional)"| MEM
+```
 
-- Live mode sends audio and conversation context to the configured provider. Review the host before entering a key. A custom proxy must be trusted with the data it receives.
-- The optional personal service processes conversation text to derive facts, session summaries and selected vocabulary examples. Long-term memory is designed to avoid retaining full transcripts. Short excerpts can still contain personal information.
-- Model tools cover recall, phrase help and clarification. The app does not expose a general shell or filesystem tool to the model. A proposed name correction still needs confirmation before it changes a stored fact.
-- Keep tokens, local databases, recordings and unredacted logs out of issues and pull requests. Use synthetic conversations in tests.
+Read the full technical breakdown—including working-context byte budgets, idempotent hang-up receipts, temporal fact versioning, and HTTP API fixtures ([docs/V1_API_EXAMPLES.json](docs/V1_API_EXAMPLES.json))—in [docs/architecture.md](docs/architecture.md).
 
-## Tests
+## Privacy & Security
 
-From the repository root, after fetching dependencies, run the following checks. The stage test uses Node.js. Some integration cases require a disposable personal service and are skipped by default.
+- **No developer cloud or telemetry:** Vela includes zero analytics SDKs or developer-hosted servers.
+- **Direct provider connection:** Audio and active conversation context go directly from your device to `generativelanguage.googleapis.com` (or a custom proxy you explicitly configure and trust).
+- **On-device secret protection:** API keys and personal backend bearer tokens use platform secure storage (`flutter_secure_storage`) and are excluded from Android Auto Backup and device transfer.
+- **No full-transcript hoarding:** In-call captions live in RAM; the optional memory service persists structured facts, session receipts, and at most 8 short vocabulary example sentences per session (max 240 chars each), never raw audio or complete verbatim transcripts.
+
+Full details: [docs/privacy.md](docs/privacy.md) · Security & vulnerability reporting: [SECURITY.md](SECURITY.md)
+
+## Development & Contributing
+
+Run the keyless deterministic verification suite locally:
 
 ```sh
 flutter analyze --no-pub
 flutter test --no-pub
 node test/stage_visibility_test.mjs
 flutter test --no-pub -j 1 backend/eval/call_release_test.dart backend/eval/vocab_live_test.dart
+python tool/check_repo_links.py
 ```
 
-The last command defaults to local replay. [Backend evaluations](backend/eval) also cover corrections, interrupted writes and dense synthetic sessions. Keep live-provider checks separate from deterministic regression tests.
+- Testing matrix & backend integration suites: [docs/testing.md](docs/testing.md)
+- Contribution workflow & commit conventions: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Bug reports & feature requests: [GitHub Issues](https://github.com/suaibo/vela/issues)
 
-**Known limits.** A live model can miss a clarification tool call even when speech is recognized. In one three-run Mandarin check, only one run produced the expected follow-up. All three preserved the original facts. A full hour of uninterrupted human conversation on a phone remains unverified. See the [test record](docs/BACKEND_PROGRESS.md).
+## Known Limitations (v1.0.0-beta.1)
 
-## 中文试用说明
+- **Occasional missed clarification tool calls:** In live voice sessions, the model may recognize an ambiguous name correction without invoking the clarification tool (in prior 3-run Mandarin live tests, 1/3 invoked the follow-up; all 3 safely preserved existing facts).
+- **Full 1-hour continuous human voice calls:** Simulated 1-hour protocol resumption and a 17-minute real Gemini Live session (with live `GoAway` reconnection) have been verified, while a continuous 60-minute real-human call on mobile networks remains unverified.
+- **Single-learner scope:** Designed for one learner per installation/backend; multi-tenant auth and cloud hosting are out of scope.
+- **Model deprecation:** Default Gemini preview model IDs are subject to Google's deprecation schedule; model names can be updated in Settings.
 
-首次使用可以跳过密钥设置，点首页输入框体验文字演示。要开口练习，在「设置 → 语音服务与密钥」配置 Gemini，首次通话时允许使用麦克风。如需使用个人记忆服务，请另外部署后端。
+## License
 
-反馈问题时，请写明设备、触发步骤、预期和实际结果。语音问题请注明是真实通话还是文字演示。用虚构的人名和地点举例即可。
+Vela is released under the [MIT License](LICENSE) (`Copyright (c) 2026 suaibo`).
 
-[试用反馈](docs/USER_FEEDBACK.md) · [项目评估](docs/VELA_REVIEW_2026-12-12.md) · [后端约定](docs/BACKEND_PLAN.md) · [记忆设计](docs/MEMORY_CONTEXT.md)
-
-## Licensing
-
-This public repository does not yet specify a project-wide license. Third-party components retain their own terms, including the [ECDICT data license](backend/memory/data/LICENSE-ECDICT) and the [Three.js header](assets/stage/vendor/three.module.min.js).
+Third-party bundled assets and dependencies (Three.js, JetBrains Mono, Plus Jakarta Sans, ECDICT subset, GeoNames city spellings, Flutter/Dart packages) retain their respective licenses. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
