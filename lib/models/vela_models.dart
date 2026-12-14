@@ -799,6 +799,14 @@ enum CorrectionStyle {
   }
 }
 
+/// Loopback hosts permitted for local cleartext HTTP/WS connections.
+/// Kept in lockstep with `android/app/src/main/res/xml/vela_network_security_config.xml`.
+const Set<String> kLoopbackHttpHosts = <String>{
+  '127.0.0.1',
+  'localhost',
+  '::1',
+};
+
 /// Global user configuration for Gemini Live, proxy routing, persona, and theme.
 @immutable
 class AppSettings {
@@ -870,7 +878,7 @@ class AppSettings {
     if (raw.contains(RegExp(r'[@?#%\s\\]'))) throw invalid;
     final uri = Uri.tryParse('$scheme://$raw');
     if (uri == null || uri.host.isEmpty || uri.port > 65535) throw invalid;
-    if (!useTls && !{'127.0.0.1', 'localhost', '::1'}.contains(uri.host)) {
+    if (!useTls && !kLoopbackHttpHosts.contains(uri.host)) {
       throw const FormatException('远程 API 主机必须开启 TLS。');
     }
     return uri;

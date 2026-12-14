@@ -55,8 +55,8 @@ class MemoryBackend {
     final uri = Uri.tryParse(input.trim());
     if (uri == null || uri.host.isEmpty || uri.authority.contains('@') ||
         uri.hasQuery || uri.hasFragment || (uri.path.isNotEmpty && uri.path != '/') ||
-        !(uri.scheme == 'https' || (uri.scheme == 'http' &&
-            {'127.0.0.1', 'localhost', '::1'}.contains(uri.host)))) {
+        !(uri.scheme == 'https' ||
+            (uri.scheme == 'http' && kLoopbackHttpHosts.contains(uri.host)))) {
       throw const FormatException('请输入个人服务的 HTTPS 地址，本机调试可用回环地址。');
     }
     return uri.origin;
@@ -493,8 +493,7 @@ class MemoryBackend {
   }) async {
     final uri = Uri.parse(baseUrl).resolve(path);
     if (uri.scheme != 'https' &&
-        !(uri.scheme == 'http' &&
-            {'127.0.0.1', 'localhost', '::1'}.contains(uri.host))) {
+        !(uri.scheme == 'http' && kLoopbackHttpHosts.contains(uri.host))) {
       throw StateError('Use loopback HTTP or an HTTPS memory backend.');
     }
     final request = http.Request(method, uri)
