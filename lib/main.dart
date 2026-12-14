@@ -4,12 +4,14 @@ import 'package:flutter/services.dart';
 
 import 'screens/home_shell.dart';
 import 'data/personal_service_credentials.dart';
+import 'data/vela_licenses.dart';
 import 'state/vela_controller.dart';
 import 'theme/vela_theme.dart';
 import 'widgets/vela_sailboat_stage.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  registerVelaThirdPartyLicenses();
   runApp(const VelaApp(offerFirstRun: true));
 }
 
@@ -37,6 +39,7 @@ class _VelaAppState extends State<VelaApp> {
   @override
   void initState() {
     super.initState();
+    registerVelaThirdPartyLicenses();
     _ownsController = widget.controller == null;
     final nativePersonal = !kIsWeb && (defaultTargetPlatform == TargetPlatform.android ||
         defaultTargetPlatform == TargetPlatform.windows);

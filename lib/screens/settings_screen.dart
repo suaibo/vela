@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../data/vela_licenses.dart';
 import '../models/vela_models.dart';
 import '../state/vela_controller.dart';
 import '../theme/vela_theme.dart';
@@ -8,6 +10,7 @@ import '../widgets/active_context_sheet.dart';
 import '../widgets/specular_glass.dart';
 import '../widgets/tactile_button.dart';
 import '../widgets/vela_app_icon.dart';
+import 'licenses_screen.dart';
 
 /// Page 4 — Craft Studio (V2 Opal Grouped Rows + Pi Voice Sheet).
 /// Clean vessel identity & physical material switch (白瓷 / 炭石),
@@ -275,6 +278,132 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  void _openAboutVelaSheet() {
+    registerVelaThirdPartyLicenses();
+    final p = context.vela;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return _StudioSheetFrame(
+          title: '关于 Vela',
+          subtitle: '面向日常英语口语练习的开源个人搭子。',
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: p.surface2,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: p.borderSubtle),
+                ),
+                child: Row(
+                  children: [
+                    const VelaAppIcon(size: 44),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Vela',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'v$kVelaAppVersion · $kVelaLicenseName',
+                            style: VelaTheme.mono(
+                              color: p.inkSecondary,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            kVelaCopyright,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: p.inkMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              _OpalGroupCard(
+                children: [
+                  _OpalRow(
+                    key: const ValueKey<String>('about_row_licenses'),
+                    title: '开源许可证',
+                    subtitle: 'MIT 协议、Three.js、字体与第三方授权声明',
+                    trailingValue: '查看',
+                    monoValue: true,
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const VelaLicensesScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  _OpalRow(
+                    key: const ValueKey<String>('about_row_flutter_licenses'),
+                    title: 'Flutter 依赖许可证',
+                    subtitle: '按组件浏览全部已注册开源依赖',
+                    trailingValue: '列表',
+                    monoValue: true,
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      showLicensePage(
+                        context: context,
+                        applicationName: 'Vela',
+                        applicationVersion: 'v$kVelaAppVersion',
+                        applicationIcon: const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 12),
+                          child: VelaAppIcon(size: 48),
+                        ),
+                        applicationLegalese:
+                            '$kVelaLicenseName · $kVelaCopyright',
+                      );
+                    },
+                  ),
+                  _OpalRow(
+                    key: const ValueKey<String>('about_row_repo'),
+                    title: '开源仓库',
+                    subtitle: kVelaRepoUrl,
+                    trailingValue: '复制',
+                    monoValue: true,
+                    onTap: () async {
+                      await Clipboard.setData(
+                        const ClipboardData(text: kVelaRepoUrl),
+                      );
+                      if (ctx.mounted) {
+                        Navigator.of(ctx).pop();
+                      }
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('已复制仓库地址'),
+                            duration: Duration(milliseconds: 1400),
+                          ),
+                        );
+                      }
+                    },
+                    isLast: true,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _confirmResetSeed(VelaController c) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -525,7 +654,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const SizedBox(height: 22),
 
-                // 5. Group 3: More (Advanced & Data sheet)
+                // 5. Group 3: More (Advanced & Data, About Vela)
                 const _OpalGroupLabel('更多'),
                 _OpalGroupCard(
                   children: [
@@ -534,6 +663,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       title: '高级与数据',
                       subtitle: '提示词查看、本机存储、跨设备同步与示例数据',
                       onTap: () => _openAdvancedDataSheet(c),
+                    ),
+                    _OpalRow(
+                      key: const ValueKey<String>('studio_row_about'),
+                      title: '关于 Vela',
+                      subtitle: '版本、MIT 协议与第三方开源许可证',
+                      trailingValue: 'v$kVelaAppVersion',
+                      monoValue: true,
+                      onTap: _openAboutVelaSheet,
                       isLast: true,
                     ),
                   ],
