@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/suaibo/vela/releases/tag/v1.0.0-beta.1"><strong>Download Android APK (v1.0.0-beta.1)</strong></a> ·
+  <a href="https://github.com/suaibo/vela/releases/tag/v1.0.0-beta.2"><strong>Download Android APK (v1.0.0-beta.2)</strong></a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#optional-self-hosted-memory-service">Self-Hosting</a> ·
   <a href="#privacy--security">Privacy</a> ·
@@ -93,7 +93,7 @@ The key design principle is **who supplied the phrase and when**:
 
 ### Option A: Install the Android Pre-Release APK
 
-1. Download **`Vela-v1.0.0-beta.1.apk`** and **`SHA256SUMS.txt`** from [GitHub Releases](https://github.com/suaibo/vela/releases/tag/v1.0.0-beta.1).
+1. Download **`Vela-v1.0.0-beta.2.apk`** and **`SHA256SUMS.txt`** from [GitHub Releases](https://github.com/suaibo/vela/releases/tag/v1.0.0-beta.2).
 2. Verify the SHA-256 checksum before installing (optional but recommended).
 3. Install the APK on Android (enable *Install unknown apps* if prompted).
 4. **Explore with zero setup:** Skip Step 3 of onboarding, tap the text input dock, try a starter sentence, and tap the red hang-up button to inspect the Session Recap.
@@ -169,7 +169,7 @@ python tool/check_repo_links.py
 - Contribution workflow & commit conventions: [CONTRIBUTING.md](CONTRIBUTING.md)
 - Bug reports & feature requests: [GitHub Issues](https://github.com/suaibo/vela/issues)
 
-## Known Limitations (v1.0.0-beta.1)
+## Known Limitations (v1.0.0-beta.2)
 
 - **Occasional missed clarification tool calls:** In live voice sessions, the model may recognize an ambiguous name correction without invoking the clarification tool (in prior 3-run Mandarin live tests, 1/3 invoked the follow-up; all 3 safely preserved existing facts).
 - **Full 1-hour continuous human voice calls:** Simulated 1-hour protocol resumption and a 17-minute real Gemini Live session (with live `GoAway` reconnection) have been verified, while a continuous 60-minute real-human call on mobile networks remains unverified.
@@ -180,4 +180,4 @@ python tool/check_repo_links.py
 
 Vela is released under the [MIT License](LICENSE) (`Copyright (c) 2026 suaibo`).
 
-Third-party bundled assets and dependencies (Three.js, JetBrains Mono, Plus Jakarta Sans, ECDICT subset, GeoNames city spellings, Flutter/Dart packages) retain their respective licenses. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Third-party bundled assets and dependencies (Three.js, JetBrains Mono, Plus Jakarta Sans, ECDICT subset, GeoNames city spellings, Flutter/Dart packages) retain their respective licenses. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (also bundled inside the Android APK under **Settings → About Vela → Open Source Licenses**).

@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart' show rootBundle;
 
 /// Public version name shown in About Vela and checked against pubspec.yaml.
-const String kVelaAppVersion = '1.0.0-beta.1';
+const String kVelaAppVersion = '1.0.0-beta.2';
 const String kVelaLicenseName = 'MIT License';
 const String kVelaCopyright = 'Copyright (c) 2026 suaibo';
 const String kVelaRepoUrl = 'https://github.com/suaibo/vela';

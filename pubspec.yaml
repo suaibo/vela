@@ -1,7 +1,7 @@
 name: vela
 description: "Vela — Always-on English voice companion with persistent memory and Gemini Live continuous sessions."
 publish_to: 'none'
-version: 1.0.0-beta.1+2
+version: 1.0.0-beta.2+3
 
 environment:
   sdk: ^3.10.7

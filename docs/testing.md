@@ -16,11 +16,12 @@ Run these commands from the repository root after `flutter pub get`:
 | Keyless AI replay evals | `flutter test --no-pub -j 1 backend/eval/call_release_test.dart backend/eval/vocab_live_test.dart` | Deterministic WebSocket replay of call hang-up receipts, timing boundaries, interruption draining, and vocabulary mention/follow-up behavior. |
 | Backend Python checks | `python -m compileall -q backend/memory backend/ops backend/eval` and `python -B backend/eval/mixed/summarize.py` | Python syntax validity, bundled Kaoyan lexicon (4,801 entries) & GeoNames city spellings, and reproducible mixed-eval baseline metrics. |
 | Repository & wrapper checks | `python tool/check_repo_links.py` | Local documentation links, image references, `android/gradlew` LF endings, and official Gradle 8.14 Wrapper JAR SHA-256. |
-| Android Debug build | `flutter build apk --debug --no-pub` | Reproducible Android APK compilation from a clean checkout. |
+| Android Debug build | `flutter build apk --debug --no-pub` | Reproducible Android Debug APK compilation from a clean checkout. |
+| Android unsigned Release audit | `flutter build apk --release --no-pub` and `python tool/check_apk_release.py build/app/outputs/flutter-apk/app-release.apk` | Keyless Release APK buildability, universal ABIs, non-debuggable flag, restricted permission allowlist, bundled `LICENSE` / `THIRD_PARTY_NOTICES.md` / `NOTICES.Z`, and tag/version parity. |
 
 ### About Skipped Tests in `flutter test`
 
-Running `flutter test --no-pub` reports **167 passed, 9 skipped**. The 9 skipped tests in `test/core_services_test.dart` and `test/personal_service_test.dart` are live HTTP integration tests that require a running disposable personal memory service (`VELA_TEST_MEMORY_URL` and `VELA_TEST_MEMORY_TOKEN`) and are intentionally skipped when those environment variables are not provided.
+Running `flutter test --no-pub` reports **174 passed, 9 skipped**. The 9 skipped tests in `test/core_services_test.dart` and `test/personal_service_test.dart` are live HTTP integration tests that require a running disposable personal memory service (`VELA_TEST_MEMORY_URL` and `VELA_TEST_MEMORY_TOKEN`) and are intentionally skipped when those environment variables are not provided.
 
 ---
 

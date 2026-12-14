@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/suaibo/vela/releases/tag/v1.0.0-beta.1"><strong>下载 Android APK (v1.0.0-beta.1)</strong></a> ·
+  <a href="https://github.com/suaibo/vela/releases/tag/v1.0.0-beta.2"><strong>下载 Android APK (v1.0.0-beta.2)</strong></a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#可选的自托管个人记忆服务">自托管记忆服务</a> ·
   <a href="#隐私与安全说明">隐私与安全</a> ·
@@ -93,7 +93,7 @@ Vela 关注的关键细节是**「这个表达是谁在什么时候说出来的�
 
 ### 方式一：直接下载安装 Android 预发布 APK
 
-1. 前往 [GitHub Releases](https://github.com/suaibo/vela/releases/tag/v1.0.0-beta.1) 下载 **`Vela-v1.0.0-beta.1.apk`** 与 **`SHA256SUMS.txt`**。
+1. 前往 [GitHub Releases](https://github.com/suaibo/vela/releases/tag/v1.0.0-beta.2) 下载 **`Vela-v1.0.0-beta.2.apk`** 与 **`SHA256SUMS.txt`**。
 2. 安装前可核对 APK 的 SHA-256 校验值与签名证书指纹。
 3. 在 Android 设备上安装（首次侧载按系统提示允许「安装未知应用」）。
 4. **零配置先体验：** 首次引导第 3 步选择「暂不配置」或直接跳过，点首页输入框发送一句示例，挂断即可看到完整复盘页。
@@ -172,7 +172,7 @@ python tool/check_repo_links.py
 - 开发环境、提交约定与 PR 流程：[CONTRIBUTING.md](CONTRIBUTING.md)
 - 问题反馈与功能建议：[GitHub Issues](https://github.com/suaibo/vela/issues)
 
-## 已知限制（v1.0.0-beta.1）
+## 已知限制（v1.0.0-beta.2）
 
 - **语音模糊更名偶发漏追问：** 实时语音模型有时虽准确转写了用户的话，但未主动触发澄清工具调用（此前 3 次中文实测中 1 次触发追问，3 次均安全保留原事实未误写）。
 - **长时间连续真人通话待进一步验证：** 已完成 1 小时协议级模拟续接与 17 分钟真实 Gemini Live 通话（含 1 次 `GoAway` 实测重连），完整 1 小时移动端网络真人连续通话尚未最终签收。
@@ -183,4 +183,4 @@ python tool/check_repo_links.py
 
 本项目基于 [MIT License](LICENSE) 开源（`Copyright (c) 2026 suaibo`）。
 
-仓库与发布包中包含的第三方字体、词典数据、前端库与依赖项保留其各自原始授权，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+仓库与发布包中包含的第三方字体、词典数据、前端库与依赖项保留其各自原始授权，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)（Android 安装包内同样完整携带，可在「设置 → 关于 Vela → 开源许可证」中离线查看）。
